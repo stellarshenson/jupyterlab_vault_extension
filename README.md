@@ -79,15 +79,15 @@ A browser page can send data only over HTTP, so the ceremony result returns thro
 
 ![The unlocked Vault sidebar panel in JupyterLab, listing the three demo entries Demo site password, Example API token and Example web secret under the Demo category.](docs/assets/vault-panel.png)
 
-*Fig 1 - The Vault sidebar panel with demo entries only; the screenshot shows no personal data.*
+_Fig 1 - The Vault sidebar panel with demo entries only; the screenshot shows no personal data._
 
 ![The passkey request path: a local client asks, the JupyterLab frontend runs the passkey:run command in the browser, the browser or OS authenticator signs the result, and the one-shot server relay under /dev/shm returns it to the client; the bridge performs no cryptography and the caller supplies every parameter.](docs/assets/passkey-bridge.svg)
 
-*Fig 2 - The passkey request path: the browser runs the ceremony and the one-shot relay returns the result to the local client.*
+_Fig 2 - The passkey request path: the browser runs the ceremony and the one-shot relay returns the result to the local client._
 
 ![The vault: the sidebar panel, REST API and CLI jupyterlab-vault send entry requests to one encrypted store that keeps password and web secret entries behind keyslots, and the key holders keyctl, gpg-agent and process memory keep the data key; the vault is the one part of the extension that encrypts.](docs/assets/vault.svg)
 
-*Fig 3 - The vault: the ways in send entry requests to one encrypted store, and the key holders keep the data key.*
+_Fig 3 - The vault: the ways in send entry requests to one encrypted store, and the key holders keep the data key._
 
 - **Ceremony** - the browser sends the ceremony result to the local client
 - **`copy`** - the local client sends a secret to the browser, and the notification contains only a nonce (see [Security](docs/usage.md#security))
