@@ -20,7 +20,7 @@ import { NoAnswer, VaultApi, VaultError } from '../vault/api';
 beforeEach(() => mockMakeRequest.mockReset());
 
 const STOPPED =
-  'JupyterHub server no longer running at /user/kj/jupyterlab-passkey-extension/vault/status.' +
+  'JupyterHub server no longer running at /user/kj/jupyterlab-vault-extension/vault/status.' +
   ' Restart the server at https://hub.example/hub/spawn/kj';
 
 it('asks for JSON, so JupyterHub answers a stopped server with JSON, not a page', async () => {
@@ -371,7 +371,7 @@ describe('rename and the cookie preview', () => {
     });
     await vault().rename('nas/ugos', 'nas/new');
     expect(request()[0]).toBe(
-      'http://host//jupyterlab-passkey-extension/vault/rename'
+      'http://host//jupyterlab-vault-extension/vault/rename'
     );
     expect(request()[1].method).toBe('POST');
     expect(JSON.parse(request()[1].body)).toEqual({
@@ -411,7 +411,7 @@ describe('rename and the cookie preview', () => {
       await vault().parseCookies('sid=1; theme=2', 'https://example.com')
     ).toEqual(summary);
     expect(request()[0]).toBe(
-      'http://host//jupyterlab-passkey-extension/vault/cookies-parse'
+      'http://host//jupyterlab-vault-extension/vault/cookies-parse'
     );
     expect(JSON.parse(request()[1].body)).toEqual({
       text: 'sid=1; theme=2',

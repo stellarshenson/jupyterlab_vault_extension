@@ -932,7 +932,7 @@ wheels = [
 ]
 
 [[package]]
-name = "jupyterlab-passkey-extension"
+name = "jupyterlab-vault-extension"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },

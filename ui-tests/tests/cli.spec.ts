@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * Functional tests for the shipped `jupyterlab-passkey` binary.
+ * Functional tests for the shipped `jupyterlab-vault` binary.
  *
  * Every other CLI test mocks both of the CLI's ends - it stubs the trigger AND writes
  * the relay itself - so the suite plays browser and server and proves only that the
@@ -128,11 +128,9 @@ function runCli(args: string[]): Promise<IResult> {
     delete env[name];
   }
 
-  const child = spawn(
-    'jupyterlab-passkey',
-    [...args, '--timeout', CLI_TIMEOUT],
-    { env }
-  );
+  const child = spawn('jupyterlab-vault', [...args, '--timeout', CLI_TIMEOUT], {
+    env
+  });
 
   return new Promise<IResult>(resolve => {
     let stdout = '';
@@ -141,7 +139,7 @@ function runCli(args: string[]): Promise<IResult> {
     child.stderr.on('data', d => (stderr += d.toString()));
     // Without this, a missing binary - the packaging break this file exists to catch -
     // raises an unhandled 'error' and takes the worker down with an ENOENT stack
-    // instead of reporting that jupyterlab-passkey was not on PATH.
+    // instead of reporting that jupyterlab-vault was not on PATH.
     child.on('error', e =>
       resolve({ code: null, stdout, stderr: `${stderr}spawn failed: ${e}` })
     );
@@ -177,7 +175,7 @@ function runCopy(secret: string, args: string[] = []): Promise<IResult> {
   // --caller: who the notification says is asking. Without it, the project this
   // suite runs in.
   const child = spawn(
-    'jupyterlab-passkey',
+    'jupyterlab-vault',
     ['copy', ...args, '--caller', 'the copy test'],
     { env }
   );
@@ -537,11 +535,9 @@ test('copy stages nothing when the trigger cannot reach a server', async () => {
     delete env[name];
   }
 
-  const child = spawn(
-    'jupyterlab-passkey',
-    ['copy', '--label', 'GitHub token'],
-    { env }
-  );
+  const child = spawn('jupyterlab-vault', ['copy', '--label', 'GitHub token'], {
+    env
+  });
   const result = await new Promise<IResult>(resolve => {
     let stdout = '';
     let stderr = '';

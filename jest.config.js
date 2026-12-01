@@ -23,6 +23,10 @@ module.exports = {
     '!src/**/.ipynb_checkpoints/*'
   ],
   coverageReporters: ['lcov', 'text'],
+  testPathIgnorePatterns: [
+    ...baseConfig.testPathIgnorePatterns,
+    '<rootDir>/tmp/'
+  ],
   testRegex: 'src/.*/.*.spec.ts[x]?$',
   transformIgnorePatterns: [`/node_modules/(?!${esModules}).+`]
 };

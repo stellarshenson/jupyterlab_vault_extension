@@ -40,6 +40,7 @@ import {
   confirmDelete,
   cookieExpired,
   editEntry,
+  entryTypeLabel,
   expiredBadge,
   NEW_RECOVERY,
   registerMfa,
@@ -49,6 +50,8 @@ import {
   unlockWithPair,
   viewEntry
 } from './dialogs';
+
+import { SwipeReader } from './swipe';
 
 import {
   describeFailure,
@@ -164,10 +167,11 @@ export function formatAgo(stamp?: string): string {
   return `${Math.floor(age / (365 * 86_400_000))}y ago`;
 }
 
-/** An entry row's tooltip: the name, then each field and time that is set, and Last used always (never when unused); never the password. */
+/** An entry row's tooltip: the name, the type, then each field and time that is set, and Last used always (never when unused); never the password. */
 export function entryTooltip(e: IEntry): string {
   return [
     e.name,
+    `Type: ${entryTypeLabel(e.type)}`,
     e.username && `Username: ${e.username}`,
     e.url && `URL: ${e.url}`,
     e.category && `Category: ${e.category}`,
@@ -237,16 +241,9 @@ const C = 'jp-PasskeyVaultPanel';
  * names stay equal.
  */
 const vaultIcon = new LabIcon({
-  name: 'jupyterlab-passkey-extension:vault',
+  name: 'jupyterlab-vault-extension:vault',
   svgstr:
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" viewBox="0 0 24 23"><path class="jp-icon3" fill="#616161" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg>'
-});
-
-/** A cookie entry's mark on its row, in the column of the status dot. */
-const cookieIcon = new LabIcon({
-  name: 'jupyterlab-passkey-extension:cookie',
-  svgstr:
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="jp-icon3" fill="#616161" d="M12 3a9 9 0 1 0 9 9c0-.5-.04-1-.13-1.5C20.6 10 20 10 20 10h-2V9c0-1-1-1-1-1h-2V7c0-1-1-1-1-1h-1V4c0-1-1-1-1-1zM9.5 6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm-3 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5 1a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm5 2a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM11 16a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>'
 });
 
 /**
@@ -258,10 +255,10 @@ const EXPAND_STEP = 160; // px of free space one wheel event may take
 const GIVE_PX = 48; // the pull that folds a list at 88px or more
 const GIVE_BASE_PX = 88; // below this the give length is half the base
 const PULL_RELEASE_MS = 160; // idle before the spring starts
-const SPRING_MS = 300; // the spring settles by this time
+const SPRING_MS = 260; // the spring settles by this time
 const FOLD_MS = 400; // the fold from one category to the next
-const SWIPE_GAP_MS = 160; // no wheel event for this long ends the swipe
-const WHEEL_LINE_PX = 16; // px in one line-mode wheel delta
+const GLIDE_TAU_MS = 325; // the glide's time constant, as JavaScript kinetic scrolling uses
+const COAST_STOP_MS = 50; // ms: a glide with no let-go event for this long stops
 
 /** One category of the main list: its band, and the viewport that scrolls its rows. */
 interface ICategory {
@@ -392,6 +389,24 @@ export class VaultPanel extends Widget {
     // The harmonica's gesture is global: the wheel anywhere over the panel drives the
     // category in focus, never the one under the pointer.
     this.node.addEventListener('wheel', this._onWheel, { passive: false });
+    // A closing popup gives focus back to its row by script, from no element, and Chrome
+    // marks that focus :focus-visible after any key press in the popup (Escape, a typed
+    // proof). The row a mouse click opened keeps no outline until focus comes from an
+    // element (Tab, a click) or a press lands in the panel, after which Chrome marks
+    // focus by itself. A row's click sets the class again after its own press.
+    this.node.addEventListener('focusin', event => {
+      if (event.relatedTarget !== null) {
+        this.node.classList.remove('jp-mod-mouseOpened');
+      }
+    });
+    this.node.addEventListener('pointerdown', () => {
+      this.node.classList.remove('jp-mod-mouseOpened');
+      this._coastDone = true;
+      // With no fold and no pull, the frame that runs is a glide's.
+      if (!this._folding && this._pull.from === -1) {
+        this._stopSpring();
+      }
+    });
     this._render();
   }
 
@@ -1208,11 +1223,13 @@ export class VaultPanel extends Widget {
     }
     if (this._sections.length > 0) {
       // The banner sits below the body that holds the list, so a line appearing or
-      // expiring changes the list's height; the fold's next frame rewrites both
-      // heights and its last frame re-lays out, so a mid-fold change is skipped here
-      // to keep the entering band from blanking its viewport and flipping its
-      // aria-expanded for one frame.
-      if (!this._folding) {
+      // expiring changes the list's height. Mid-fold only that height is read: the
+      // fold's next frame scales both heights onto it when the list shrinks and its
+      // last frame lays out the rest, so the entering band never blanks its
+      // viewport or flips its aria-expanded for one frame.
+      if (this._folding) {
+        this._listHeight = this._list.getBoundingClientRect().height;
+      } else {
         this._layoutHeights();
       }
     }
@@ -1411,7 +1428,8 @@ export class VaultPanel extends Widget {
       const header = el('button', `${C}-sectionHeader`);
       header.type = 'button';
       header.dataset.focusKey = `category:${category}`;
-      const caret = el('span', `${C}-caret`);
+      // Drawn now, as _apply draws it: the glyph sets the band's height, and the first _measure reads the band.
+      const caret = el('span', `${C}-caret`, i === this._focus ? '▾' : '▸');
       // Decorative - the state it draws is already on the header's aria-expanded.
       caret.setAttribute('aria-hidden', 'true');
       header.append(
@@ -1422,10 +1440,6 @@ export class VaultPanel extends Widget {
       // The viewport owns the scrollbar at the panel's right edge; the rows scroll
       // inside it. Collapsed viewports keep their rows for the pull preview.
       const viewport = el('div', `${C}-viewport`);
-      // Pre-set inert so the first _freeSpace counts the folded border the [inert] rule paints; _apply sets inert only after the measurement.
-      if (i !== this._focus) {
-        viewport.setAttribute('inert', '');
-      }
       for (const e of group) {
         viewport.appendChild(this._row(e));
       }
@@ -1441,21 +1455,35 @@ export class VaultPanel extends Widget {
 
   /** One category takes the list's height; the pull is a render offset on top of it. */
   private _layoutHeights(): void {
+    this._measure();
     const free = this._freeSpace();
     this._baseHeights = this._sections.map((_, i) =>
       i === this._focus ? free : 0
     );
-    this._apply();
     this._syncGutter();
+    this._apply();
   }
 
-  /** The rows' space: the list less each section's band and divider, clamped at 0. */
-  private _freeSpace(): number {
-    let bands = 0;
+  /**
+   * Read the list's height, each section's band and the height of its rows. Only a
+   * layout, a resize and a wheel event before its first write call it: an animation
+   * frame draws from these sizes and reads no layout.
+   */
+  private _measure(): void {
+    this._bands = 0;
+    // Fractional sizes: offsetHeight rounds each band, and the rounding leaves a gap or an overflow under the last band.
     for (const s of this._sections) {
-      bands += s.section.offsetHeight - s.viewport.offsetHeight;
+      this._bands +=
+        s.section.getBoundingClientRect().height -
+        s.viewport.getBoundingClientRect().height;
     }
-    return Math.max(0, this._list.clientHeight - bands);
+    this._listHeight = this._list.getBoundingClientRect().height;
+    this._rowHeights = this._sections.map(s => s.viewport.scrollHeight);
+  }
+
+  /** The rows' space: the list less each section's band, clamped at 0. */
+  private _freeSpace(): number {
+    return Math.max(0, this._listHeight - this._bands);
   }
 
   /** Draw the base heights, with the pull as an offset on its two boundary sections. */
@@ -1494,6 +1522,7 @@ export class VaultPanel extends Widget {
   /** Open a category from its band: every other one folds to its band at once. */
   private _openSection(i: number): void {
     this._clearContinuation();
+    this._coastDone = true;
     if (this._folding) {
       return;
     }
@@ -1543,8 +1572,9 @@ export class VaultPanel extends Widget {
     return base >= GIVE_BASE_PX ? GIVE_PX : Math.max(3, Math.floor(base / 2));
   }
 
-  /** Cancel the idle timer and the frame of a running spring. */
+  /** Cancel the idle timer and the frame of a running spring; a glide stops too. */
   private _stopSpring(): void {
+    this._stopGlide();
     if (this._pullTimer !== null) {
       window.clearTimeout(this._pullTimer);
       this._pullTimer = null;
@@ -1553,6 +1583,33 @@ export class VaultPanel extends Widget {
       window.cancelAnimationFrame(this._frame);
       this._frame = null;
     }
+  }
+
+  /** Stop the glide: its animation frame and its coast stop. */
+  private _stopGlide(): void {
+    if (this._coastStopTimer === null) {
+      return;
+    }
+    window.clearTimeout(this._coastStopTimer);
+    this._coastStopTimer = null;
+    if (this._frame !== null) {
+      window.cancelAnimationFrame(this._frame);
+      this._frame = null;
+    }
+  }
+
+  /**
+   * Arm the glide's coast stop; the first let-go event starts the glide and each
+   * later one of the same swipe restarts the stop.
+   */
+  private _armCoastStop(): void {
+    if (this._coastStopTimer !== null) {
+      window.clearTimeout(this._coastStopTimer);
+    }
+    this._coastStopTimer = window.setTimeout(
+      () => this._stopGlide(),
+      COAST_STOP_MS
+    );
   }
 
   private _clearPull(): void {
@@ -1583,7 +1640,7 @@ export class VaultPanel extends Widget {
     const frame = (): void => {
       const elapsed = Date.now() - start;
       const t = elapsed / 1000;
-      const value = from * Math.exp(-7 * t) * Math.cos(16 * t);
+      const value = from * Math.exp(-8 * t) * Math.cos(19 * t);
       if (Math.abs(value) < 1 || elapsed >= SPRING_MS) {
         this._pull = { from: -1, to: -1, amount: 0 };
         this._frame = null;
@@ -1602,6 +1659,9 @@ export class VaultPanel extends Widget {
    * give length; the event that reaches it folds.
    */
   private _pullNext(i: number, to: number, dir: number, dy: number): void {
+    // As `_measure` read them; the fold it may start reads no layout. The lists'
+    // heights pin them.
+    const rows: [number, number] = [this._rowHeights[i], this._rowHeights[to]];
     let from = Math.max(0, this._pull.amount);
     if (this._pull.from !== i || this._pull.to !== to) {
       // A direction change drops the preview and starts at zero.
@@ -1619,12 +1679,11 @@ export class VaultPanel extends Widget {
     this._apply();
     if (dir < 0) {
       // Upward, the neighbour previews its last rows.
-      this._sections[to].viewport.scrollTop =
-        this._sections[to].viewport.scrollHeight;
+      this._sections[to].viewport.scrollTop = rows[1];
     }
     if (this._pull.amount >= give) {
       // The event that reaches the give length folds on the same event.
-      this._foldInto(to, dir);
+      this._foldInto(to, dir, rows);
       return;
     }
     this._armSpring();
@@ -1633,13 +1692,16 @@ export class VaultPanel extends Widget {
   /**
    * Fold `from` into its band while `to` opens over FOLD_MS, ease-out cubic,
    * from the heights on screen: leaving at its base less the pull, entering
-   * at the pull, both reaching 0 and the free space.
+   * at the pull, both reaching 0 and the free space. `rows` are the leaving and the
+   * entering lists' scroll heights, read before the event's first write: a frame
+   * writes and reads no layout.
    */
-  private _foldInto(to: number, dir: number): void {
+  private _foldInto(to: number, dir: number, rows: [number, number]): void {
     if (to < 0 || to >= this._sections.length) {
       return;
     }
     this._folding = true;
+    this._moved = true;
     const token = this._foldToken;
     this._stopSpring();
     const from = this._focus;
@@ -1648,7 +1710,7 @@ export class VaultPanel extends Widget {
     // The pull is the fold's starting height, so clearing it is what keeps it from
     // being subtracted twice.
     this._pull = { from: -1, to: -1, amount: 0 };
-    const start = Date.now();
+    let start = Date.now();
     const frame = (): void => {
       const p = Math.min(1, (Date.now() - start) / FOLD_MS);
       const e = 1 - Math.pow(1 - p, 3);
@@ -1661,14 +1723,13 @@ export class VaultPanel extends Widget {
           ? free / (leaveHeight + enterHeight)
           : 1;
       this._baseHeights[from] = Math.round(leaveHeight * fit);
-      this._baseHeights[to] = Math.round(enterHeight * fit);
+      // The entering list takes the rest, so the two fill the free space exactly, whole or fractional.
+      this._baseHeights[to] = free - this._baseHeights[from];
       this._apply();
       // The last rows stay in view through the fold: the leaving viewport pins to
       // its bottom; the entering one to its top downward, its bottom upward.
-      this._sections[from].viewport.scrollTop =
-        this._sections[from].viewport.scrollHeight;
-      this._sections[to].viewport.scrollTop =
-        dir > 0 ? 0 : this._sections[to].viewport.scrollHeight;
+      this._sections[from].viewport.scrollTop = rows[0];
+      this._sections[to].viewport.scrollTop = dir > 0 ? 0 : rows[1];
       if (p < 1) {
         this._frame = window.requestAnimationFrame(frame);
         return;
@@ -1679,10 +1740,57 @@ export class VaultPanel extends Widget {
       // The same swipe continues: its next events pull the next section from zero.
       if (token === this._foldToken) {
         this._continuation = true;
-        this._continuationDir = dir;
       }
       this._frame = null;
-      this._layoutHeights();
+      // The rest heights take the measured free space, with no new read.
+      this._baseHeights = this._sections.map((_, i) =>
+        i === to ? this._freeSpace() : 0
+      );
+      this._apply();
+    };
+    this._endFold = () => {
+      this._stopSpring();
+      start = -Infinity;
+      frame();
+      return dir > 0 ? 0 : Math.max(0, rows[1] - this._freeSpace());
+    };
+    this._frame = window.requestAnimationFrame(frame);
+  }
+
+  /**
+   * The glide after a let-go: the open rows scroll on from `v0` px/ms, slowing as
+   * v0 * exp(-t / 325ms), until under 1px is left or the list end; it never pulls.
+   * It runs on the panel's one animation frame, so a new movement, a band click, a
+   * hide, a detach, a resize and a redraw cancel it as they cancel a spring. A press
+   * also stops it. A touch on the touchpad stops the coast-out itself: with no
+   * let-go event for COAST_STOP_MS the glide stops too.
+   */
+  private _glide(
+    viewport: HTMLDivElement,
+    base: number,
+    dir: number,
+    v0: number,
+    from: number,
+    rows: number
+  ): void {
+    // The caller measured the start and the rows before its first write: a frame
+    // writes the scroll position and reads no layout.
+    const end = dir > 0 ? rows - base : 0;
+    this._clearPull();
+    const start = Date.now();
+    this._armCoastStop();
+    const frame = (): void => {
+      const left =
+        v0 * GLIDE_TAU_MS * Math.exp(-(Date.now() - start) / GLIDE_TAU_MS);
+      const top = from + dir * (v0 * GLIDE_TAU_MS - left);
+      const atEnd = dir > 0 ? top >= end : top <= end;
+      viewport.scrollTop = atEnd ? end : top;
+      if (atEnd || left < 1) {
+        this._frame = null;
+        this._stopGlide();
+        return;
+      }
+      this._frame = window.requestAnimationFrame(frame);
     };
     this._frame = window.requestAnimationFrame(frame);
   }
@@ -1697,29 +1805,49 @@ export class VaultPanel extends Widget {
     return -1;
   }
 
-  /** Stop a fold or a spring and drop the pull; the next render rebuilds the list. */
+  /** Stop a fold, a spring, a glide and the coast-out, and drop the pull; the next render rebuilds the list. */
   private _stopHarmonica(): void {
     this._stopSpring();
     this._folding = false;
+    this._coastDone = true;
     this._pull = { from: -1, to: -1, amount: 0 };
   }
 
   /** A new gesture: the wheel no longer continues the fold. */
   private _clearContinuation(): void {
     this._continuation = false;
-    this._continuationDir = 0;
-    this._lastWheelAt = 0;
     this._foldToken += 1;
   }
 
   /**
    * The harmonica's one gesture: the wheel anywhere over the panel drives the category
    * in focus - expand, scroll, pull, then fold. The event that brings the pull to the
-   * give length folds; nothing else does. The wheel is read for the whole swipe: after
-   * a fold the same swipe stretches the next section's pull from zero, until a 160ms
-   * quiet gap or a direction change ends it.
+   * give length folds; nothing else does. The swipe reader tells what each event is. A
+   * new movement always acts, also during a fold, which it ends at once. After a fold
+   * the hand of the same movement stretches the next section's pull from zero. Between
+   * the lift and a new movement, no event pulls or folds.
    */
   private readonly _onWheel = (e: WheelEvent): void => {
+    // The reader needs every event, in order, also when the panel does nothing with it.
+    const reading = this._reader.read(e);
+    if (reading === 'new-swipe') {
+      // A new movement stops the glide of the one before it.
+      this._stopGlide();
+      this._clearContinuation();
+      this._lifted = false;
+      this._moved = false;
+      this._coastDone = false;
+    } else if (reading === 'lift') {
+      this._lifted = true;
+    }
+    // Only the swipe's first let-go event can start its glide.
+    const glides = reading === 'let-go' && !this._coastDone;
+    this._coastDone ||= glides;
+    // Every later let-go event of that swipe restarts the glide's coast stop, also
+    // when it moves nothing itself.
+    if (reading === 'let-go' && this._coastStopTimer !== null) {
+      this._armCoastStop();
+    }
     if (
       this._view !== 'main' ||
       !this._status?.unlocked ||
@@ -1730,40 +1858,38 @@ export class VaultPanel extends Widget {
     if (!e.deltaY) {
       return;
     }
-    const now = Date.now();
-    const gap = now - this._lastWheelAt;
-    this._lastWheelAt = now;
-    if (this._folding) {
-      // A fold cancels every event; the cancelled events still move the gesture clock.
+    const dy = this._reader.dy;
+    const dir = dy > 0 ? 1 : -1;
+    const falling = reading === 'brake' || reading === 'let-go';
+    if (falling && this._pull.from !== -1) {
+      // A brake or a let-go is no idle time: a pull on screen springs back 160ms after it.
+      this._armSpring();
+    }
+    if (this._folding && reading !== 'new-swipe') {
+      // A fold cancels every event of the movement that started it.
       e.preventDefault();
       return;
     }
-    const dir = e.deltaY > 0 ? 1 : -1;
-    // Firefox mouse wheels report lines, not pixels; the native scroll is already off.
-    const dy =
-      e.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? e.deltaY * WHEEL_LINE_PX
-        : e.deltaY;
-    // The same swipe continues after a fold: its events stretch the next section's
-    // pull from zero and never scroll the new section's rows, and the event that
-    // reaches the give folds it with its own animation. A 160ms quiet gap or an
-    // opposite direction ends the continuation; that event is a new gesture.
-    if (
-      this._continuation &&
-      gap <= SWIPE_GAP_MS &&
-      dir === this._continuationDir
-    ) {
-      e.preventDefault();
+    // The handler reads layout here and below, before its first write, never after.
+    this._measure();
+    // A new movement ends the fold. Reading where its list rests would force a layout.
+    const rest = this._folding ? this._endFold() : null;
+    // Until a lift is seen, the coast-out can read as the hand: only a movement that has
+    // scrolled no rows and turned no section pulls, and mouse notches.
+    const pulls = this._reader.liftSignal || !this._moved || this._reader.notch;
+    if (this._continuation) {
+      // Right after a fold the hand stretches the next section's pull from zero and
+      // never scrolls the new section's rows, and a brake and the coast-out move
+      // nothing. With no next section, the finger's events scroll the rows, below.
       const to = this._focus + dir;
-      if (to < 0 || to >= this._sections.length) {
-        // No neighbour to pull: the event is absorbed.
+      const next = to >= 0 && to < this._sections.length;
+      if (next || this._lifted || reading === 'let-go') {
+        e.preventDefault();
+        if (!falling && pulls) {
+          this._pullNext(this._focus, to, dir, dy);
+        }
         return;
       }
-      this._pullNext(this._focus, to, dir, dy);
-      return;
-    }
-    if (this._continuation) {
-      this._clearContinuation();
     }
     if (this._freeSpace() <= 0) {
       // The bands alone do not fit: the list scrolls natively, as before.
@@ -1771,12 +1897,51 @@ export class VaultPanel extends Widget {
     }
     e.preventDefault();
     let i = this._focus;
+    let staleTop: number | null = null;
     if ((this._baseHeights[i] ?? 0) === 0) {
       i = this._openFrom(i, dir);
+      if (i < 0 && this._baseHeights.every(h => h === 0)) {
+        // The list had no room at its last layout and has some now, with no resize
+        // message and no redraw: lay it out once, then act on this event. The focused
+        // row position is read before the layout writes.
+        staleTop = this._sections[this._focus].viewport.scrollTop;
+        this._baseHeights = this._sections.map((_, j) =>
+          j === this._focus ? this._freeSpace() : 0
+        );
+        this._apply();
+        i = this._openFrom(this._focus, dir);
+      }
       if (i < 0) {
         return;
       }
       this._focus = i;
+    }
+    const viewport = this._sections[i].viewport;
+    const base = this._baseHeights[i] ?? 0;
+    const top = rest ?? staleTop ?? viewport.scrollTop;
+    // A list that cannot scroll is at its end in both directions.
+    const atEnd = dir > 0 ? top + base >= this._rowHeights[i] - 1 : top <= 0;
+    if (reading === 'let-go') {
+      // The coast-out moves nothing itself: the glide scrolls the rows, and never pulls.
+      if (glides && !atEnd) {
+        this._glide(
+          viewport,
+          base,
+          dir,
+          this._reader.speed,
+          top,
+          this._rowHeights[i]
+        );
+      }
+      return;
+    }
+    if (reading === 'brake') {
+      // A brake scrolls the rows, also in its coast-out, but never pulls. Without the
+      // signal, any brake can be the coast-out.
+      const coasts = this._lifted || !this._reader.liftSignal;
+      if (atEnd || (coasts && this._coastDone)) {
+        return;
+      }
     }
     const step = Math.min(Math.abs(dy) || 100, EXPAND_STEP);
     // 1. The focused category takes the whole list first.
@@ -1785,16 +1950,10 @@ export class VaultPanel extends Widget {
       return;
     }
     // 2. Then its rows scroll.
-    const viewport = this._sections[i].viewport;
-    const base = this._baseHeights[i] ?? 0;
-    // A list that cannot scroll is at its end in both directions.
-    const atEnd =
-      dir > 0
-        ? viewport.scrollTop + base >= viewport.scrollHeight - 1
-        : viewport.scrollTop <= 0;
     if (!atEnd) {
       this._clearPull();
-      viewport.scrollTop += dy;
+      viewport.scrollTop = top + dy;
+      this._moved = true;
       return;
     }
     // 3. At the list end the neighbour eases in, up to the give length.
@@ -1803,38 +1962,38 @@ export class VaultPanel extends Widget {
       this._clearPull();
       return;
     }
-    this._pullNext(i, to, dir, dy);
+    if (pulls) {
+      this._pullNext(i, to, dir, dy);
+    }
   };
 
   /**
    * A row is the entry's name, username and last-used age; a click or Enter opens its
-   * popup. A cookie entry's row has a cookie icon in the column of the status dot, and
-   * an `expired` badge after the name when it stores cookies and none is left unexpired.
+   * popup. A web secret's row has an `expired` badge after the name when it stores
+   * cookies and none is left unexpired.
    */
   private _row(e: IEntry): HTMLElement {
     const line = el('button', `${C}-rowLine`);
     line.type = 'button';
     line.dataset.focusKey = `row:${e.name}`;
     line.setAttribute('aria-haspopup', 'dialog');
-    if (e.type === 'cookies') {
-      const icon = cookieIcon.element({ tag: 'span' });
-      icon.classList.add(`${C}-rowIcon`);
-      icon.setAttribute('aria-hidden', 'true');
-      line.appendChild(icon);
-    }
     line.append(
       el('span', `${C}-rowName`, e.name),
       el('span', `${C}-rowUser`, e.username),
       el('span', `${C}-rowAge`)
     );
-    line.addEventListener('click', () => void this._open(e));
+    line.addEventListener('click', event => {
+      // Enter and Space click with detail 0, a pointer with 1 or more.
+      this.node.classList.toggle('jp-mod-mouseOpened', event.detail > 0);
+      void this._open(e);
+    });
     this._paintAge(e, line);
     return line;
   }
 
   /**
    * Draw an entry's age on its row: the age text, the recent and stale classes, the
-   * aria-label's part and the tooltip, and a cookie entry's `expired` badge. The tick
+   * aria-label's part and the tooltip, and a web secret's `expired` badge. The tick
    * runs it again while the row stands, so an age that crosses a threshold and a last
    * cookie that expires change without a redraw.
    */
@@ -1857,7 +2016,7 @@ export class VaultPanel extends Widget {
     );
     const label = [
       e.name,
-      e.type === 'cookies' && 'cookies',
+      e.type === 'cookies' && entryTypeLabel(e.type),
       this._allExpired(e) && 'expired',
       e.username
     ]
@@ -2179,17 +2338,34 @@ export class VaultPanel extends Widget {
   private _openCategory: string | null = null;
   private _sections: ICategory[] = [];
   private _baseHeights: number[] = [];
+  /** The list's height, the bands' and each section's rows', as `_measure` last read them. */
+  private _listHeight = 0;
+  private _bands = 0;
+  private _rowHeights: number[] = [];
   private _focus = 0;
   /** The pull preview: an offset on the two boundary sections, never a base height. */
   private _pull = { from: -1, to: -1, amount: 0 };
   private _pullTimer: number | null = null;
   private _folding = false;
+  /** Draws the running fold's last frame now, and returns where its list rests. */
+  private _endFold: () => number = () => 0;
+  /** One reader for the panel's whole life: it keeps the lift signal. */
+  private _reader = new SwipeReader();
   /** After a fold, the same swipe stretches the next section's pull. */
   private _continuation = false;
-  private _continuationDir = 0;
-  private _lastWheelAt = 0;
+  /** This swipe's lift has been read. */
+  private _lifted = false;
+  /** This swipe has scrolled rows or turned a section. */
+  private _moved = false;
+  /**
+   * This swipe's coast-out starts no glide and scrolls no rows: its first let-go event
+   * has come, or a press, a band click, a hide, a detach, a resize or a redraw.
+   */
+  private _coastDone = false;
   private _foldToken = 0;
   private _frame: number | null = null;
+  /** The glide's coast stop: no let-go event for COAST_STOP_MS stops the glide. */
+  private _coastStopTimer: number | null = null;
   private _armed: string | null = null;
   private _bannerShown = '';
   private _entriesRead = true;

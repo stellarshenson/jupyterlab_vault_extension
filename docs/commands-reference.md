@@ -53,7 +53,7 @@ keyctl unlink "$(keyctl search @u user "$DESC")" @u
 ```
 
 > [!NOTE]
-> Which of the two reads applies depends on the live backend (`JUPYTERLAB_PASSKEY_RELAY_BACKEND`); the CLI hides that difference, this hand-rolled flow does not. The squat verification covers the extension's and CLI's own operations - neither hand-rolled read is guarded. The nonce is a collection ticket, not a secret, but on a multi-user host prefer `jupyterlab-passkey get`, which picks the backend for you and keeps the nonce out of your shell history and off the notify command line (under keyctl it does spawn `keyctl` with the key description, briefly visible in `/proc` to your own uid - which can read the key regardless).
+> Which of the two reads applies depends on the live backend (`JUPYTERLAB_PASSKEY_RELAY_BACKEND`); the CLI hides that difference, this hand-rolled flow does not. The squat verification covers the extension's and CLI's own operations - neither hand-rolled read is guarded. The nonce is a collection ticket, not a secret, but on a multi-user host prefer `jupyterlab-vault get`, which picks the backend for you and keeps the nonce out of your shell history and off the notify command line (under keyctl it does spawn `keyctl` with the key description, briefly visible in `/proc` to your own uid - which can read the key regardless).
 
 ## `passkey:passphrase`
 
@@ -104,7 +104,7 @@ Collects the code staged under the nonce - by a local client, or by the server f
 
 ## `passkey:vault-unlock` and `passkey:vault-register`
 
-The two vault passkey steps; `jupyterlab-passkey vault unlock` and `vault passkey add` raise them. The page runs the ceremony and sends the PRF straight to the vault endpoint, so the PRF never enters a relay. Only the outcome comes back: the page POSTs `{nonce, ok: true, method}` or `{nonce, ok: false, error}` to `result`, which stages it for the waiting CLI. `method` is the type of the slot `vault-register` stored, `passkey` or `password-passkey`, so the CLI names the method. `vault-unlock` POSTs only a failure: the CLI reads a success in vault status, which can end its wait before a post arrives, and nothing would collect that post.
+The two vault passkey steps; `jupyterlab-vault vault unlock` and `vault passkey add` raise them. The page runs the ceremony and sends the PRF straight to the vault endpoint, so the PRF never enters a relay. Only the outcome comes back: the page POSTs `{nonce, ok: true, method}` or `{nonce, ok: false, error}` to `result`, which stages it for the waiting CLI. `method` is the type of the slot `vault-register` stored, `passkey` or `password-passkey`, so the CLI names the method. `vault-unlock` POSTs only a failure: the CLI reads a success in vault status, which can end its wait before a post arrives, and nothing would collect that post.
 
 | Arg     | Required | Meaning                                                                                         |
 | ------- | -------- | ----------------------------------------------------------------------------------------------- |
@@ -135,7 +135,7 @@ Sets a vault up from the page; a command with no terminal, such as the git crede
 
 ## Server endpoints
 
-All endpoints sit under `<base_url>/jupyterlab-passkey-extension/` and require Jupyter authentication.
+All endpoints sit under `<base_url>/jupyterlab-vault-extension/` and require Jupyter authentication.
 
 | Method                 | Path             | Purpose                                                                                                                 |
 | ---------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -152,13 +152,13 @@ Every relay `POST` endpoint answers `400` on a bad nonce, and touches no file wh
 
 ## AWS credentials
 
-`jupyterlab-passkey vault aws install PROFILE` writes the profile's `credential_process` through `aws configure set`; the AWS CLI then runs `aws-credential-jupyterlab-passkey PROFILE`, which prints `{"Version": 1, "AccessKeyId": ..., "SecretAccessKey": ...}` from vault entry `aws/PROFILE`. Static access keys only - SSO and session profiles bypass it, and a locked vault raises the unlock notification while the `aws` command waits. `vault aws uninstall PROFILE` removes that one line from the profile in `$AWS_CONFIG_FILE` or `~/.aws/config` and keeps every other line.
+`jupyterlab-vault vault aws install PROFILE` writes the profile's `credential_process` through `aws configure set`; the AWS CLI then runs `aws-credential-jupyterlab-passkey PROFILE`, which prints `{"Version": 1, "AccessKeyId": ..., "SecretAccessKey": ...}` from vault entry `aws/PROFILE`. Static access keys only - SSO and session profiles bypass it, and a locked vault raises the unlock notification while the `aws` command waits. `vault aws uninstall PROFILE` removes that one line from the profile in `$AWS_CONFIG_FILE` or `~/.aws/config` and keeps every other line.
 
 ```bash
-jupyterlab-passkey vault add aws/work -u <access-key-id>
-jupyterlab-passkey vault aws install work
+jupyterlab-vault vault add aws/work -u <access-key-id>
+jupyterlab-vault vault aws install work
 aws sts get-caller-identity --profile work
-jupyterlab-passkey vault aws uninstall work
+jupyterlab-vault vault aws uninstall work
 ```
 
 ## Notify flags used here

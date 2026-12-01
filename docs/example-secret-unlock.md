@@ -6,16 +6,16 @@ Bare-minimum end-to-end - register a passkey, seal a file with its WebAuthn PRF,
 RP=your.jupyterlab.host
 
 # 1. enroll: register a passkey, keep its cred_id and a fixed 32-byte prf_salt
-CRED=$(jupyterlab-passkey create --rp-id "$RP") || exit 1
+CRED=$(jupyterlab-vault create --rp-id "$RP") || exit 1
 SALT=$(head -c32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
 
 # 2. seal: get the PRF, encrypt secret-key.txt with it
 echo "s3cr3t-api-key-42" > secret-key.txt
-PRF=$(jupyterlab-passkey get --rp-id "$RP" --cred-id "$CRED" --prf-salt "$SALT") || exit 1
+PRF=$(jupyterlab-vault get --rp-id "$RP" --cred-id "$CRED" --prf-salt "$SALT") || exit 1
 printf '%s\n' "$PRF" | openssl enc -aes-256-cbc -pbkdf2 -pass stdin -in secret-key.txt -out secret-key.enc
 
 # 3. open: get the PRF again (one Hello), decrypt
-PRF=$(jupyterlab-passkey get --rp-id "$RP" --cred-id "$CRED" --prf-salt "$SALT") || exit 1
+PRF=$(jupyterlab-vault get --rp-id "$RP" --cred-id "$CRED" --prf-salt "$SALT") || exit 1
 printf '%s\n' "$PRF" | openssl enc -d -aes-256-cbc -pbkdf2 -pass stdin -in secret-key.enc   # -> s3cr3t-api-key-42
 ```
 

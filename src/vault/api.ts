@@ -199,7 +199,7 @@ export class NoAnswer extends VaultError {
   }
 }
 
-/** The vault REST API: `<base>/jupyterlab-passkey-extension/vault/<action>`. */
+/** The vault REST API: `<base>/jupyterlab-vault-extension/vault/<action>`. */
 export class VaultApi {
   constructor(private readonly _settings: ServerConnection.ISettings) {}
 
@@ -407,7 +407,7 @@ export class VaultApi {
   ): Promise<T> {
     const url = URLExt.join(
       this._settings.baseUrl,
-      'jupyterlab-passkey-extension',
+      'jupyterlab-vault-extension',
       'vault',
       action
     );

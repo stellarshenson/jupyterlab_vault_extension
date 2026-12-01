@@ -269,7 +269,7 @@ describe('the Add choice', () => {
       return [name.textContent as string, help.textContent as string];
     });
 
-  it('offers Password and Cookies with one short line each, and Cancel as its only other button', async () => {
+  it('offers Password and Web secret with one short line each, and Cancel as its only other button', async () => {
     mockLaunch.mockResolvedValue({ button: { accept: false } });
     expect(await chooseEntryType()).toBeNull();
     const dialog = mockLaunch.mock.calls[0][0];
@@ -277,7 +277,10 @@ describe('the Add choice', () => {
     expect(dialog.options.buttons).toEqual([{ accept: false }]);
     expect(choices(dialog)).toEqual([
       ['Password', 'A username and a password for a site.'],
-      ['Cookies', 'Cookies and request headers of a browser session, pasted.']
+      [
+        'Web secret',
+        'Cookies and request headers of a browser session, pasted.'
+      ]
     ]);
     // The same classes as the unlock method chooser.
     expect(
@@ -314,7 +317,7 @@ describe('the Add choice', () => {
     expect(api.status).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the password form for Password and the cookie form for Cookies', async () => {
+  it('opens the password form for Password and the cookie form for Web secret', async () => {
     const api = fakeApi();
     const panel = await panelWith(api);
     mockEditEntry.mockResolvedValue(null);
@@ -785,8 +788,6 @@ describe('the cookie form', () => {
 });
 
 describe('a cookie entry in the panel', () => {
-  const ICON = '[data-icon="jupyterlab-passkey-extension:cookie"]';
-
   it('saves the cookie form through POST vault/entries, its preview read by the server', async () => {
     mockChooseType.mockResolvedValue('cookies');
     mockEditEntry.mockImplementation(async (...args: any[]) => {
@@ -815,16 +816,24 @@ describe('a cookie entry in the panel', () => {
     });
   });
 
-  it("shows a cookie icon on a cookie entry's row and none on a password entry's", async () => {
+  it("shows no icon on a web secret's row, as on a password entry's", async () => {
     const panel = await panelWith(fakeApi());
-    expect(row(panel, 'nas/ugos').querySelector(ICON)).toBeNull();
-    const icon = row(panel, 'shop/session').querySelector(ICON) as HTMLElement;
-    expect(icon.classList).toContain('jp-PasskeyVaultPanel-rowIcon');
-    expect(icon.getAttribute('aria-hidden')).toBe('true');
-    // Before the name, in the column of the status dot.
-    expect(icon.nextElementSibling?.className).toBe(
-      'jp-PasskeyVaultPanel-rowName'
-    );
+    for (const name of ['nas/ugos', 'shop/session', 'shop/stale']) {
+      expect(row(panel, name).querySelector('[data-icon]')).toBeNull();
+      // The name is the row's first part.
+      expect(row(panel, name).firstElementChild?.className).toBe(
+        'jp-PasskeyVaultPanel-rowName'
+      );
+    }
+  });
+
+  it("names the type Web secret on a web secret's tooltip", async () => {
+    const panel = await panelWith(fakeApi());
+    expect(row(panel, 'shop/session').title.split('\n').slice(0, 2)).toEqual([
+      'shop/session',
+      'Type: Web secret'
+    ]);
+    expect(row(panel, 'nas/ugos').title.split('\n')[1]).toBe('Type: Password');
   });
 
   it('shows the expired badge only when no cookie is left unexpired', async () => {
@@ -836,10 +845,10 @@ describe('a cookie entry in the panel', () => {
     expect(badge('shop/session')).toBeNull();
     expect(badge('shop/stale')?.textContent).toBe('expired');
     expect(row(panel, 'shop/stale').getAttribute('aria-label')).toBe(
-      'shop/stale, cookies, expired, never used'
+      'shop/stale, Web secret, expired, never used'
     );
     expect(row(panel, 'shop/session').getAttribute('aria-label')).toBe(
-      'shop/session, cookies, never used'
+      'shop/session, Web secret, never used'
     );
   });
 
@@ -850,9 +859,8 @@ describe('a cookie entry in the panel', () => {
     const line = row(panel, 'api/token');
     expect(line.querySelector('.jp-PasskeyVault-expired')).toBeNull();
     expect(line.getAttribute('aria-label')).toBe(
-      'api/token, cookies, never used'
+      'api/token, Web secret, never used'
     );
-    expect(line.querySelector(ICON)).not.toBeNull();
     // The tick that draws a badge when a last cookie expires draws none here.
     (panel as any)._redrawAges();
     expect(line.querySelector('.jp-PasskeyVault-expired')).toBeNull();

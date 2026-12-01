@@ -2,6 +2,22 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [Unreleased]
+
+### Changed
+
+- The project is renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`, the npm package and labextension to `@stellarshenson/jupyterlab-vault-extension`, and the command to `jupyterlab-vault`; the `jupyterlab-passkey` command, the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers and the vault path keep working
+- The vault panel names the cookie entry type Web secret: the Add dialog offers Password and Web secret, an entry row shows no icon and its aria-label says Web secret, and the row tooltip shows the type on the line after the name; the stored type stays `cookies`
+- The vault panel's pull preview springs back a little tighter: exp(-8t) cos(19t), settled under 260 ms, from exp(-7t) cos(16t) under 300 ms
+
+### Fixed
+
+- An entry row whose popup was opened with a mouse click shows no focus outline when the popup closes, by Close, Escape or Save; a row reached or opened from the keyboard keeps its outline
+- A keyboard-focused entry row, the panel's recovery passphrase link and the entry popup's proof switch show the panel's 1px brand-colour outline; JupyterLab's own button focus rule outranked the panel's rules and drew its ring, grey in a theme that defines no focus outline colour
+- The vault panel reads every wheel event as a swipe: the finger lift is a deltaY 0 and deltaX 0 event after the finger's steps, the two-step rise, a sudden drop, a direction change, a 500 ms gap, a 160 ms gap in which the known coast-out cannot explain the step, and a still hold start a new movement, a first hand step larger than the coast-out before it by 3 px and 25% (size > last + 3 px and size > 1.25 x last) starts the movement on the next step when that step keeps 90% of its size, a brake held at the lift stays a brake, and a let-go glides the open list with a 325 ms time constant; between the lift and a new movement nothing pulls or folds, and no stopped-coast-out rule lets a joined coast-out step turn a section; until the panel has seen a lift signal, a touchpad swipe that has scrolled rows or turned a section cannot pull until a new swipe starts, one that starts at the list end can turn one section, a mouse notch can pull, and a touchpad event stream identical to a notch pulls too, where a notch is a line-mode event or an event whose size equals the swipe's first step when that step is at least 4 px and every step so far is 1, 2 or 3 times it (ACC-PANEL-414); measured limits: after second-trace-37 (a lift with no hold and no coast-out), of 88 movements the same way 100 to 400 ms later, 71 start at their second to fifth event, 2 at their twelfth or twenty-fourth, 13 only at their own coast-out (which then reads as the hand, so at the list end those steps pull and can fold a section after the fingers lift), and 2 never start; in the back-to-back recordings trace-16 and trace-40 start their joined movement at #1 as trace-9 and trace-15 do; Chrome joins coast-out steps for gaps up to about 47 ms, a joined step after more than 500 ms can start a movement, and a browser without a lift signal uses the speed rules
+- A glide stops 50 ms after the last let-go event of its swipe, as the accepted calibration page does, and a list that got room after a layout with no room lays out once on the next wheel event and scrolls its rows, instead of cancelling every event and moving nothing
+- The line under the last folded vault panel band matches the lines between bands, with no strip of panel fill under it and no clipping: the panel draws each band's caret before it measures the bands, and measures the list and the bands at their fractional heights
+
 ## [1.2.16] - 2026-11-23
 
 ### Fixed

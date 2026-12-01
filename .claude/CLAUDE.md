@@ -4,7 +4,7 @@
 <!-- Workspace-level (everything under /home/lab/workspace): /home/lab/workspace/.claude/CLAUDE.md -->
 <!-- @import /home/lab/workspace/.claude/CLAUDE.md -->
 
-# Project-Specific Configuration - jupyterlab_passkey_extension
+# Project-Specific Configuration - jupyterlab_vault_extension
 
 This file is a thin overlay. It imports the two configuration layers above and does not
 duplicate their content:
@@ -28,20 +28,20 @@ The following workspace rules are STRICTLY ENFORCED for this project:
 
 ## Project Context
 
-`jupyterlab_passkey_extension` is a JupyterLab 4 extension that bridges the passkey
+`jupyterlab_vault_extension` is a JupyterLab 4 extension that bridges the passkey
 (WebAuthn) capability of the user's browser or operating system to local clients with no
 browser of their own - the JupyterLab terminal and the CLI or API clients running on the
 Jupyter server. It runs the browser-side passkey ceremony and hands the result back to the
 requesting local process. The bridge commands are purpose-agnostic and perform no
 cryptography; callers supply every parameter. The extension also ships a password vault
-(`jupyterlab_passkey_extension/vault/`, `src/vault/`) - the one part that encrypts and
+(`jupyterlab_vault_extension/vault/`, `src/vault/`) - the one part that encrypts and
 stores secrets. It ships as a Python server extension plus an NPM frontend, both named
-`jupyterlab_passkey_extension`.
+`jupyterlab_vault_extension`.
 
 - **Frontend** - TypeScript, `@jupyterlab/application`; one command `passkey:run` with args `{op:"get"|"create", nonce, rp_id, cred_id?, prf_salt?, user?}` runs the ceremony (optional PRF eval) and POSTs the result
-- **Server** - `jupyter_server` Tornado handlers: one authenticated `POST <base>/jupyterlab-passkey-extension/result` that writes a one-shot `0600` `/dev/shm/jlab-passkey-<uid>/<nonce>.json` relay (never logged), plus `GET <base>/jupyterlab-passkey-extension/health`
+- **Server** - `jupyter_server` Tornado handlers: one authenticated `POST <base>/jupyterlab-vault-extension/result` that writes a one-shot `0600` `/dev/shm/jlab-passkey-<uid>/<nonce>.json` relay (never logged), plus `GET <base>/jupyterlab-vault-extension/health`
 - **Trigger** - consumers invoke `passkey:run` via jupyterlab-notify (the notification button click supplies the required WebAuthn user gesture); this extension builds no request-submission surface of its own
-- **Vault** - the server holds the vault: `vault/store.py` (file, keyslots), `vault/holders.py` (keyctl → gpg-agent → process memory, each with measured capabilities), `vault/service.py` + `vault/handlers.py` (REST under `.../vault/<action>`); CLI `jupyterlab-passkey vault ...`, Python `Vault`, sidebar panel with a cog view; criteria in `docs/acc-crit-passkey.md`
+- **Vault** - the server holds the vault: `vault/store.py` (file, keyslots), `vault/holders.py` (keyctl → gpg-agent → process memory, each with measured capabilities), `vault/service.py` + `vault/handlers.py` (REST under `.../vault/<action>`); CLI `jupyterlab-vault vault ...`, Python `Vault`, sidebar panel with a cog view; criteria in `docs/acc-crit-passkey.md`
 - **Build/release** - versioned Makefile (currently v1.45), jupyter-releaser CI/CD workflows
 - **Tests** - Jest (frontend), pytest (server), Playwright (`ui-tests/`)
 

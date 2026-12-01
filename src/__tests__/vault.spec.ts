@@ -141,6 +141,7 @@ import {
   VaultPanel
 } from '../vault/panel';
 import { connectSettings } from '../vault/plugin';
+import { SwipeReader } from '../vault/swipe';
 import { newSetupKey, otpauthUri } from '../vault/totp';
 import {
   describeFailure,
@@ -150,6 +151,7 @@ import {
   registerPasskey,
   unlockWithPasskey
 } from '../vault/webauthn';
+import recordings from './swipe-recordings.json';
 import { b64urlToBuf } from '../passkey-util';
 
 const HOST = 'lab.example.com';
@@ -454,10 +456,20 @@ function harmonica(panel: VaultPanel, listHeight = 200): void {
     value: listHeight,
     configurable: true
   });
+  // jsdom lays nothing out: the panel's fractional reads answer from the stubbed sizes.
+  list.getBoundingClientRect = () => ({ height: list.clientHeight }) as DOMRect;
+  for (const node of Array.from(
+    panel.node.querySelectorAll<HTMLElement>(
+      '.jp-PasskeyVaultPanel-section, .jp-PasskeyVaultPanel-viewport'
+    )
+  )) {
+    node.getBoundingClientRect = () =>
+      ({ height: node.offsetHeight }) as DOMRect;
+  }
   for (const section of Array.from(
     panel.node.querySelectorAll<HTMLElement>('.jp-PasskeyVaultPanel-section')
   )) {
-    // Band 21 plus the 1 px divider; the viewport stays jsdom's 0.
+    // A band 22 px folded or open, its line inside; the viewport stays jsdom's 0.
     Object.defineProperty(section, 'offsetHeight', {
       value: 22,
       configurable: true
@@ -491,20 +503,301 @@ function threeCategories(): typeof ENTRIES {
   ];
 }
 
-/** A wheel event over the panel, as the harmonica's global gesture sees it. */
+/**
+ * Lay the harmonica out as a browser does: the list `list` px, a band `band` px
+ * folded or open, its line inside, and a viewport its style height.
+ */
+function stubLayout(band: number, list: number): jest.SpyInstance {
+  const height = (node: Element): number =>
+    Number.parseFloat((node as HTMLElement).style.height) || 0;
+  return jest
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(function (this: Element) {
+      if (this.classList.contains('jp-PasskeyVaultPanel-list')) {
+        return { height: list } as DOMRect;
+      }
+      if (this.classList.contains('jp-PasskeyVaultPanel-section')) {
+        return {
+          height:
+            band + height(this.querySelector('.jp-PasskeyVaultPanel-viewport')!)
+        } as DOMRect;
+      }
+      return {
+        height: this.classList.contains('jp-PasskeyVaultPanel-viewport')
+          ? height(this)
+          : 0
+      } as DOMRect;
+    });
+}
+
+/** The height of the list's section stack, as stubLayout lays it out. */
+function stackHeight(panel: VaultPanel): number {
+  return viewports(panel).reduce(
+    (sum, v) =>
+      sum + (v.parentElement as HTMLElement).getBoundingClientRect().height,
+    0
+  );
+}
+
+/**
+ * A wheel event over the panel, as the harmonica's global gesture sees it. A deltaY of
+ * 0 after a step is a finger lift.
+ */
 function wheel(
   panel: VaultPanel,
   deltaY: number,
-  deltaMode: number = WheelEvent.DOM_DELTA_PIXEL
+  deltaMode: number = WheelEvent.DOM_DELTA_PIXEL,
+  deltaX = 0,
+  timeStamp = Date.now()
 ): WheelEvent {
   const event = new WheelEvent('wheel', {
     deltaY,
     deltaMode,
+    deltaX,
     cancelable: true,
     bubbles: true
   });
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
   panel.node.dispatchEvent(event);
   return event;
+}
+
+/** What stops the rows until a new movement. */
+const STOPS: [string, (panel: VaultPanel) => void][] = [
+  ['a press', panel => panel.node.dispatchEvent(new MouseEvent('pointerdown'))],
+  ['a band click', panel => bands(panel)[1].click()],
+  ['a hide', panel => MessageLoop.sendMessage(panel, Widget.Msg.BeforeHide)],
+  ['a detach', panel => Widget.detach(panel)],
+  [
+    'a resize',
+    panel => MessageLoop.sendMessage(panel, Widget.ResizeMessage.UnknownSize)
+  ],
+  ['a redraw', panel => (panel as any)._render()]
+];
+
+/**
+ * A panel that has seen a lift, so it knows the signal. The list had no height yet, so
+ * that swipe moved nothing, and it is over.
+ */
+async function panelWithLift(
+  entries: any[],
+  listHeight: number
+): Promise<VaultPanel> {
+  const panel = await panelWith(
+    fakeApi({ entries: jest.fn().mockResolvedValue(entries) })
+  );
+  wheel(panel, 10);
+  wheel(panel, 0);
+  await jest.advanceTimersByTimeAsync(1000);
+  harmonica(panel, listHeight);
+  return panel;
+}
+
+/** One entry in each of `count` categories. */
+function categories(count: number): any[] {
+  return Array.from({ length: count }, (_, n) => ({
+    ...ENTRIES[0],
+    name: `entry-${n}`,
+    category: `category-${n}`
+  }));
+}
+
+/** Give every list this many px of rows. */
+function rows(panel: VaultPanel, height: number): void {
+  for (const viewport of viewports(panel)) {
+    Object.defineProperty(viewport, 'scrollHeight', {
+      value: height,
+      configurable: true
+    });
+  }
+}
+
+/** Wheel events as the fixture holds them: [t in ms, deltaY, deltaMode, deltaX]. */
+type Events = number[][];
+
+/** The events of trace-1 to trace-40 or second-trace-1 to second-trace-56. */
+function recording(id: string): Events {
+  return recordings.traces.find(trace => trace.id === id)!.events;
+}
+
+/** The same events, with the first deltaY downward (1) or upward (-1). */
+function turned(events: Events, dir: number): Events {
+  const sign = dir * Math.sign(events[0][1]);
+  return events.map(([t, deltaY, ...rest]) => [t, sign * deltaY, ...rest]);
+}
+
+/** The first events, then the others, from `ms` after the last one before them. */
+function then(before: Events, ms: number, events: Events): Events {
+  const from = before[before.length - 1][0] + ms - events[0][0];
+  return [...before, ...events.map(([t, ...rest]) => [from + t, ...rest])];
+}
+
+/** The events that start a movement, as the reader reads them. */
+function starts(events: Events, liftSignal: boolean): number[] {
+  const reader = Object.assign(new SwipeReader(), { liftSignal });
+  const readings = events.map(([timeStamp, deltaY, deltaMode, deltaX]) =>
+    reader.read({ timeStamp, deltaY, deltaMode, deltaX })
+  );
+  return readings.map((_, at) => at).filter(at => readings[at] === 'new-swipe');
+}
+
+/** What the harmonica shows: each list's scroll position and height, and the open ones. */
+function shown(panel: VaultPanel) {
+  return {
+    tops: viewports(panel).map(v => v.scrollTop),
+    heights: viewports(panel).map(v => v.style.height),
+    open: bands(panel).map(h => h.getAttribute('aria-expanded') === 'true')
+  };
+}
+
+/**
+ * Send events with their own times, the first one 1 s from now, while the fake clock
+ * follows. `before` runs right before each event. Returns what the panel showed right
+ * before and after each one.
+ */
+function replay(
+  panel: VaultPanel,
+  events: Events,
+  before: (at: number) => void = () => undefined
+) {
+  const start = Date.now() + 1000 - events[0][0];
+  const log: {
+    was: ReturnType<typeof shown>;
+    now: ReturnType<typeof shown>;
+    event: WheelEvent;
+  }[] = [];
+  for (const [at, [t, deltaY, deltaMode, deltaX]] of events.entries()) {
+    jest.advanceTimersByTime(Math.floor(start + t) - Date.now());
+    before(at);
+    const was = shown(panel);
+    const event = wheel(panel, deltaY, deltaMode, deltaX, start + t);
+    log.push({ was, now: shown(panel), event });
+  }
+  return log;
+}
+
+/** Wheel events 16ms apart, as a touchpad sends them; the fake clock moves first. */
+async function wheels(
+  panel: VaultPanel,
+  deltas: number[]
+): Promise<WheelEvent[]> {
+  const events: WheelEvent[] = [];
+  for (const deltaY of deltas) {
+    await jest.advanceTimersByTimeAsync(16);
+    events.push(wheel(panel, deltaY));
+  }
+  return events;
+}
+
+/**
+ * Watch the harmonica's animation frames: every offsetHeight, clientHeight, scrollHeight
+ * and scrollTop read of the list, a section, a band or a viewport that follows a
+ * height or scroll write inside one frame lands in `late`, and every frame requested
+ * and neither run nor cancelled stays in `pending`. `watch` looks for such a read in
+ * what it runs, for example a wheel event. Call it after the geometry stubs and with
+ * fake timers on; a stub that is a getter keeps answering.
+ */
+function watchFrames(panel: VaultPanel): {
+  late: string[];
+  pending: Set<number>;
+  ran: () => number;
+  most: () => number;
+  watch: (run: () => void) => void;
+  restore: () => void;
+} {
+  const late: string[] = [];
+  const pending = new Set<number>();
+  let ran = 0;
+  let most = 0;
+  let inFrame = false;
+  let wrote = false;
+  const nodes = panel.node.querySelectorAll<HTMLElement>(
+    '.jp-PasskeyVaultPanel-list, .jp-PasskeyVaultPanel-section, .jp-PasskeyVaultPanel-sectionHeader, .jp-PasskeyVaultPanel-viewport'
+  );
+  for (const node of Array.from(nodes)) {
+    for (const prop of [
+      'offsetHeight',
+      'clientHeight',
+      'scrollHeight'
+    ] as const) {
+      const own = Object.getOwnPropertyDescriptor(node, prop);
+      const value = node[prop];
+      Object.defineProperty(node, prop, {
+        configurable: true,
+        get: () => {
+          if (inFrame && wrote) {
+            late.push(`${node.className} ${prop}`);
+          }
+          return own?.get ? own.get.call(node) : value;
+        }
+      });
+    }
+  }
+  const write = (proto: object, prop: string) => {
+    const set = Object.getOwnPropertyDescriptor(proto, prop)!.set!;
+    return jest.spyOn(proto as any, prop, 'set').mockImplementation(function (
+      this: unknown,
+      v: unknown
+    ) {
+      wrote ||= inFrame;
+      set.call(this, v);
+    });
+  };
+  const height = write(CSSStyleDeclaration.prototype, 'height');
+  const scroll = write(Element.prototype, 'scrollTop');
+  const top = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    'scrollTop'
+  )!.get!;
+  const scrolled = jest
+    .spyOn(Element.prototype, 'scrollTop', 'get')
+    .mockImplementation(function (this: Element) {
+      if (inFrame && wrote) {
+        late.push(`${this.className} scrollTop`);
+      }
+      return top.call(this);
+    });
+  const watch = (run: () => void) => {
+    inFrame = true;
+    wrote = false;
+    try {
+      run();
+    } finally {
+      inFrame = false;
+    }
+  };
+  const raf = window.requestAnimationFrame;
+  const caf = window.cancelAnimationFrame;
+  const request = jest
+    .spyOn(window, 'requestAnimationFrame')
+    .mockImplementation(callback => {
+      const id: number = raf(time => {
+        pending.delete(id);
+        ran += 1;
+        watch(() => callback(time));
+      });
+      pending.add(id);
+      most = Math.max(most, pending.size);
+      return id;
+    });
+  const cancel = jest
+    .spyOn(window, 'cancelAnimationFrame')
+    .mockImplementation(id => {
+      pending.delete(id);
+      caf(id);
+    });
+  return {
+    late,
+    pending,
+    ran: () => ran,
+    most: () => most,
+    watch,
+    // The scrollTop spies in reverse order: each puts back what it found.
+    restore: () =>
+      [height, scrolled, scroll, request, cancel].forEach(spy =>
+        spy.mockRestore()
+      )
+  };
 }
 
 const flush = () => new Promise(r => setTimeout(r, 0));
@@ -1298,7 +1591,7 @@ describe('VaultPanel', () => {
     });
     const locked = await panelWith(api);
     expect((locked.title.icon as any)._options.name).toBe(
-      'jupyterlab-passkey-extension:vault'
+      'jupyterlab-vault-extension:vault'
     );
     // A vault that is gone at the next read dims the icon again.
     api.status.mockResolvedValue(
@@ -2416,6 +2709,41 @@ describe('VaultPanel', () => {
     expect(focusAtConfirm).toBe('row:nas/ugos');
   });
 
+  it('marks a mouse-opened row until focus comes from an element or a press lands in the panel', async () => {
+    mockViewEntry.mockResolvedValue(null);
+    const panel = await panelWith(fakeApi());
+    const row = () =>
+      panel.node.querySelector('.jp-PasskeyVaultPanel-rowLine') as HTMLElement;
+    const marked = () => panel.node.classList.contains('jp-mod-mouseOpened');
+    const click = (detail: number) =>
+      row().dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    const focusin = (relatedTarget: EventTarget | null) =>
+      row().dispatchEvent(
+        new FocusEvent('focusin', { bubbles: true, relatedTarget })
+      );
+    click(1);
+    await flush();
+    expect(marked()).toBe(true);
+    // Enter and Space click with detail 0.
+    click(0);
+    await flush();
+    expect(marked()).toBe(false);
+    click(1);
+    await flush();
+    // A closing popup gives focus back from no element: the mark stays.
+    focusin(null);
+    expect(marked()).toBe(true);
+    focusin(document.body);
+    expect(marked()).toBe(false);
+    click(1);
+    await flush();
+    // A press on a point of the panel that is not a row.
+    (
+      panel.node.querySelector('.jp-PasskeyVaultPanel-list') as HTMLElement
+    ).dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(marked()).toBe(false);
+  });
+
   it('opens no form when the unlock ran out behind the popup, before the next read', async () => {
     // 10 s left at the first read; the server says locked from then on.
     const api = fakeApi({
@@ -3069,7 +3397,7 @@ describe('VaultPanel', () => {
     }
   });
 
-  it('keeps the preview 150ms idle, runs the spring from 160ms and settles under 300ms', async () => {
+  it('keeps the preview 150ms idle, runs the spring from 160ms and settles under 260ms', async () => {
     jest.useFakeTimers();
     try {
       const panel = await panelWith(fakeApi());
@@ -3091,14 +3419,72 @@ describe('VaultPanel', () => {
       await jest.advanceTimersByTimeAsync(26);
       expect(Number.parseFloat(infra.style.height)).toBeLessThan(25);
       expect(Number.parseFloat(infra.style.height)).toBeGreaterThanOrEqual(0);
-      // It settles under 300 ms, and the rows never moved.
-      await jest.advanceTimersByTimeAsync(300);
+      // At 64 ms of spring time the ordered curve, not the superseded one.
+      await jest.advanceTimersByTimeAsync(48);
+      expect(Number.parseFloat(infra.style.height)).toBeCloseTo(
+        25 * Math.exp(-8 * 0.064) * Math.cos(19 * 0.064),
+        1
+      );
+      // It settles by 260 ms of spring time, 420 ms after the wheel, and the rows
+      // never moved.
+      await jest.advanceTimersByTimeAsync(196);
       expect(viewports(panel).map(v => v.style.height)).toEqual([
         '156px',
         '0px'
       ]);
       expect(home.scrollTop).toBe(500 - 156);
     } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('settles at 260ms of spring time, where the superseded 300ms cap would draw 1.3px', async () => {
+    jest.useFakeTimers();
+    const held: FrameRequestCallback[] = [];
+    let raf: jest.SpyInstance | null = null;
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 500,
+        configurable: true
+      });
+      home.scrollTop = 500 - 156;
+      // 188px over 4 is a 47px pull, 1px under the give; the spring starts after 160ms.
+      wheel(panel, 188);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '109px',
+        '47px'
+      ]);
+      raf = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(callback => {
+          held.push(callback);
+          return held.length;
+        });
+      await jest.advanceTimersByTimeAsync(160);
+      expect(held).toHaveLength(1);
+      // At 240ms of spring time the curve is 1.05px past rest, so the frame runs and
+      // asks for another one; nothing on screen shows the negative value.
+      await jest.advanceTimersByTimeAsync(240);
+      held.shift()!(Date.now());
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '156px',
+        '0px'
+      ]);
+      // At 260ms the 260ms cap stops the spring at rest; the 300ms cap would draw
+      // 1.32px and run on to 3.31px at 290ms.
+      expect(held).toHaveLength(1);
+      await jest.advanceTimersByTimeAsync(20);
+      held.shift()!(Date.now());
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '156px',
+        '0px'
+      ]);
+      expect(held).toHaveLength(0);
+    } finally {
+      raf?.mockRestore();
       jest.useRealTimers();
     }
   });
@@ -3140,12 +3526,12 @@ describe('VaultPanel', () => {
       // The first notch adds 25px, the second reaches the give and folds.
       wheel(panel, 100);
       wheel(panel, 100);
-      // A fold cancels its events; they still move the gesture clock, so the fold
-      // ends 100ms after the last cancelled event.
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
+      // The fold cancels its events, but they keep the swipe going: the fold ends
+      // 100ms after the last one.
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
       await jest.advanceTimersByTimeAsync(100);
       expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
         'false',
@@ -3188,27 +3574,27 @@ describe('VaultPanel', () => {
   it('continues a burst after the fold through a second fold into the third section', async () => {
     jest.useFakeTimers();
     try {
-      const panel = await panelWith(
-        fakeApi({ entries: jest.fn().mockResolvedValue(threeCategories()) })
-      );
-      harmonica(panel, 222);
+      const panel = await panelWithLift(threeCategories(), 222);
       const [, infra, work] = viewports(panel);
-      wheel(panel, 100);
-      wheel(panel, 100);
-      // The cancelled fold events move the gesture clock: the fold ends 100ms after
-      // the last one.
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(100);
+      // A slow drag: each step adds the 3px floor, so the 16th folds. The next 25 come
+      // during the fold.
+      const drag = (steps: number) =>
+        wheels(
+          panel,
+          Array.from({ length: steps }, (_, n) => 8 + (n % 2))
+        );
+      await drag(16);
+      for (const event of await drag(25)) {
+        expect(event.defaultPrevented).toBe(true);
+      }
       Object.defineProperty(infra, 'scrollHeight', {
         value: 500,
         configurable: true
       });
-      // A burst after the fold builds the pull 3px at a time and never scrolls.
-      for (let n = 0; n < 15; n += 1) {
-        expect(wheel(panel, 8).defaultPrevented).toBe(true);
+      // The drag goes on after the fold: it builds the pull 3px at a time and never
+      // scrolls.
+      for (const event of await drag(15)) {
+        expect(event.defaultPrevented).toBe(true);
       }
       expect(infra.style.height).toBe('111px');
       expect(work.style.height).toBe('45px');
@@ -3220,7 +3606,7 @@ describe('VaultPanel', () => {
       ]);
       // The 16th event reaches the give: the second fold animates its own 400ms
       // and ends with the third section open.
-      wheel(panel, 8);
+      await drag(1);
       expect(infra.style.height).toBe('108px');
       expect(work.style.height).toBe('48px');
       await jest.advanceTimersByTimeAsync(16);
@@ -3312,13 +3698,13 @@ describe('VaultPanel', () => {
       const [, infra] = viewports(panel);
       wheel(panel, 100);
       wheel(panel, 100);
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
       // The click clears the swipe even though the fold ignores it and runs on.
       bands(panel)[2].click();
-      wheel(panel, 8);
+      wheel(panel, 100);
       await jest.advanceTimersByTimeAsync(100);
       Object.defineProperty(infra, 'scrollHeight', {
         value: 500,
@@ -3346,12 +3732,12 @@ describe('VaultPanel', () => {
       const [, infra, work] = viewports(panel);
       wheel(panel, 100);
       wheel(panel, 100);
-      // The cancelled fold events move the gesture clock: the fold ends 100ms after
-      // the last one.
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
+      // The fold cancels its events, but they keep the swipe going: the fold ends
+      // 100ms after the last one.
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
       await jest.advanceTimersByTimeAsync(100);
       Object.defineProperty(infra, 'scrollHeight', {
         value: 500,
@@ -3391,12 +3777,12 @@ describe('VaultPanel', () => {
       const [, infra, work] = viewports(panel);
       wheel(panel, 100);
       wheel(panel, 100);
-      // The cancelled fold events move the gesture clock: the fold ends 100ms after
-      // the last one.
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
+      // The fold cancels its events, but they keep the swipe going: the fold ends
+      // 100ms after the last one.
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
       await jest.advanceTimersByTimeAsync(100);
       Object.defineProperty(infra, 'scrollHeight', {
         value: 500,
@@ -3424,12 +3810,12 @@ describe('VaultPanel', () => {
       const [, infra, work] = viewports(panel);
       wheel(panel, 100);
       wheel(panel, 100);
-      // The cancelled fold events move the gesture clock: the fold ends 100ms after
-      // the last one.
-      await jest.advanceTimersByTimeAsync(100);
-      wheel(panel, 8);
-      await jest.advanceTimersByTimeAsync(200);
-      wheel(panel, 8);
+      // The fold cancels its events, but they keep the swipe going: the fold ends
+      // 100ms after the last one.
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(150);
+      wheel(panel, 100);
       await jest.advanceTimersByTimeAsync(100);
       Object.defineProperty(infra, 'scrollHeight', {
         value: 500,
@@ -3444,6 +3830,509 @@ describe('VaultPanel', () => {
       wheel(panel, -100);
       expect(wheel(panel, 100).defaultPrevented).toBe(true);
       expect(infra.scrollTop).toBe(100);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '0px',
+        '156px',
+        '0px'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('scrolls the events before the lift, and starts the glide at the first let-go event after it', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      // Falling events with no lift: each scrolls its own distance and nothing glides.
+      await wheels(panel, [40, 30, 20, 10]);
+      expect(home.scrollTop).toBe(100);
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(100);
+      // A new gesture: the lift moves nothing, and is not cancelled. The event after it
+      // is, and the panel glides the rows on from there.
+      const [, , , lift] = await wheels(panel, [40, 30, 20, 0]);
+      expect(lift.defaultPrevented).toBe(false);
+      await jest.advanceTimersByTimeAsync(16);
+      expect(home.scrollTop).toBe(190);
+      expect(wheel(panel, 10).defaultPrevented).toBe(true);
+      expect(home.scrollTop).toBe(190);
+      await jest.advanceTimersByTimeAsync(16);
+      expect(home.scrollTop).toBeGreaterThan(190);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('never reads equal mouse notches at slowing intervals as a brake or a let-go; they pull at the list end', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home, infra] = viewports(panel);
+      // Three 100px notches reach the list end at 300px.
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 456,
+        configurable: true
+      });
+      // Each notch comes later than the last: the velocity falls, the distance does
+      // not, so every notch scrolls 100px and no glide moves the rows between them.
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(40);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(80);
+      wheel(panel, 100);
+      expect(home.scrollTop).toBe(300);
+      await jest.advanceTimersByTimeAsync(120);
+      expect(home.scrollTop).toBe(300);
+      // At the list end the next, slower notch pulls the neighbour a quarter of it.
+      expect(wheel(panel, 100).defaultPrevented).toBe(true);
+      expect(infra.style.height).toBe('25px');
+      expect(home.scrollTop).toBe(300);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('glides the open rows from the speed at the first let-go event, v0 x 325ms in all', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      // The first event after the lift: 60px in the 64ms since the first event.
+      await wheels(panel, [40, 30, 20, 0, 10]);
+      expect(home.scrollTop).toBe(90);
+      const total = (60 / 64) * 325;
+      // The system's coast-out keeps the glide alive: an event every 16ms.
+      for (let n = 0; n < 20; n++) {
+        await jest.advanceTimersByTimeAsync(16);
+        wheel(panel, 1);
+      }
+      // At one 325ms time constant the glide has covered 1 - 1/e of its distance.
+      expect((home.scrollTop - 90) / total).toBeGreaterThan(0.6);
+      expect((home.scrollTop - 90) / total).toBeLessThan(0.64);
+      // It slows until under 1px is left, then stops, while the events continue.
+      for (let n = 0; n < 140; n++) {
+        await jest.advanceTimersByTimeAsync(16);
+        wheel(panel, 1);
+      }
+      expect(Math.abs(home.scrollTop - 90 - total)).toBeLessThan(1);
+      const rest = home.scrollTop;
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(rest);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('cancels the let-go events during the glide: their distance never adds to it', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      await wheels(panel, [40, 30, 20, 0, 10]);
+      // The tail the operating system sends on is cancelled and moves nothing.
+      for (const event of await wheels(panel, [8, 6, 4, 2])) {
+        expect(event.defaultPrevented).toBe(true);
+      }
+      // The tail keeps the glide alive; its own distances never add to the glide's.
+      for (let n = 0; n < 140; n++) {
+        await jest.advanceTimersByTimeAsync(16);
+        wheel(panel, 1);
+      }
+      expect(Math.abs(home.scrollTop - 90 - (60 / 64) * 325)).toBeLessThan(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops the glide 50ms after the last let-go event; a later let-go event restarts the stop', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      // A let-go run 16ms apart: the first event starts the glide, the others keep it.
+      await wheels(panel, [40, 30, 20, 0, 10, 9, 8, 7]);
+      const along = home.scrollTop;
+      expect(along).toBeGreaterThan(90);
+      // A later let-go event 16ms on restarts the 50ms stop: 98ms after the first
+      // let-go the rows still move.
+      await jest.advanceTimersByTimeAsync(16);
+      wheel(panel, 6);
+      await jest.advanceTimersByTimeAsync(34);
+      const restarted = home.scrollTop;
+      expect(restarted).toBeGreaterThan(along);
+      // With no later event the glide stops at 50ms; its frame never runs after.
+      await jest.advanceTimersByTimeAsync(16);
+      const stopped = home.scrollTop;
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(stopped);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lays out once when the list grew with no resize or render, then the glide scrolls the rows', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      // The last layout had no room for the rows, so every base height is 0.
+      harmonica(panel, 0);
+      const list = panel.node.querySelector(
+        '.jp-PasskeyVaultPanel-list'
+      ) as HTMLElement;
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 1000,
+        configurable: true
+      });
+      // A step while the list has no room starts the swipe and moves nothing.
+      wheel(panel, 40);
+      // The list gets room without a resize message, a redraw or a band click.
+      Object.defineProperty(list, 'clientHeight', {
+        value: 200,
+        configurable: true
+      });
+      // The lift, then the swipe's first let-go event: the handler reads the rest
+      // position before it lays out and writes, and the glide reads no layout after
+      // that write.
+      const watcher = watchFrames(panel);
+      try {
+        watcher.watch(() => {
+          wheel(panel, 0);
+          expect(wheel(panel, 10).defaultPrevented).toBe(true);
+        });
+        expect(watcher.late).toEqual([]);
+      } finally {
+        watcher.restore();
+      }
+      // The let-go starts the glide; its frames scroll the rows.
+      expect(home.scrollTop).toBe(0);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(home.scrollTop).toBeGreaterThan(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops the glide at the list end and leaves no pull', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home, infra] = viewports(panel);
+      // The rows end 100px down: the 305px glide passes the end in one frame.
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 256,
+        configurable: true
+      });
+      await wheels(panel, [40, 30, 20, 0, 10]);
+      // The tail arrives at the list end: read as the hand, each event would pull 3px.
+      for (const event of await wheels(panel, [8, 6, 4, 2])) {
+        expect(event.defaultPrevented).toBe(true);
+      }
+      expect(home.scrollTop).toBe(100);
+      expect(infra.style.height).toBe('0px');
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(100);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '156px',
+        '0px'
+      ]);
+      expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
+        'true',
+        'false'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops the glide at a new movement in the same direction and scrolls its first event', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      await wheels(panel, [40, 30, 20, 0, 10, 9, 8, 7, 6]);
+      await jest.advanceTimersByTimeAsync(16);
+      // The finger is back: 36px in two steps, after 13px in two steps.
+      const top = home.scrollTop;
+      expect(top).toBeGreaterThan(100);
+      wheel(panel, 30);
+      expect(home.scrollTop).toBe(top + 30);
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(top + 30);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('turns one section at most from a 60 Hz decaying tail at the list end, while no lift was seen', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(
+        fakeApi({ entries: jest.fn().mockResolvedValue(threeCategories()) })
+      );
+      harmonica(panel, 222);
+      // The three events of the hand pull the neighbour 27.5px.
+      await wheels(panel, [40, 40, 30]);
+      const t0 = Date.now();
+      // The tail's own times are 1000/60 ms apart; the clock at dispatch reads whole
+      // milliseconds, 16, 17 and 17 in turn.
+      for (let n = 0; n < 60; n++) {
+        await jest.advanceTimersByTimeAsync([16, 17, 17][n % 3]);
+        wheel(
+          panel,
+          20 * 0.955 ** n,
+          WheelEvent.DOM_DELTA_PIXEL,
+          0,
+          t0 + ((n + 1) * 1000) / 60
+        );
+      }
+      await jest.advanceTimersByTimeAsync(1000);
+      // Its first events read as the hand, and turn one section.
+      expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
+        'false',
+        'true',
+        'false'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps equal events after a fall as a brake: at the list end they neither pull nor fold', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      // The four events of the hand pull 32.5px. The equal 10px events after them do
+      // not raise the speed again, so the brake stays one.
+      await wheels(panel, [40, 40, 30, 20]);
+      await wheels(panel, Array(30).fill(10));
+      expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
+        'true',
+        'false'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('stops the glide at a direction change and scrolls that event', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 2000,
+        configurable: true
+      });
+      await wheels(panel, [40, 30, 20, 0, 10]);
+      await jest.advanceTimersByTimeAsync(32);
+      const top = home.scrollTop;
+      expect(top).toBeGreaterThan(100);
+      wheel(panel, -10);
+      expect(home.scrollTop).toBe(top - 10);
+      await jest.advanceTimersByTimeAsync(500);
+      expect(home.scrollTop).toBe(top - 10);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    // No coast-out speed is known yet.
+    ['over 500ms', [10], 501],
+    // The coast-out slows down to 1px in 48ms, so it would move 3px in the gap.
+    [
+      'over 160ms, in which the coast-out would move less than 8px',
+      [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+      161
+    ]
+  ])(
+    'starts a new movement after a gap of %s, and scrolls that event',
+    async (_, tail, gap) => {
+      jest.useFakeTimers();
+      try {
+        const panel = await panelWith(fakeApi());
+        harmonica(panel);
+        const [home] = viewports(panel);
+        Object.defineProperty(home, 'scrollHeight', {
+          value: 2000,
+          configurable: true
+        });
+        await wheels(panel, [40, 30, 20, 0, ...tail]);
+        if (tail.length > 1) {
+          await jest.advanceTimersByTimeAsync(48);
+          wheel(panel, 1);
+        }
+        await jest.advanceTimersByTimeAsync(gap);
+        // The glide stopped 50 ms after the last let-go event; the gap event starts a
+        // new movement and scrolls it.
+        const top = home.scrollTop;
+        expect(top).toBeGreaterThan(100);
+        expect(top).toBeLessThan(90 + (60 / 64) * 325 - 30);
+        wheel(panel, 5);
+        expect(home.scrollTop).toBe(top + 5);
+        await jest.advanceTimersByTimeAsync(500);
+        expect(home.scrollTop).toBe(top + 5);
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
+
+  it.each(STOPS)(
+    'stops the glide at %s; no later event of that swipe starts another, nor when it comes before the first let-go event',
+    async (_, stop) => {
+      jest.useFakeTimers();
+      try {
+        for (const early of [false, true]) {
+          const panel = await panelWith(
+            fakeApi({ entries: jest.fn().mockResolvedValue(threeCategories()) })
+          );
+          harmonica(panel, 222);
+          rows(panel, 4000);
+          // A fast flick: the panel glides home from the event after the lift.
+          await wheels(panel, [200, 180, 160, 0, ...(early ? [] : [140])]);
+          await jest.advanceTimersByTimeAsync(8);
+          await jest.advanceTimersByTimeAsync(8);
+          const top = viewports(panel)[0].scrollTop;
+          expect(top > 540).toBe(!early);
+          stop(panel);
+          // A redraw makes new lists.
+          rows(panel, 4000);
+          const before = shown(panel);
+          // The system keeps sending the coast-out.
+          for (const event of await wheels(panel, [120, 100, 80, 60])) {
+            expect(event.defaultPrevented).toBe(true);
+          }
+          await jest.advanceTimersByTimeAsync(500);
+          expect(shown(panel)).toEqual(before);
+          panel.dispose();
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
+
+  it('neither pulls nor folds after the lift at the list end; the pull on screen springs back 160ms after the last event', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home, infra] = viewports(panel);
+      // jsdom's scrollHeight is 0: the open list is at its end. Two 40px events of the
+      // hand pull 10px each, and the third one 7.5px. Then the finger lifts.
+      await wheels(panel, [40, 40, 30, 0]);
+      expect(infra.style.height).toBe('27.5px');
+      // The coast-out takes 480ms; read as the hand, each event would pull 3px or more.
+      const tail = Array.from({ length: 30 }, (_, n) => 20 - n / 2);
+      for (const event of await wheels(panel, tail)) {
+        expect(event.defaultPrevented).toBe(true);
+      }
+      expect(infra.style.height).toBe('27.5px');
+      expect(home.style.height).toBe('128.5px');
+      // The coast-out is no idle time: the pull holds until 160ms after it.
+      await jest.advanceTimersByTimeAsync(150);
+      expect(infra.style.height).toBe('27.5px');
+      await jest.advanceTimersByTimeAsync(500);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '156px',
+        '0px'
+      ]);
+      expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
+        'true',
+        'false'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('restarts the 160ms idle spring at a let-go after the spring has started', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [, infra] = viewports(panel);
+      await wheels(panel, [40, 40, 30, 0]);
+      expect(infra.style.height).toBe('27.5px');
+      // The 160ms timer has fired and the spring runs; the first post-lift step reads
+      // let-go, and it restarts the idle spring from the pull on screen.
+      await jest.advanceTimersByTimeAsync(170);
+      wheel(panel, 20);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(Number.parseFloat(infra.style.height)).toBeGreaterThan(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('neither scrolls nor pulls the new section after the lift, right after a fold', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(
+        fakeApi({ entries: jest.fn().mockResolvedValue(threeCategories()) })
+      );
+      harmonica(panel, 222);
+      const [, infra] = viewports(panel);
+      Object.defineProperty(infra, 'scrollHeight', {
+        value: 500,
+        configurable: true
+      });
+      // Two events fold to the second section; the finger lifts as the fold starts.
+      wheel(panel, 100);
+      wheel(panel, 100);
+      wheel(panel, 0);
+      // The coast-out goes on through the 400ms fold and 240ms past it. Read as the
+      // hand, each event after the fold would pull 5px or more and fold again.
+      const tail = Array.from({ length: 40 }, (_, n) => 60 - n);
+      for (const event of await wheels(panel, tail)) {
+        expect(event.defaultPrevented).toBe(true);
+      }
+      expect(bands(panel).map(h => h.getAttribute('aria-expanded'))).toEqual([
+        'false',
+        'true',
+        'false'
+      ]);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '0px',
+        '156px',
+        '0px'
+      ]);
+      // No glide either: the new section's rows stay at their top.
+      await jest.advanceTimersByTimeAsync(500);
+      expect(infra.scrollTop).toBe(0);
       expect(viewports(panel).map(v => v.style.height)).toEqual([
         '0px',
         '156px',
@@ -3474,6 +4363,15 @@ describe('VaultPanel', () => {
         '0px'
       ]);
       expect(home.scrollTop).toBe(500 - 156 - 100);
+      // At the end of the last section nothing else moves, and the preview still drops.
+      bands(panel)[1].click();
+      wheel(panel, -100);
+      expect(home.style.height).toBe('25px');
+      expect(wheel(panel, 100).defaultPrevented).toBe(true);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '0px',
+        '156px'
+      ]);
     } finally {
       jest.useRealTimers();
     }
@@ -3515,6 +4413,931 @@ describe('VaultPanel', () => {
     }
   });
 
+  it('reads no layout after a write inside a frame of the spring, the fold and the glide', async () => {
+    jest.useFakeTimers();
+    try {
+      for (const run of [
+        // The spring: a pull at the list end springs back after 160ms idle.
+        async (panel: VaultPanel) => {
+          viewports(panel)[0].scrollTop = 2000 - 156;
+          wheel(panel, 100);
+        },
+        // The fold: the second notch at the list end reaches the give.
+        async (panel: VaultPanel) => {
+          viewports(panel)[0].scrollTop = 2000 - 156;
+          wheel(panel, 100);
+          wheel(panel, 100);
+        },
+        // The glide: the event after the lift starts it, and the events keep it alive.
+        async (panel: VaultPanel) => {
+          await wheels(panel, [40, 30, 20, 0, 10]);
+          for (let n = 0; n < 20; n++) {
+            await jest.advanceTimersByTimeAsync(16);
+            wheel(panel, 1);
+          }
+        }
+      ]) {
+        const panel = await panelWith(fakeApi());
+        harmonica(panel);
+        for (const viewport of viewports(panel)) {
+          Object.defineProperty(viewport, 'scrollHeight', {
+            value: 2000,
+            configurable: true
+          });
+        }
+        const frames = watchFrames(panel);
+        try {
+          await run(panel);
+          await jest.advanceTimersByTimeAsync(3000);
+          // Each animation ran its frames to its end, one pending at a time; the
+          // spring is the shortest at 5 frames.
+          expect(frames.ran()).toBeGreaterThanOrEqual(5);
+          expect(frames.most()).toBe(1);
+          expect(frames.pending.size).toBe(0);
+          expect(frames.late).toEqual([]);
+        } finally {
+          frames.restore();
+          panel.dispose();
+        }
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps one frame pending: a fold that starts during a glide cancels the glide's frame", async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const [home] = viewports(panel);
+      // The rows end 157px down. Eighty ms after its start at 90px, the glide is less
+      // than 1px short of that, so the list is at its end and the glide still runs.
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 313,
+        configurable: true
+      });
+      const frames = watchFrames(panel);
+      try {
+        await wheels(panel, [40, 30, 20, 0, 10, 9, 8, 7, 6]);
+        await jest.advanceTimersByTimeAsync(16);
+        expect(home.scrollTop).toBeGreaterThan(156);
+        expect(home.scrollTop).toBeLessThan(157);
+        expect(frames.pending.size).toBe(1);
+        // A 200px step starts a new movement: at the list end its pull reaches the
+        // give and folds on the same event.
+        wheel(panel, 200);
+        expect(frames.pending.size).toBe(1);
+        expect(frames.most()).toBe(1);
+        await jest.advanceTimersByTimeAsync(450);
+        expect(viewports(panel).map(v => v.style.height)).toEqual([
+          '0px',
+          '156px'
+        ]);
+        expect(frames.pending.size).toBe(0);
+        expect(frames.late).toEqual([]);
+      } finally {
+        frames.restore();
+        panel.dispose();
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('scales a fold onto the list a banner shrinks mid-fold, reading no layout in its frames', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const list = panel.node.querySelector(
+        '.jp-PasskeyVaultPanel-list'
+      ) as HTMLElement;
+      let listHeight = 200;
+      Object.defineProperty(list, 'clientHeight', {
+        get: () => listHeight,
+        configurable: true
+      });
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 500,
+        configurable: true
+      });
+      home.scrollTop = 500 - 156;
+      const frames = watchFrames(panel);
+      try {
+        wheel(panel, 100);
+        wheel(panel, 100);
+        await jest.advanceTimersByTimeAsync(100);
+        // Mid-fold a banner line takes 26 px of the list; the banner reads its height.
+        (panel as any)._message = {
+          text: 'First confirm with a passkey you already have'
+        };
+        listHeight = 174;
+        (panel as any)._renderBanner();
+        await jest.advanceTimersByTimeAsync(16);
+        expect(
+          viewports(panel).reduce(
+            (sum, v) => sum + Number.parseInt(v.style.height, 10),
+            0
+          )
+        ).toBeLessThanOrEqual(131);
+        await jest.advanceTimersByTimeAsync(400);
+        expect(viewports(panel).map(v => v.style.height)).toEqual([
+          '0px',
+          '130px'
+        ]);
+        expect(frames.ran()).toBeGreaterThan(5);
+        expect(frames.late).toEqual([]);
+      } finally {
+        frames.restore();
+        panel.dispose();
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('measures the bands with their carets drawn and their fractional heights, so the last band ends on the list bottom', async () => {
+    // As in Chromium: the list 200 px, a band 19.625 px before its caret glyph lands
+    // and 20.625 px after; a viewport reads 0.
+    const rect = jest
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const height = this.classList.contains('jp-PasskeyVaultPanel-list')
+          ? 200
+          : this.classList.contains('jp-PasskeyVaultPanel-section')
+            ? this.querySelector('.jp-PasskeyVaultPanel-caret')?.textContent
+              ? 20.625
+              : 19.625
+            : 0;
+        return { height } as DOMRect;
+      });
+    try {
+      // A fresh render measures once, in _fillList, before any resize or band click.
+      const panel = await panelWith(fakeApi());
+      // The open category takes the list less both bands as painted: 200 - 2 * 20.625.
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '158.75px',
+        '0px'
+      ]);
+      panel.dispose();
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it.each([
+    [22, 200],
+    [21.625, 200.4]
+  ])(
+    'measures the bands after a resize stops a fold, so the last band ends on the list bottom: bands %d px, the list %d px',
+    async (band, list) => {
+      jest.useFakeTimers();
+      const rect = stubLayout(band, list);
+      try {
+        const panel = await panelWith(fakeApi());
+        MessageLoop.sendMessage(panel, Widget.ResizeMessage.UnknownSize);
+        wheel(panel, 100);
+        wheel(panel, 100);
+        await jest.advanceTimersByTimeAsync(100);
+        MessageLoop.sendMessage(panel, Widget.ResizeMessage.UnknownSize);
+        // The leaving section, still in focus, takes the list less both bands.
+        expect(viewports(panel)[1].style.height).toBe('0px');
+        const stack = stackHeight(panel) - list;
+        expect(stack).toBeLessThan(1e-9);
+        expect(stack).toBeGreaterThan(-0.5);
+        panel.dispose();
+      } finally {
+        rect.mockRestore();
+        jest.useRealTimers();
+      }
+    }
+  );
+
+  it('measures the list when a wheel starts a fold, so a list that shrank with no resize takes the new free space', async () => {
+    jest.useFakeTimers();
+    try {
+      const panel = await panelWith(fakeApi());
+      harmonica(panel);
+      const list = panel.node.querySelector(
+        '.jp-PasskeyVaultPanel-list'
+      ) as HTMLElement;
+      // A status line wraps: the list is 174px, and no resize message comes.
+      Object.defineProperty(list, 'clientHeight', {
+        value: 174,
+        configurable: true
+      });
+      wheel(panel, 100);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(400);
+      expect(viewports(panel).map(v => v.style.height)).toEqual([
+        '0px',
+        '130px'
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    [22, 200],
+    [21.625, 200.4]
+  ])(
+    'fills the list with the section stack in every fold frame, so the last band ends on the list bottom: bands %d px, the list %d px',
+    async (band, list) => {
+      jest.useFakeTimers();
+      const rect = stubLayout(band, list);
+      const raf = window.requestAnimationFrame;
+      const stacks: number[] = [];
+      let panel: VaultPanel | null = null;
+      const frame = jest
+        .spyOn(window, 'requestAnimationFrame')
+        .mockImplementation(callback =>
+          raf(time => {
+            callback(time);
+            if (panel) {
+              stacks.push(stackHeight(panel) - list);
+            }
+          })
+        );
+      try {
+        panel = await panelWith(
+          fakeApi({ entries: jest.fn().mockResolvedValue(threeCategories()) })
+        );
+        MessageLoop.sendMessage(panel, Widget.ResizeMessage.UnknownSize);
+        // home folds into infra; work stays folded at the bottom, its line on the list's last px.
+        wheel(panel, 100);
+        wheel(panel, 100);
+        await jest.advanceTimersByTimeAsync(450);
+        expect(stacks.length).toBeGreaterThan(20);
+        // Past the list, the list clips the last band's line; short, a strip shows under it.
+        expect(Math.max(...stacks)).toBeLessThan(1e-9);
+        expect(Math.min(...stacks)).toBeGreaterThan(-0.5);
+        expect(viewports(panel).map(v => v.style.height === '0px')).toEqual([
+          true,
+          false,
+          true
+        ]);
+        panel.dispose();
+      } finally {
+        frame.mockRestore();
+        rect.mockRestore();
+        jest.useRealTimers();
+      }
+    }
+  );
+
+  describe('on the recorded swipes', () => {
+    const ROWS = 100000; // px of rows in each list
+    const MIDDLE = 50000; // px: a scroll position with rows on both sides
+
+    /** Where the reader starts the later movements of these recordings. */
+    const LATER: Record<string, number[]> = {
+      'trace-1': [43, 85, 129, 176],
+      'trace-2': [49, 93, 137, 179, 236],
+      'trace-4': [53],
+      'trace-5': [41]
+    };
+
+    /** The scroll position at which a list is at its end. */
+    const end = (dir: number): number => (dir > 0 ? ROWS - 156 : 0);
+
+    /** A panel with `count` categories, with this one open in the middle of its rows. */
+    async function panelOn(
+      count: number,
+      open: number,
+      lift = true
+    ): Promise<VaultPanel> {
+      const entries = categories(count);
+      const height = 156 + 22 * count;
+      const panel = lift
+        ? await panelWithLift(entries, height)
+        : await panelWith(
+            fakeApi({ entries: jest.fn().mockResolvedValue(entries) })
+          );
+      harmonica(panel, height);
+      bands(panel)[open].click();
+      rows(panel, ROWS);
+      viewports(panel)[open].scrollTop = MIDDLE;
+      return panel;
+    }
+
+    /** One list open, the others folded. */
+    const only = (count: number, open: number) => ({
+      heights: Array.from({ length: count }, (_, i) =>
+        i === open ? '156px' : '0px'
+      ),
+      open: Array.from({ length: count }, (_, i) => i === open)
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('nothing after a lift pulls or folds, for every movement, with the list end reached at its lift', async () => {
+      let lifts = 0;
+      for (const { id, events } of recordings.traces) {
+        const panel = await panelOn(3, 1);
+        const [, list] = viewports(panel);
+        const later = LATER[id] ?? [];
+        // From each lift to the next movement, the direction before it; 0 elsewhere.
+        let dir = 0;
+        const after = events.map(([, deltaY], at) => {
+          if (!deltaY) {
+            lifts += 1;
+            dir = Math.sign(events[at - 1][1]);
+          } else if (later.includes(at)) {
+            dir = 0;
+          }
+          return dir;
+        });
+        const log = replay(panel, events, at => {
+          if (!events[at][1]) {
+            list.scrollTop = end(after[at]);
+          } else if (later.includes(at)) {
+            list.scrollTop = MIDDLE;
+          }
+        });
+        for (const [at, { now }] of log.entries()) {
+          if (after[at]) {
+            const tops = [0, end(after[at]), 0];
+            expect({ id, at, ...now }).toEqual({ id, at, ...only(3, 1), tops });
+          }
+        }
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(shown(panel)).toMatchObject(only(3, 1));
+        panel.dispose();
+      }
+      expect(lifts).toBe(99);
+    }, 60000);
+
+    it('nothing pulls or folds when second-trace-31 goes on 13.6 ms after second-trace-30, the silence by the frame times', async () => {
+      const flick = recording('second-trace-30');
+      const events = then(flick, 13.6, recording('second-trace-31'));
+      const lift = events.findIndex(event => !event[1]);
+      const panel = await panelOn(3, 1);
+      const log = replay(panel, events, at => {
+        if (at === lift) {
+          viewports(panel)[1].scrollTop = end(1);
+        }
+      });
+      await jest.advanceTimersByTimeAsync(1000);
+      for (const now of [...log.slice(lift).map(l => l.now), shown(panel)]) {
+        expect(now).toEqual({ ...only(3, 1), tops: [0, end(1), 0] });
+      }
+      panel.dispose();
+    });
+
+    it.each([
+      [20, 'down into the last', 1],
+      [50, 'down into the last', 1],
+      [130, 'down into the last', 1],
+      [20, 'up into the first', -1],
+      [50, 'up into the first', -1],
+      [130, 'up into the first', -1]
+    ])(
+      'DEF-PANEL-140: a movement %d ms after the coast-out of a fold %s section scrolls the rows on the event that starts it',
+      async (ms, _, dir) => {
+        const [from, to] = dir > 0 ? [0, 1] : [1, 0];
+        const flick = turned(recording('trace-6'), dir);
+        for (const id of ['trace-7', 'trace-8']) {
+          const events = then(flick, ms, turned(recording(id), dir));
+          const [first, start] = starts(events, true);
+          expect([first, start - flick.length < 2]).toEqual([0, true]);
+          const panel = await panelOn(2, from);
+          viewports(panel)[from].scrollTop = end(dir);
+          const log = replay(panel, events);
+          // The flick turned the section, and its coast-out moved no rows.
+          const rest = dir > 0 ? 0 : ROWS;
+          for (const { now } of log.slice(flick.length - 5, start)) {
+            expect(now).toMatchObject(only(2, to));
+            expect(now.tops[to]).toBe(rest);
+          }
+          expect(log[start].event.defaultPrevented).toBe(true);
+          expect(log[start].now).toMatchObject(only(2, to));
+          expect(log[start].now.tops[to]).toBe(rest + events[start][1]);
+          panel.dispose();
+        }
+      }
+    );
+
+    it.each([
+      ['down into the last', 1],
+      ['up into the first', -1]
+    ])(
+      'DEF-PANEL-140: the same movement goes on after a fold %s section: the finger scrolls the rows, and after the lift nothing does',
+      async (_, dir) => {
+        const [from, to] = dir > 0 ? [0, 1] : [1, 0];
+        // 30 to 32px steps fold after 7 events. A fast fall at the end is a brake, so
+        // the coast-out reads as a brake too.
+        for (const tail of [
+          [30, 31, 0, 29, 28, 27],
+          [8, 7, 6, 5, 0, 4, 3, 2]
+        ]) {
+          const panel = await panelOn(2, from);
+          viewports(panel)[from].scrollTop = end(dir);
+          await wheels(
+            panel,
+            Array.from({ length: 34 }, (_, n) => dir * (30 + (n % 3)))
+          );
+          const finger = tail.indexOf(0);
+          const top = viewports(panel)[to].scrollTop;
+          expect(shown(panel)).toMatchObject(only(2, to));
+          expect(top).not.toBe(dir > 0 ? 0 : ROWS);
+          let sum = 0;
+          for (const [at, deltaY] of tail.entries()) {
+            const [event] = await wheels(panel, [dir * deltaY]);
+            expect(event.defaultPrevented).toBe(deltaY !== 0);
+            sum += at < finger ? dir * deltaY : 0;
+            expect(viewports(panel)[to].scrollTop).toBe(top + sum);
+          }
+          await jest.advanceTimersByTimeAsync(1000);
+          expect(viewports(panel)[to].scrollTop).toBe(top + sum);
+          expect(shown(panel)).toMatchObject(only(2, to));
+          panel.dispose();
+        }
+      }
+    );
+
+    it('right after a fold with a next section, a brake and its coast-out move nothing', async () => {
+      const panel = await panelOn(3, 0);
+      viewports(panel)[0].scrollTop = end(1);
+      // 30 to 32px steps fold after 7 events. The last two come after the fold, and the
+      // two short steps after them are still the hand: these four pull the third section.
+      await wheels(panel, [
+        ...Array.from({ length: 34 }, (_, n) => 30 + (n % 3)),
+        8,
+        7
+      ]);
+      const before = shown(panel);
+      expect(before).toEqual({
+        heights: ['0px', '134.5px', '21.5px'],
+        open: [false, true, false],
+        tops: [ROWS, 0, 0]
+      });
+      // The speed has fallen by half within 50 ms: a brake, also after the lift.
+      for (const event of await wheels(panel, [6, 5, 4, 3])) {
+        expect(event.defaultPrevented).toBe(true);
+      }
+      await wheels(panel, [0, 2, 1]);
+      expect(shown(panel)).toEqual(before);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(shown(panel)).toEqual({ ...only(3, 1), tops: [ROWS, 0, 0] });
+      panel.dispose();
+    });
+
+    it.each([
+      ['trace-1', 0],
+      ['trace-1', 43],
+      ['trace-1', 85],
+      ['trace-1', 129],
+      ['trace-1', 176],
+      ['trace-2', 0],
+      ['trace-2', 49],
+      ['trace-2', 93],
+      ['trace-2', 137],
+      ['trace-2', 179],
+      ['trace-2', 236],
+      ['trace-3', 0],
+      ['trace-4', 0],
+      ['trace-4', 53],
+      ['trace-5', 0],
+      ['trace-5', 41]
+    ])(
+      '%s: the movement that starts at #%d scrolls the rows, or pulls at the list end, on that event',
+      async (id, start) => {
+        const events = recording(id);
+        const deltaY = events[start][1];
+        const dir = Math.sign(deltaY);
+        for (const atEnd of [false, true]) {
+          const panel = await panelOn(3, 1);
+          const [, list] = viewports(panel);
+          const log = replay(panel, events.slice(0, start + 1), at => {
+            if (at === start && atEnd) {
+              list.scrollTop = end(dir);
+            }
+          });
+          const { was, now } = log[start];
+          if (atEnd) {
+            const pull = Math.min(48, Math.max(3, Math.abs(deltaY) / 4));
+            expect(was).toMatchObject(only(3, 1));
+            expect(now.heights[1]).toBe(`${156 - pull}px`);
+            expect(now.heights[1 + dir]).toBe(`${pull}px`);
+          } else {
+            expect(now.tops[1]).toBe(was.tops[1] + deltaY);
+            // A glide of the movement before it is over.
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(list.scrollTop).toBe(was.tops[1] + deltaY);
+          }
+          panel.dispose();
+        }
+      }
+    );
+
+    it.each([
+      ['down', 'the same', 1, 1],
+      ['down', 'the other', 1, -1],
+      ['up', 'the same', -1, -1],
+      ['up', 'the other', -1, 1]
+    ])(
+      'a new movement 100 ms into a fold %s, %s way, ends the fold at once and acts',
+      async (_, __, dir, next) => {
+        // trace-26 folds at #2; its coast-out goes on until the next movement.
+        const all = turned(recording('trace-26'), dir);
+        const fold = all[2][0];
+        const flick = all.filter(event => event[0] < fold + 100);
+        const events = then(
+          flick,
+          fold + 100 - flick[flick.length - 1][0],
+          turned(recording('trace-9'), next)
+        );
+        const start = flick.length;
+        expect(starts(events, true)).toEqual([0, start]);
+        const from = 2;
+        const to = from + dir;
+        const panel = await panelOn(5, from);
+        viewports(panel)[from].scrollTop = end(dir);
+        const log = replay(panel, events.slice(0, start + 1));
+        const { was, now, event } = log[start];
+        // 100 ms into the fold, the two lists share the height.
+        expect(was.heights.filter(height => height !== '0px')).toHaveLength(2);
+        expect(was.open.filter(open => open)).toHaveLength(2);
+        expect(event.defaultPrevented).toBe(true);
+        expect(now.open).toEqual(only(5, to).open);
+        expect(
+          viewports(panel).map(viewport => viewport.hasAttribute('inert'))
+        ).toEqual(now.open.map(open => !open));
+        const deltaY = events[start][1];
+        if (next === dir) {
+          // The new section's rows scroll from where the fold leaves them.
+          expect(now.heights).toEqual(only(5, to).heights);
+          expect(now.tops[to]).toBe((dir > 0 ? 0 : ROWS - 156) + deltaY);
+        } else {
+          // At that end, the movement pulls the section that the fold left.
+          const pull = Math.abs(deltaY) / 4;
+          expect(now.heights[from]).toBe(`${pull}px`);
+          expect(now.heights[to]).toBe(`${156 - pull}px`);
+        }
+        // The fold is over: after this movement, the same section is open.
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(shown(panel)).toMatchObject(only(5, to));
+        panel.dispose();
+      }
+    );
+
+    it.each([35, 49, 53, 54])(
+      'second-trace-%d, whose lift comes in a brake: the rows follow its events, also after the lift, and never glide',
+      async n => {
+        const events = recording(`second-trace-${n}`);
+        const panel = await panelOn(3, 1);
+        const [, list] = viewports(panel);
+        const log = replay(panel, events);
+        let top = MIDDLE;
+        for (const [at, { was, now }] of log.entries()) {
+          expect(was.tops[1]).toBe(top);
+          top += events[at][1];
+          expect(now.tops[1]).toBe(top);
+        }
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(list.scrollTop).toBe(top);
+        panel.dispose();
+      }
+    );
+
+    it.each(STOPS)(
+      'the coast-out of a brake held at the lift scrolls no rows after %s',
+      async (_, stop) => {
+        const events = turned(recording('second-trace-53'), 1);
+        const lift = events.findIndex(event => !event[1]);
+        const panel = await panelOn(3, 0);
+        let top = 0;
+        const log = replay(panel, events, at => {
+          if (at === lift + 5) {
+            top = viewports(panel)[0].scrollTop;
+            stop(panel);
+            // A redraw makes new lists.
+            rows(panel, ROWS);
+          }
+        });
+        // The coast-out scrolled the rows until then.
+        expect(top - log[lift].now.tops[0]).toBeGreaterThan(20);
+        for (const { now } of log.slice(lift + 5)) {
+          expect(now).toEqual(log[lift + 5].was);
+        }
+        panel.dispose();
+      }
+    );
+
+    it('after a resize a brake scrolls the rows only while it is the finger, so not without the signal', async () => {
+      for (const lift of [true, false]) {
+        const panel = await panelOn(3, 1, lift);
+        const [, list] = viewports(panel);
+        // At 8px the speed has fallen by half within 50 ms.
+        await wheels(panel, [60, 61, 62, 60, 61, 20, 10, 9, 8]);
+        MessageLoop.sendMessage(panel, Widget.ResizeMessage.UnknownSize);
+        const top = list.scrollTop;
+        expect(top).toBe(MIDDLE + 351);
+        await wheels(panel, [7, 6]);
+        expect(list.scrollTop).toBe(top + (lift ? 13 : 0));
+        panel.dispose();
+      }
+    });
+
+    it('a press leaves a pull, its spring and a fold alone', async () => {
+      const panel = await panelOn(3, 1);
+      const press = () =>
+        panel.node.dispatchEvent(new MouseEvent('pointerdown'));
+      viewports(panel)[1].scrollTop = end(1);
+      wheel(panel, 100);
+      press();
+      expect(shown(panel).heights).toEqual(['0px', '131px', '25px']);
+      // The spring starts 160ms after the pull.
+      await jest.advanceTimersByTimeAsync(200);
+      press();
+      const { heights } = shown(panel);
+      expect(Number.parseFloat(heights[2])).toBeLessThan(25);
+      await jest.advanceTimersByTimeAsync(300);
+      expect(shown(panel)).toMatchObject(only(3, 1));
+      wheel(panel, 100);
+      wheel(panel, 100);
+      await jest.advanceTimersByTimeAsync(100);
+      press();
+      await jest.advanceTimersByTimeAsync(400);
+      expect(shown(panel)).toMatchObject(only(3, 2));
+      panel.dispose();
+    });
+
+    it('a band click during a fold also stops the coast-out after it', async () => {
+      const panel = await panelOn(3, 0);
+      viewports(panel)[0].scrollTop = end(1);
+      // 30 to 32px steps fold after 7 events; the finger lifts after the fold.
+      const steps = Array.from({ length: 31 }, (_, n) => 30 + (n % 3));
+      await wheels(panel, steps.slice(0, 20));
+      bands(panel)[2].click();
+      await wheels(panel, steps.slice(20));
+      await jest.advanceTimersByTimeAsync(16);
+      const before = { ...only(3, 1), tops: [ROWS, 0, 0] };
+      expect(shown(panel)).toEqual(before);
+      await wheels(panel, [0, 29, 28, 27]);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(shown(panel)).toEqual(before);
+      panel.dispose();
+    });
+
+    it.each([48, 49])(
+      'after second-trace-%d, a hold, a lift and no coast-out, the next movement acts on its first event',
+      async n => {
+        const hold = recording(`second-trace-${n}`);
+        const start = hold.length;
+        for (const ms of [5, 50, 100, 400]) {
+          for (const dir of [1, -1]) {
+            for (const atEnd of [false, true]) {
+              const events = then(hold, ms, turned(recording('trace-7'), dir));
+              const panel = await panelOn(3, 1);
+              const log = replay(panel, events.slice(0, start + 1), at => {
+                if (at === start && atEnd) {
+                  viewports(panel)[1].scrollTop = end(dir);
+                }
+              });
+              const { was, now } = log[start];
+              if (atEnd) {
+                expect(now.heights[1 + dir]).toBe('11.5px');
+              } else {
+                expect(now.tops[1]).toBe(was.tops[1] + dir * 46);
+              }
+              panel.dispose();
+            }
+          }
+        }
+      }
+    );
+
+    /** The recordings without their 0 events, each cut where its second movement starts. */
+    const NO_LIFTS = recordings.traces.map(({ id, events }) => {
+      const steps = events.filter(event => event[1]);
+      return { id, events: steps.slice(0, starts(steps, false)[1]) };
+    });
+
+    it('ACC-PANEL-414: without lifts, a swipe that has scrolled rows never pulls at the list end, and the next swipe does', async () => {
+      for (const { id, events } of NO_LIFTS) {
+        const panel = await panelOn(3, 1, false);
+        const log = replay(panel, events, at => {
+          // Two steps scroll first. The second step of second-trace-18 equals its first
+          // one, so it counts as a mouse notch, which could pull.
+          if (at === 2) {
+            viewports(panel)[1].scrollTop = end(Math.sign(events[0][1]));
+          }
+        });
+        for (const [at, { now }] of log.entries()) {
+          expect({ id, at, ...now }).toMatchObject({ id, at, ...only(3, 1) });
+        }
+        // The next swipe starts at the list end, so it can pull. A first step of 4 px
+        // or more would also be a mouse notch.
+        const dir = Math.sign(events[0][1]);
+        viewports(panel)[1].scrollTop = end(dir);
+        const [next] = replay(panel, [[0, dir * 2, 0, 0]]);
+        expect(next.now.heights[1 + dir]).toBe('3px');
+        panel.dispose();
+      }
+    });
+
+    it('ACC-PANEL-414: without lifts, a swipe from the list end turns one section at most, and then moves nothing', async () => {
+      // A drag that goes on for 2 s, so for more than 1 s after its fold.
+      const drag = Array.from({ length: 120 }, (_, n) => [
+        (n * 1000) / 60,
+        30 + (n % 3),
+        0,
+        0
+      ]);
+      const turned: string[] = [];
+      for (const { id, events } of [
+        { id: 'drag', events: drag },
+        ...NO_LIFTS
+      ]) {
+        const dir = Math.sign(events[0][1]);
+        const panel = await panelOn(5, 2, false);
+        viewports(panel)[2].scrollTop = end(dir);
+        const log = replay(panel, events);
+        await jest.advanceTimersByTimeAsync(1000);
+        const last = shown(panel);
+        if (last.open[2 + dir]) {
+          turned.push(id);
+        }
+        expect({ id, ...last }).toMatchObject({
+          id,
+          ...only(5, last.open[2 + dir] ? 2 + dir : 2)
+        });
+        for (const { now } of log) {
+          // From the end of the fold, every list stays as it is.
+          if (!now.open[2]) {
+            expect({ id, ...now }).toEqual({ id, ...last });
+          }
+        }
+        panel.dispose();
+      }
+      expect(turned[0]).toBe('drag');
+      expect(turned.length).toBeGreaterThan(60);
+    });
+
+    it('ACC-PANEL-414: without lifts, mouse notches scroll the rows, then pull and turn one section after another', async () => {
+      const panel = await panelOn(5, 1, false);
+      viewports(panel)[1].scrollTop = end(1) - 100;
+      const notches = (count: number) =>
+        replay(
+          panel,
+          Array.from({ length: count }, (_, n) => [n * 90, 100, 0, 0])
+        );
+      const log = notches(9);
+      expect(log[0].now.tops[1]).toBe(end(1));
+      expect(log[1].now.heights).toEqual([
+        '0px',
+        '131px',
+        '25px',
+        '0px',
+        '0px'
+      ]);
+      expect(log[2].now.heights).toEqual([
+        '0px',
+        '108px',
+        '48px',
+        '0px',
+        '0px'
+      ]);
+      // The fold takes four notches; the next two turn the next section.
+      expect(log[7].now.heights).toEqual([
+        '0px',
+        '0px',
+        '131px',
+        '25px',
+        '0px'
+      ]);
+      expect(log[8].now.heights).toEqual([
+        '0px',
+        '0px',
+        '108px',
+        '48px',
+        '0px'
+      ]);
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(shown(panel)).toMatchObject(only(5, 3));
+      panel.dispose();
+    });
+
+    it('ACC-PANEL-414: without lifts, merged notches do not pull, but the next single one does', async () => {
+      const panel = await panelOn(3, 1, false);
+      viewports(panel)[1].scrollTop = end(1) - 100;
+      const log = replay(panel, [
+        [0, 100, 0, 0],
+        [100, 200, 0, 0],
+        [200, 300, 0, 0],
+        [300, 100, 0, 0]
+      ]);
+      expect(log[0].now.tops[1]).toBe(end(1));
+      expect(log[2].now).toMatchObject(only(3, 1));
+      expect(log[3].now.heights).toEqual(['0px', '131px', '25px']);
+      panel.dispose();
+    });
+
+    it('ACC-PANEL-414: the first touchpad swipe after a load cannot scroll rows and then pull; after its lift, the next one can', async () => {
+      const panel = await panelOn(3, 1, false);
+      const swipe = turned(recording('trace-6'), 1);
+      const lift = swipe.findIndex(event => !event[1]);
+      const [first, second] = [0, 1].map(() => {
+        viewports(panel)[1].scrollTop = MIDDLE;
+        return replay(panel, swipe, at => {
+          if (at === 2) {
+            viewports(panel)[1].scrollTop = end(1);
+          }
+        });
+      });
+      for (const { now } of first) {
+        expect(now).toMatchObject(only(3, 1));
+      }
+      expect(second[1].now.tops[1]).toBeGreaterThan(MIDDLE);
+      expect(Number.parseFloat(second[2].now.heights[2])).toBeGreaterThan(3);
+      expect(second[lift].now.heights[2]).not.toBe('0px');
+      panel.dispose();
+    });
+
+    it('the reader gets every event: a lift in the settings view, or while the vault is locked, is seen', async () => {
+      const swipe = turned(recording('trace-6'), 1);
+      for (const hide of [
+        (panel: VaultPanel) => {
+          (
+            panel.node.querySelector(
+              'button[title="Vault settings and security"]'
+            ) as HTMLElement
+          ).click();
+        },
+        (panel: VaultPanel) => {
+          const { _status } = panel as any;
+          (panel as any)._status = { ..._status, unlocked: !_status.unlocked };
+          (panel as any)._render();
+        }
+      ]) {
+        const panel = await panelOn(3, 1, false);
+        hide(panel);
+        expect(viewports(panel)).toEqual([]);
+        for (const { event } of replay(panel, swipe)) {
+          expect(event.defaultPrevented).toBe(false);
+        }
+        hide(panel);
+        harmonica(panel, 222);
+        rows(panel, ROWS);
+        viewports(panel)[1].scrollTop = MIDDLE;
+        // The panel knows the signal, so this swipe scrolls and then pulls.
+        const log = replay(panel, swipe, at => {
+          if (at === 2) {
+            viewports(panel)[1].scrollTop = end(1);
+          }
+        });
+        expect(log[1].now.tops[1]).toBeGreaterThan(MIDDLE);
+        expect(Number.parseFloat(log[2].now.heights[2])).toBeGreaterThan(3);
+        panel.dispose();
+      }
+    });
+
+    it.each([
+      ['down', 'the same', 1, 1],
+      ['down', 'the other', 1, -1],
+      ['up', 'the same', -1, -1],
+      ['up', 'the other', -1, 1]
+    ])(
+      'reads no layout after a write when a new movement, after a fold %s and %s way, ends that fold',
+      async (_, __, dir, next) => {
+        const panel = await panelOn(5, 2);
+        viewports(panel)[2].scrollTop = end(dir);
+        const frames = watchFrames(panel);
+        try {
+          // Two events fold and the finger holds still, so the next step after the lift
+          // starts a movement.
+          wheel(panel, dir * 100);
+          wheel(panel, dir * 100);
+          await jest.advanceTimersByTimeAsync(60);
+          wheel(panel, 0);
+          await jest.advanceTimersByTimeAsync(40);
+          expect(frames.ran()).toBeGreaterThan(3);
+          frames.watch(() => wheel(panel, next * 30));
+          // The fold's last frame is drawn: its section is open, and no frame waits.
+          expect(shown(panel).open).toEqual(only(5, 2 + dir).open);
+          expect(frames.pending.size).toBe(0);
+          await jest.advanceTimersByTimeAsync(1000);
+          expect(frames.most()).toBe(1);
+          expect(frames.pending.size).toBe(0);
+          expect(frames.late).toEqual([]);
+        } finally {
+          frames.restore();
+          panel.dispose();
+        }
+      }
+    );
+  });
+
   it('puts each category, the last included, in its own section with a band and a viewport', async () => {
     const panel = await panelWith(fakeApi());
     const sections = Array.from(
@@ -3551,7 +5374,7 @@ describe('VaultPanel', () => {
 
   it('ignores the old collapsed-state key and opens the first category with entries', async () => {
     window.localStorage.setItem(
-      '@stellarshenson/jupyterlab-passkey-extension:vault:collapsed',
+      '@stellarshenson/jupyterlab-vault-extension:vault:collapsed',
       '["home"]'
     );
     const panel = await panelWith(fakeApi());
@@ -3562,7 +5385,7 @@ describe('VaultPanel', () => {
     // The old key is neither read nor written any more.
     expect(
       window.localStorage.getItem(
-        '@stellarshenson/jupyterlab-passkey-extension:vault:collapsed'
+        '@stellarshenson/jupyterlab-vault-extension:vault:collapsed'
       )
     ).toBe('["home"]');
   });
@@ -4763,7 +6586,8 @@ describe('VaultPanel', () => {
       toast.id = 'success-1';
       document.body.append(toast);
       await flush();
-      expect(mockDismiss).not.toHaveBeenCalled();
+      // Only this toast: the timer of an earlier test's toast can end now.
+      expect(mockDismiss).not.toHaveBeenCalledWith('success-1');
       toast.remove();
       await flush();
       expect(mockDismiss).toHaveBeenCalledWith('success-1');
@@ -6527,16 +8351,16 @@ describe('EntryView', () => {
     // The icon is the state: a crossed eye while hidden, an open eye while shown.
     const icon = () =>
       (v.eye.querySelector('[data-icon]') as HTMLElement).dataset.icon;
-    expect(icon()).toBe('jupyterlab-passkey-extension:eye-off');
+    expect(icon()).toBe('jupyterlab-vault-extension:eye-off');
     v.eye.click();
     await flush();
     expect(v.password.type).toBe('text');
     expect(v.password.value).toBe(SECRET);
     expect(v.eye.getAttribute('aria-label')).toBe('Hide password');
-    expect(icon()).toBe('jupyterlab-passkey-extension:eye');
+    expect(icon()).toBe('jupyterlab-vault-extension:eye');
     v.eye.click();
     expect(v.password.type).toBe('password');
-    expect(icon()).toBe('jupyterlab-passkey-extension:eye-off');
+    expect(icon()).toBe('jupyterlab-vault-extension:eye-off');
     v.eye.click();
     expect(v.password.type).toBe('text');
     expect(reveal).toHaveBeenCalledTimes(1);
@@ -6884,12 +8708,14 @@ it('describes an entry in its row tooltip, one line per field and time that is s
   const ago = (ms: number): string => new Date(Date.now() - ms).toISOString();
   const full = {
     ...ENTRIES[0],
+    password: 'hunter2',
     used: ago(5 * 60_000),
     updated: ago(3 * 3_600_000),
     created: ago(4 * 86_400_000)
   };
   expect(entryTooltip(full).split('\n')).toEqual([
     'github/api',
+    'Type: Password',
     'Username: me',
     'URL: https://github.com',
     'Category: infra',
@@ -6907,9 +8733,24 @@ it('describes an entry in its row tooltip, one line per field and time that is s
   };
   expect(entryTooltip(bare).split('\n')).toEqual([
     'github/api',
+    'Type: Password',
     'Last used: never',
     'Created: 4d ago'
   ]);
+  // The type always shows, on the line after the name.
+  expect(
+    entryTooltip({ ...bare, type: 'cookies' as const }).split('\n')
+  ).toEqual([
+    'github/api',
+    'Type: Web secret',
+    'Last used: never',
+    'Created: 4d ago'
+  ]);
+  for (const type of ['login', 'cookies'] as const) {
+    const tip = entryTooltip({ ...full, type, created: '' });
+    expect(tip).not.toContain('Created');
+    expect(tip).not.toContain(full.password);
+  }
 });
 
 // --------------------------------------------------------------------------- //

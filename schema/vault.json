@@ -1,7 +1,7 @@
 {
   "title": "Passkey Vault",
   "description": "A password vault the Jupyter server keeps, unlocked by passkey, password and code, or recovery passphrase",
-  "jupyter.lab.setting-icon": "jupyterlab-passkey-extension:vault",
+  "jupyter.lab.setting-icon": "jupyterlab-vault-extension:vault",
   "jupyter.lab.setting-icon-label": "Passkey Vault",
   "type": "object",
   "properties": {

@@ -366,10 +366,6 @@
   flex-direction: column;
 }
 
-.jp-PasskeyVaultPanel-section:has(> .jp-PasskeyVaultPanel-viewport[inert]) {
-  border-bottom: var(--jp-border-width) solid var(--jp-layout-color3);
-}
-
 /* One category: its band, then the viewport that scrolls its rows. */
 .jp-PasskeyVaultPanel.jp-mod-harmonica
   .jp-PasskeyVaultPanel-list
@@ -396,6 +392,9 @@ button.jp-PasskeyVaultPanel-sectionHeader {
   display: flex;
   align-items: center;
   width: 100%;
+
+  /* One px for the folded line on every band, so a band's height never depends on the fold. */
+  padding-bottom: calc(4px + var(--jp-border-width));
   padding-left: var(--jp-passkey-vault-inset);
   border: none;
   border-radius: 0;
@@ -411,6 +410,14 @@ button.jp-PasskeyVaultPanel-sectionHeader:hover {
 button.jp-PasskeyVaultPanel-sectionHeader:focus-visible {
   outline: 1px solid var(--jp-brand-color1);
   outline-offset: -1px;
+}
+
+/* The line is painted on the folded band's last px and takes no layout space, so
+   the section stack is the same height folded or open and every measurement holds. */
+.jp-PasskeyVaultPanel-section:has(> .jp-PasskeyVaultPanel-viewport[inert])
+  > .jp-PasskeyVaultPanel-sectionHeader {
+  box-shadow: inset 0 calc(-1 * var(--jp-border-width)) 0
+    var(--jp-layout-color3);
 }
 
 .jp-PasskeyVaultPanel-caret {
@@ -471,9 +478,19 @@ button.jp-PasskeyVaultPanel-rowLine {
   );
 }
 
-.jp-PasskeyVaultPanel-rowLine:focus-visible {
+/* `button.` ties `.jp-ThemedContainer button:focus-visible` (0,2,1), which loads first, so
+   this 1px brand outline is drawn; a class-only selector (0,2,0) loses to that rule. */
+button.jp-PasskeyVaultPanel-rowLine:focus-visible {
   outline: 1px solid var(--jp-brand-color1);
   outline-offset: -1px;
+}
+
+/* A row whose popup a mouse click opened takes the focus back with no outline, until
+   focus comes from an element or a press lands in the panel (VaultPanel's focusin and
+   pointerdown listeners); this outranks `.jp-ThemedContainer button:focus-visible`. */
+.jp-PasskeyVaultPanel.jp-mod-mouseOpened
+  button.jp-PasskeyVaultPanel-rowLine:focus-visible {
+  outline: none;
 }
 
 .jp-PasskeyVaultPanel-method {
@@ -532,24 +549,6 @@ button.jp-PasskeyVaultPanel-rowLine {
 
 .jp-PasskeyVaultPanel-rowLine.jp-mod-stale .jp-PasskeyVaultPanel-rowName {
   opacity: 0.65;
-}
-
-/*
- * A cookie entry's icon sits in the 14px column before the text, where the status
- * dot sits: the negative margins take back that column and the row's 6px flex gap,
- * so every name starts on the 18px text column.
- */
-.jp-PasskeyVaultPanel-rowIcon {
-  display: flex;
-  flex: 0 0 calc(var(--jp-passkey-vault-text) - var(--jp-passkey-vault-inset));
-  justify-content: center;
-  margin: 0 -6px 0
-    calc(var(--jp-passkey-vault-inset) - var(--jp-passkey-vault-text));
-}
-
-.jp-PasskeyVaultPanel-rowIcon svg {
-  width: 12px;
-  height: 12px;
 }
 
 /*
@@ -827,7 +826,7 @@ button.jp-mod-styled.jp-PasskeyVaultPanel-button.jp-mod-warn.jp-mod-confirm {
   text-decoration: underline;
 }
 
-.jp-PasskeyVaultPanel-link:focus-visible {
+button.jp-PasskeyVaultPanel-link:focus-visible {
   outline: 1px solid var(--jp-brand-color1);
   outline-offset: 1px;
 }
@@ -878,7 +877,7 @@ button.jp-mod-styled.jp-PasskeyVaultPanel-button.jp-mod-warn.jp-mod-confirm {
   cursor: pointer;
 }
 
-.jp-PasskeyVaultForm-link:focus-visible {
+button.jp-PasskeyVaultForm-link:focus-visible {
   outline: 1px solid var(--jp-brand-color1);
   outline-offset: 1px;
 }

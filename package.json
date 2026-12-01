@@ -1,5 +1,5 @@
 {
-    "name": "@stellarshenson/jupyterlab-passkey-extension",
+    "name": "@stellarshenson/jupyterlab-vault-extension",
     "version": "1.2.16",
     "description": "JupyterLab extension that gives the terminal, scripts, CLIs and AI agents on the Jupyter server the passkeys of the user's browser or operating system, moves secrets between the browser and local processes without printing them, and keeps a password vault that a passkey unlocks",
     "keywords": [
@@ -39,7 +39,7 @@
         "clean": "jlpm clean:lib",
         "clean:lib": "rimraf lib tsconfig.tsbuildinfo",
         "clean:lintcache": "rimraf .eslintcache .stylelintcache",
-        "clean:labextension": "rimraf jupyterlab_passkey_extension/labextension jupyterlab_passkey_extension/_version.py",
+        "clean:labextension": "rimraf jupyterlab_vault_extension/labextension jupyterlab_vault_extension/_version.py",
         "clean:all": "jlpm clean:lib && jlpm clean:labextension && jlpm clean:lintcache",
         "eslint": "jlpm eslint:check --fix",
         "eslint:check": "eslint . --cache",
@@ -119,12 +119,12 @@
                     "pip"
                 ],
                 "base": {
-                    "name": "jupyterlab_passkey_extension"
+                    "name": "jupyterlab_vault_extension"
                 }
             }
         },
         "extension": true,
-        "outputDir": "jupyterlab_passkey_extension/labextension",
+        "outputDir": "jupyterlab_vault_extension/labextension",
         "schemaDir": "schema"
     },
     "prettier": {

@@ -42,12 +42,12 @@ jobs:
         set -eux
         python -m pip install .[test]
 
-        pytest -vv -r ap --cov jupyterlab_passkey_extension
+        pytest -vv -r ap --cov jupyterlab_vault_extension
         jupyter server extension list
-        jupyter server extension list 2>&1 | grep -ie "jupyterlab_passkey_extension.*OK"
+        jupyter server extension list 2>&1 | grep -ie "jupyterlab_vault_extension.*OK"
 
         jupyter labextension list
-        jupyter labextension list 2>&1 | grep -ie "@stellarshenson/jupyterlab-passkey-extension.*OK"
+        jupyter labextension list 2>&1 | grep -ie "@stellarshenson/jupyterlab-vault-extension.*OK"
         python -m jupyterlab.browser_check
 
     - name: Check that all endpoints are authenticated
@@ -61,13 +61,13 @@ jobs:
 
         pip install build
         python -m build
-        pip uninstall -y "jupyterlab_passkey_extension" jupyterlab
+        pip uninstall -y "jupyterlab_vault_extension" jupyterlab
 
     - name: Upload extension packages
       uses: actions/upload-artifact@v4
       with:
         name: extension-artifacts
-        path: dist/jupyterlab_passkey_extension*
+        path: dist/jupyterlab_vault_extension*
         if-no-files-found: error
 
   test_isolated:
@@ -90,20 +90,20 @@ jobs:
         sudo rm -rf $(which node)
         sudo rm -rf $(which node)
 
-        pip install "jupyterlab>=4.6,<5" jupyterlab_passkey_extension*.whl
+        pip install "jupyterlab>=4.6,<5" jupyterlab_vault_extension*.whl
 
 
         jupyter server extension list
-        jupyter server extension list 2>&1 | grep -ie "jupyterlab_passkey_extension.*OK"
+        jupyter server extension list 2>&1 | grep -ie "jupyterlab_vault_extension.*OK"
 
         jupyter labextension list
-        jupyter labextension list 2>&1 | grep -ie "@stellarshenson/jupyterlab-passkey-extension.*OK"
+        jupyter labextension list 2>&1 | grep -ie "@stellarshenson/jupyterlab-vault-extension.*OK"
         python -m jupyterlab.browser_check --no-browser-test
 
         # Pin the console script against the wheel IN ISOLATION - no node, no dev tree,
         # no test extras. The Galata suite also spawns the binary, but only here is it
         # proven to work from what a user actually pip-installs.
-        jupyterlab-passkey --help
+        jupyterlab-vault --help
 
   integration-tests:
     name: Integration tests
@@ -130,7 +130,7 @@ jobs:
     - name: Install the extension
       run: |
         set -eux
-        python -m pip install "jupyterlab>=4.6,<5" jupyterlab_passkey_extension*.whl
+        python -m pip install "jupyterlab>=4.6,<5" jupyterlab_vault_extension*.whl
 
     - name: Install dependencies
       working-directory: ui-tests
@@ -161,7 +161,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: jupyterlab_passkey_extension-playwright-tests
+        name: jupyterlab_vault_extension-playwright-tests
         path: |
           ui-tests/test-results
           ui-tests/playwright-report
@@ -182,4 +182,6 @@ jobs:
           # only those four, scoped to the package name so other links still check.
           # http://proxy:3128 is the example proxy in DEF-VAULT-13's reproduction
           # command (docs/defects.md); the host does not exist.
-          ignore_links: "https://www.youtube.com/.* https://www.paypal.com/.* https://www.npmjs.com/package/.* https://pypi.org/project/jupyterlab-passkey-extension.* https://pepy.tech/project/jupyterlab-passkey-extension https://static.pepy.tech/badge/jupyterlab-passkey-extension http://proxy:3128"
+          # example.com and example.org (reserved by RFC 2606) and their subdomains are the
+          # sample URLs in repro and test lines of the trackers, which pm-tools writes.
+          ignore_links: "https://www.youtube.com/.* https://www.paypal.com/.* https://www.npmjs.com/package/.* https://pypi.org/project/jupyterlab-passkey-extension.* https://pepy.tech/project/jupyterlab-passkey-extension https://static.pepy.tech/badge/jupyterlab-passkey-extension http://proxy:3128 (?i)https?://([^/?#\\x5c]*@)?([\\w-]+\\.)*example\\.(com|org)(:\\d*)?([/?#]|$)"

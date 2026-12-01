@@ -170,7 +170,7 @@ async function openCog(page: any) {
 }
 
 /**
- * Press Add, then the kind of entry in the dialog that asks it - Password or Cookies -
+ * Press Add, then the kind of entry in the dialog that asks it - Password or Web secret -
  * and wait for its form.
  */
 async function pressAdd(
@@ -266,7 +266,7 @@ test('the Settings Editor shows the vault icon in the enabled colour', async ({
   const list = page.locator('.jp-PluginList');
   const icon = list
     .locator(
-      '.jp-PluginList-entry[data-id="@stellarshenson/jupyterlab-passkey-extension:vault"]'
+      '.jp-PluginList-entry[data-id="@stellarshenson/jupyterlab-vault-extension:vault"]'
     )
     .locator('svg path')
     .first();
@@ -438,7 +438,8 @@ test('a folded band draws the separator, and the open section none, in both view
 
   // Each bottom line as "width style colour", beside the lines the theme's tokens
   // draw on a temporary element: color2 the title band's rule, color3 the status
-  // row's general border, layout3 the section band separator; `above` is the row
+  // row's general border, layout3 the filter box's line; `separator` is the folded
+  // band's line, a 1px layout3 inset shadow on its last px; `above` is the row
   // that stands over the first section.
   const read = (above: string) =>
     panel(page).evaluate(
@@ -455,16 +456,42 @@ test('a folded band draws the separator, and the open section none, in both view
           probe.remove();
           return value;
         };
+        const shadow = (value: string) => {
+          const probe = document.createElement('div');
+          probe.style.boxShadow = value;
+          root.appendChild(probe);
+          const computed = getComputedStyle(probe).boxShadow;
+          probe.remove();
+          return computed;
+        };
         const at = (selector: string) =>
           root.querySelector(selector) as HTMLElement;
         const sections = Array.from(root.querySelectorAll(`${prefix}-section`));
         const list = root.querySelector(`${prefix}-list`);
+        const header = (section: Element) =>
+          getComputedStyle(
+            section.querySelector(`${prefix}-sectionHeader`) as Element
+          );
+        const band = (
+          section: Element,
+          next: Element,
+          edge: 'top' | 'bottom'
+        ) => {
+          const box = section.getBoundingClientRect();
+          // + 0 turns a -0 into 0.
+          return [
+            header(section).boxShadow,
+            box.height,
+            Math.round(next.getBoundingClientRect()[edge] - box.bottom) + 0
+          ];
+        };
         const edge = root.getBoundingClientRect();
         const row = at(aboveSelector).getBoundingClientRect();
         return {
           color2: token('--jp-border-color2'),
           color3: token('--jp-border-color3'),
           layout3: token('--jp-layout-color3'),
+          separator: shadow('inset 0 -1px 0 var(--jp-layout-color3)'),
           title: line(at(`${prefix}-header`)),
           titleShadow: getComputedStyle(at(`${prefix}-header`)).boxShadow,
           status: line(at(`${prefix}-status`)),
@@ -484,18 +511,22 @@ test('a folded band draws the separator, and the open section none, in both view
           ),
           sectionTops: sections.map(s => getComputedStyle(s).borderTopStyle),
           sectionShadows: sections.map(s => getComputedStyle(s).boxShadow),
-          // The last section's line must sit inside the list, or the list clips it.
-          lastOverflow: list
-            ? Math.round(
-                sections[sections.length - 1].getBoundingClientRect().bottom -
-                  list.getBoundingClientRect().bottom
+          // The last folded band against a band divider: its line, its box, and the
+          // gap to what follows it, the list's bottom edge or the next band. A gap
+          // shows the panel fill under the line, an overflow lets the list clip it.
+          lastBand: list
+            ? band(sections[sections.length - 1], list, 'bottom')
+            : null,
+          dividerBand: list
+            ? band(
+                sections[sections.length - 2],
+                sections[sections.length - 1],
+                'top'
               )
             : null,
           // A band: four border styles and its shadow.
           bands: sections.map(s => {
-            const band = getComputedStyle(
-              s.querySelector(`${prefix}-sectionHeader`) as Element
-            );
+            const band = header(s);
             return [
               band.borderTopStyle,
               band.borderRightStyle,
@@ -515,27 +546,27 @@ test('a folded band draws the separator, and the open section none, in both view
     expect(r.title, view).toBe(r.color2);
     expect(r.titleShadow, view).toBe('none');
     // The status row keeps its general border, and a shown filter box its own; the
-    // band separator is drawn under every folded section - between two bands, and
+    // band separator is drawn under every folded band - between two bands, and
     // under the last band at the panel's bottom edge - so only the open first
     // section draws none. The cog view has no folded viewport, so it draws none there either.
     expect(r.status, view).toBe(r.color3);
     expect(r.row, view).toBe(above === `${C}-filterBox` ? r.layout3 : r.color3);
     expect(r.rowEdges, view).toEqual([0, 0, 0]);
-    expect(r.sectionWidths, view).toEqual(
-      list ? ['0px', '1px', '1px'] : every('0px')
-    );
-    expect(r.sectionStyles, view).toEqual(
-      list ? ['none', 'solid', 'solid'] : every('none')
-    );
+    // The separator takes no layout space: no section draws a border.
+    expect(r.sectionWidths, view).toEqual(every('0px'));
+    expect(r.sectionStyles, view).toEqual(every('none'));
     if (list) {
-      expect(r.sections[1], view).toBe(r.layout3);
-      expect(r.sections[2], view).toBe(r.layout3);
-      expect(r.lastOverflow, view).toBeLessThanOrEqual(0);
+      expect(r.lastBand, view).toEqual(r.dividerBand);
     }
     // No top line on a section, so two lines never touch.
     expect(r.sectionTops, view).toEqual(every('none'));
     expect(r.sectionShadows, view).toEqual(every('none'));
-    expect(r.bands, view).toEqual(every('none none none none none'));
+    const folded = `none none none none ${r.separator}`;
+    expect(r.bands, view).toEqual(
+      list
+        ? ['none none none none none', folded, folded]
+        : every('none none none none none')
+    );
   };
 
   for (const theme of ['JupyterLab Light', 'JupyterLab Dark']) {
@@ -797,6 +828,75 @@ test('one category opens at a time, and the wheel folds to the next at its last 
   ).toBe(brandColour);
 });
 
+test('a fold and a glide leave no main-thread task over 50 ms', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  // Sixty rows give the open list room to glide; work is the section the fold leaves.
+  const entries = [
+    ...Array.from({ length: 60 }, (_, n) => ({
+      name: `home/${String(n).padStart(2, '0')}`,
+      category: 'home',
+      password: 'vault-e2e-secret-9Lm'
+    })),
+    { name: 'work/one', category: 'work', password: 'vault-e2e-secret-9Lm' }
+  ];
+  expect(await post(page, 'import', { entries })).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const home = panel(page).getByRole('button', { name: 'home (60)' });
+  const work = panel(page).getByRole('button', { name: 'work (1)' });
+  await expect(home).toHaveAttribute('aria-expanded', 'true');
+  await dismissToasts(page);
+  await work.click();
+  await expect(work).toHaveAttribute('aria-expanded', 'true');
+  await panel(page).hover();
+  const viewport = home.locator('..').locator('.jp-PasskeyVaultPanel-viewport');
+  const top = () => viewport.evaluate((node: HTMLElement) => node.scrollTop);
+  // A long task is a main-thread task over 50 ms; the observer records each one from
+  // here on.
+  await page.evaluate(() => {
+    const tasks: number[] = ((window as any).passkeyLongTasks = []);
+    new PerformanceObserver(list =>
+      list.getEntries().forEach(entry => tasks.push(entry.duration))
+    ).observe({ type: 'longtask' });
+  });
+  // The fold: at the one-row list's end a -200 px notch reaches the give and folds up
+  // into home, which opens at its last rows.
+  await page.mouse.wheel(0, -200);
+  await expect(work).toHaveAttribute('aria-expanded', 'false', {
+    timeout: 5000
+  });
+  await expect(home).toHaveAttribute('aria-expanded', 'true');
+  // A quiet gap ends the swipe. One synchronous burst then sends a falling run of
+  // upward events, the lift and the last falling step, stamped 16 ms apart: a round
+  // trip between dispatches can push the lift past the reader's 50 ms hold rule and
+  // the read past the glide's 50 ms coast stop. The lift is a deltaY 0 event after the
+  // finger's steps; the step after it is the coast-out that starts the glide.
+  await page.waitForTimeout(400);
+  const bottom = await top();
+  const driven = await viewport.evaluate((node: HTMLElement) => {
+    const t0 = performance.now();
+    [-200, -120, -40, 0, -10].forEach((dy, n) => {
+      const event = new WheelEvent('wheel', {
+        deltaY: dy,
+        cancelable: true,
+        bubbles: true
+      });
+      Object.defineProperty(event, 'timeStamp', { value: t0 + 16 * n });
+      node.dispatchEvent(event);
+    });
+    return node.scrollTop;
+  });
+  expect(driven).toBeLessThan(bottom);
+  await page.waitForTimeout(2500);
+  // The glide moved the rows on from where the driven events left them.
+  expect(await top()).toBeLessThan(driven - 20);
+  expect(await page.evaluate(() => (window as any).passkeyLongTasks)).toEqual(
+    []
+  );
+});
+
 test('lock, then unlock with the passkey', async ({ page }) => {
   await openVault(page);
   await createVault(page);
@@ -906,7 +1006,7 @@ test('an entry opens read-only in a popup, and its password shows only after a p
   const eyeIcon = dialog.locator('.jp-PasskeyVaultForm-eye svg');
   await expect(eyeIcon).toHaveAttribute(
     'data-icon',
-    'jupyterlab-passkey-extension:eye-off'
+    'jupyterlab-vault-extension:eye-off'
   );
   // The reveal is held on its way to the server: until it ends the eye turns a
   // spinner and the line under the field says what is waited for.
@@ -940,7 +1040,7 @@ test('an entry opens read-only in a popup, and its password shows only after a p
   await expect(password).toHaveAttribute('type', 'text');
   await expect(eyeIcon).toHaveAttribute(
     'data-icon',
-    'jupyterlab-passkey-extension:eye'
+    'jupyterlab-vault-extension:eye'
   );
   await page.mouse.move(0, 0);
   const rim = await password.evaluate(input => {
@@ -1673,7 +1773,7 @@ function vaultCli(...args: string[]): Promise<{
   for (const variable of ['JUPYTER_SERVER_URL', 'JUPYTERHUB_SERVICE_PREFIX']) {
     delete env[variable];
   }
-  const child = spawn('jupyterlab-passkey', ['vault', ...args], { env });
+  const child = spawn('jupyterlab-vault', ['vault', ...args], { env });
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (data: Buffer) => (stdout += data.toString()));
@@ -2108,7 +2208,7 @@ async function createWithNoPrf(page: any): Promise<void> {
 function post(page: any, action: string, body: unknown): Promise<number> {
   return page.evaluate(
     ({ action, body }: any) =>
-      fetch(`/jupyterlab-passkey-extension/vault/${action}`, {
+      fetch(`/jupyterlab-vault-extension/vault/${action}`, {
         method: 'POST',
         body: JSON.stringify(body)
       }).then(r => r.status),
@@ -2377,7 +2477,7 @@ const PAST = 1000000000;
 /** The entries as GET vault/entries answers them: the type, and per cookie never a value. */
 function listed(page: any): Promise<any[]> {
   return page.evaluate(() =>
-    fetch('/jupyterlab-passkey-extension/vault/entries')
+    fetch('/jupyterlab-vault-extension/vault/entries')
       .then(r => r.json())
       .then(d => d.entries)
   );
@@ -2398,7 +2498,7 @@ function entryRow(page: any, name: string) {
   });
 }
 
-test('Add asks the kind of entry: Password and Cookies with one line each, and Cancel', async ({
+test('Add asks the kind of entry: Password and Web secret with one line each, and Cancel', async ({
   page
 }) => {
   await openVault(page);
@@ -2412,7 +2512,7 @@ test('Add asks the kind of entry: Password and Cookies with one line each, and C
   await expect(choices.nth(0)).toContainText(
     'A username and a password for a site.'
   );
-  await expect(choices.nth(1)).toHaveAccessibleName('Cookies');
+  await expect(choices.nth(1)).toHaveAccessibleName('Web secret');
   await expect(choices.nth(1)).toContainText(
     'Cookies and request headers of a browser session, pasted.'
   );
@@ -2424,7 +2524,7 @@ test('Add asks the kind of entry: Password and Cookies with one line each, and C
   await expect(dialog).toHaveCount(0);
   await expect(panel(page)).not.toHaveAttribute('aria-busy', 'true');
 
-  // Password opens the password form, Cookies the paste field.
+  // Password opens the password form, Web secret the paste field.
   await pressAdd(page, 'login');
   await expect(dialog.getByLabel('Password', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -2493,7 +2593,7 @@ test('the cookie form reads the paste before Save, shows no value, and saves the
   expect(JSON.stringify(shop)).not.toContain(COOKIE_MARKER);
 });
 
-test("a cookie entry's row has the cookie icon, and an expired jar the expired badge", async ({
+test("a web secret's row has no icon, and an expired jar the expired badge", async ({
   page
 }) => {
   await openVault(page);
@@ -2517,11 +2617,10 @@ test("a cookie entry's row has the cookie icon, and an expired jar the expired b
     )
   });
 
-  const ICON = '.jp-PasskeyVaultPanel-rowIcon';
   const BADGE = '.jp-PasskeyVault-expired';
-  await expect(entryRow(page, 'shop/live').locator(ICON)).toHaveCount(1);
-  await expect(entryRow(page, 'shop/expired').locator(ICON)).toHaveCount(1);
-  await expect(entryRow(page, 'site/login').locator(ICON)).toHaveCount(0);
+  for (const name of ['shop/live', 'shop/expired', 'site/login']) {
+    await expect(entryRow(page, name).locator('svg')).toHaveCount(0);
+  }
   // One unexpired cookie is left in the live jar: no badge.
   await expect(entryRow(page, 'shop/live').locator(BADGE)).toHaveCount(0);
   await expect(entryRow(page, 'site/login').locator(BADGE)).toHaveCount(0);
@@ -2538,8 +2637,7 @@ test("a cookie entry's row has the cookie icon, and an expired jar the expired b
     'uppercase'
   );
 
-  // The icon sits in the status dot's column: every name starts on the 18px text
-  // column, and every row keeps its 24px.
+  // Every name starts on the 18px text column, and every row keeps its 24px.
   const nameX = async (name: string) =>
     (await entryRow(page, name)
       .locator('.jp-PasskeyVaultPanel-rowName')
@@ -2549,9 +2647,54 @@ test("a cookie entry's row has the cookie icon, and an expired jar the expired b
     expect(Math.round((await nameX(name)) - panelX)).toBe(18);
     expect((await entryRow(page, name).boundingBox())!.height).toBe(24);
   }
-  const icon = (await entryRow(page, 'shop/live').locator(ICON).boundingBox())!;
-  expect(icon.x - panelX).toBeGreaterThanOrEqual(4);
-  expect(icon.x + icon.width - panelX).toBeLessThanOrEqual(18);
+});
+
+test('a row opened with the mouse takes the focus back with no outline, a row reached and opened from the keyboard with it', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  await addByRest(page, 'site/one', { password: 'vault-e2e-secret-9Lm' });
+  const row = entryRow(page, 'site/one');
+  const dialog = page.locator('.jp-Dialog');
+  const outline = () =>
+    row.evaluate((node: Element) => getComputedStyle(node).outlineStyle);
+
+  // Opened with a click: no outline when the popup closes, by Close or by Escape.
+  for (const close of ['Close', 'Escape']) {
+    await row.click();
+    await expect(dialog.locator('.jp-Dialog-header')).toHaveText('site/one');
+    if (close === 'Close') {
+      await dialog.getByRole('button', { name: 'Close' }).click();
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toBeFocused();
+    expect(await outline()).toBe('none');
+  }
+
+  // Shift+Tab back to the row: the outline shows, and stays after Enter and Escape.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
+  expect(await outline()).toBe('solid');
+  // The panel's 1px --jp-brand-color1 outline, not the core 2px ThemedContainer ring.
+  const ring = await row.evaluate((node: Element) => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    probe.style.color = 'var(--jp-brand-color1)';
+    const brand = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(node);
+    return { color: style.outlineColor, width: style.outlineWidth, brand };
+  });
+  expect([ring.color, ring.width]).toEqual([ring.brand, '1px']);
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('.jp-Dialog-header')).toHaveText('site/one');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeFocused();
+  expect(await outline()).toBe('solid');
 });
 
 test('the expired tag and the cookie table header keep a 4.5:1 contrast in the Light and the Dark theme', async ({
@@ -2809,13 +2952,12 @@ test('a cookie entry opens with the kept header names under the cookie table, no
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
 
-  // No cookie: the cookie icon of the type, no expired badge, and no cookie table.
+  // No cookie: the type in the aria-label, no expired badge, and no cookie table.
   const row = entryRow(page, 'api/token');
-  await expect(row.locator('.jp-PasskeyVaultPanel-rowIcon')).toHaveCount(1);
   await expect(row.locator('.jp-PasskeyVault-expired')).toHaveCount(0);
   await expect(row).toHaveAttribute(
     'aria-label',
-    /^api\/token, cookies, (last|never) used/
+    /^api\/token, Web secret, (last|never) used/
   );
   await row.click();
   await expect(dialog.locator('.jp-Dialog-header')).toHaveText('api/token');

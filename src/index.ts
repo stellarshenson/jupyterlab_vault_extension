@@ -28,10 +28,10 @@ const SHOW_COMMAND_ID = 'passkey:show';
 const NONCE = 'The one-shot relay of this request; [A-Za-z0-9_-]{16,128}';
 
 /**
- * Initialization data for the @stellarshenson/jupyterlab-passkey-extension extension.
+ * Initialization data for the @stellarshenson/jupyterlab-vault-extension extension.
  */
 const plugin: JupyterFrontEndPlugin<void> = {
-  id: '@stellarshenson/jupyterlab-passkey-extension:plugin',
+  id: '@stellarshenson/jupyterlab-vault-extension:plugin',
   description:
     'Capture browser passkeys for the API and CLI, so vaults and secrets use the passkey of the browser or operating system',
   autoStart: true,
@@ -42,7 +42,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
     translator: ITranslator | null
   ) => {
     console.log(
-      'JupyterLab extension @stellarshenson/jupyterlab-passkey-extension is activated!'
+      'JupyterLab extension @stellarshenson/jupyterlab-vault-extension is activated!'
     );
     setTranslator(translator);
 

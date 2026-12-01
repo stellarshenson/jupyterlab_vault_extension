@@ -3537,9 +3537,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@stellarshenson/jupyterlab-passkey-extension@workspace:.":
+"@stellarshenson/jupyterlab-vault-extension@workspace:.":
   version: 0.0.0-use.local
-  resolution: "@stellarshenson/jupyterlab-passkey-extension@workspace:."
+  resolution: "@stellarshenson/jupyterlab-vault-extension@workspace:."
   dependencies:
     "@eslint/js": ^9.39.0
     "@jupyter/builder": ^1.2.0

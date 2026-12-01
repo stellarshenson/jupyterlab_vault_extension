@@ -1,4 +1,7 @@
-# jupyterlab_passkey_extension
+# jupyterlab_vault_extension
+
+> [!NOTE]
+> The project was renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`. The passkey bridge and the vault are the same feature. The old `jupyterlab-passkey` command, the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers, the state directory and the vault path keep working. The state directory and the vault data path keep their `jupyterlab-passkey` locations so existing vaults and holder policies keep working. The project folder and the GitHub repository keep their old names until they are renamed later.
 
 [![GitHub Actions](https://github.com/stellarshenson/jupyterlab_passkey_extension/actions/workflows/build.yml/badge.svg)](https://github.com/stellarshenson/jupyterlab_passkey_extension/actions/workflows/build.yml)
 [![npm version](https://img.shields.io/npm/v/@stellarshenson/jupyterlab-passkey-extension.svg)](https://www.npmjs.com/package/@stellarshenson/jupyterlab-passkey-extension)
@@ -11,7 +14,7 @@
 A passkey bridge for JupyterLab that exposes the passkey (WebAuthn) capability of the user's browser or operating system to local clients with no browser of their own and returns the browser-side ceremony result to the requesting local process.
 
 - **Purpose** - the bridge commands perform no cryptography, each caller supplies its parameters, and a tool that needs a WebAuthn PRF value keeps all key handling to itself
-- **Scope** - the CLI (`jupyterlab-passkey`, installed with the package) sends every request over an authenticated HTTP API, and the [password vault](docs/usage.md#vault) is the one part that encrypts and stores secrets
+- **Scope** - the CLI (`jupyterlab-vault`, installed with the package) sends every request over an authenticated HTTP API, and the [password vault](docs/usage.md#vault) is the one part that encrypts and stores secrets
 
 ## Standards
 
@@ -59,12 +62,12 @@ A cookie entry is a copy of a logged-in session, and these limits follow from th
 
 - **Secret entry** - `passphrase --prompt "..."` gives an agent a reference, never a secret
 - **Pipe** - `pass-cli` can send bytes into `copy` without printing them
-- **Help and skill** - `--help` says what each subcommand prints and whether it waits, and [`SKILL.md`](.agents/skills/jupyterlab-passkey-extension/SKILL.md) adds the rules it cannot state
-- **Why link** - the wheel installs the skill at `<sys.prefix>/share/jupyter/agents/skills/jupyterlab-passkey-extension/SKILL.md`, and no agent reads that directory, so one of the two links below makes it readable
+- **Help and skill** - `--help` says what each subcommand prints and whether it waits, and [`SKILL.md`](.agents/skills/jupyterlab-vault-extension/SKILL.md) adds the rules it cannot state
+- **Why link** - the wheel installs the skill at `<sys.prefix>/share/jupyter/agents/skills/jupyterlab-vault-extension/SKILL.md`, and no agent reads that directory, so one of the two links below makes it readable
 
 ```bash
-mkdir -p ~/.agents/skills && ln -sfn "$(python -c 'import sys; print(sys.prefix)')/share/jupyter/agents/skills/jupyterlab-passkey-extension" ~/.agents/skills/jupyterlab-passkey-extension
-ln -sfn "$PWD/.agents/skills/jupyterlab-passkey-extension" ~/.claude/skills/jupyterlab-passkey-extension
+mkdir -p ~/.agents/skills && ln -sfn "$(python -c 'import sys; print(sys.prefix)')/share/jupyter/agents/skills/jupyterlab-vault-extension" ~/.agents/skills/jupyterlab-vault-extension
+ln -sfn "$PWD/.agents/skills/jupyterlab-vault-extension" ~/.claude/skills/jupyterlab-vault-extension
 ```
 
 > [!IMPORTANT]
@@ -73,6 +76,18 @@ ln -sfn "$PWD/.agents/skills/jupyterlab-passkey-extension" ~/.claude/skills/jupy
 ## How it works
 
 A browser page can send data only over HTTP, so the ceremony result returns through an authenticated endpoint that writes a relay - a `keyctl` key or an atomic `0600` file - the local client reads.
+
+![The unlocked Vault sidebar panel in JupyterLab, listing the three demo entries Demo site password, Example API token and Example web secret under the Demo category.](docs/assets/vault-panel.png)
+
+*Fig 1 - The Vault sidebar panel with demo entries only; the screenshot shows no personal data.*
+
+![The passkey request path: a local client asks, the JupyterLab frontend runs the passkey:run command in the browser, the browser or OS authenticator signs the result, and the one-shot server relay under /dev/shm returns it to the client; the bridge performs no cryptography and the caller supplies every parameter.](docs/assets/passkey-bridge.svg)
+
+*Fig 2 - The passkey request path: the browser runs the ceremony and the one-shot relay returns the result to the local client.*
+
+![The vault: the sidebar panel, REST API and CLI jupyterlab-vault send entry requests to one encrypted store that keeps password and web secret entries behind keyslots, and the key holders keyctl, gpg-agent and process memory keep the data key; the vault is the one part of the extension that encrypts.](docs/assets/vault.svg)
+
+*Fig 3 - The vault: the ways in send entry requests to one encrypted store, and the key holders keep the data key.*
 
 - **Ceremony** - the browser sends the ceremony result to the local client
 - **`copy`** - the local client sends a secret to the browser, and the notification contains only a nonce (see [Security](docs/usage.md#security))
@@ -142,12 +157,12 @@ flowchart LR
 ## Install
 
 ```bash
-pip install jupyterlab_passkey_extension
+pip install jupyterlab_vault_extension
 ```
 
 ## Command line
 
-`jupyterlab-passkey` is installed with the package and posts the notification with the request, waits for your click, and prints the result.
+`jupyterlab-vault` is installed with the package and posts the notification with the request, waits for your click, and prints the result.
 
 - **Caller** - every notification starts `**<caller>**:`, entry name bold; `--caller NAME` on any subcommand or `JUPYTERLAB_PASSKEY_CALLER` from Python
 - **Caller default** - without a name the caller is the project directory, which tells the person who clicks which project asks and proves nothing
@@ -167,12 +182,12 @@ pip install jupyterlab_passkey_extension
 | `show`       | shows a code as a scraper-resistant image | nothing - it posts a button and returns                       |
 
 ```bash
-cred_id=$(jupyterlab-passkey create --rp-id lab.example.com)
+cred_id=$(jupyterlab-vault create --rp-id lab.example.com)
 salt=$(head -c32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
-prf=$(jupyterlab-passkey get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
+prf=$(jupyterlab-vault get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
 
 pass-cli get github/api --field password --quiet --no-clipboard \
-  | jupyterlab-passkey copy --label "GitHub token"
+  | jupyterlab-vault copy --label "GitHub token"
 ```
 
 ## Documentation
@@ -191,7 +206,7 @@ The vault, its panel and configuration, the server API, the frontend commands an
 ## Uninstall
 
 ```bash
-pip uninstall jupyterlab_passkey_extension
+pip uninstall jupyterlab_vault_extension
 ```
 
 ## License

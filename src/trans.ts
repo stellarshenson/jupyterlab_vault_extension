@@ -4,7 +4,7 @@ import {
   TranslationBundle
 } from '@jupyterlab/translation';
 
-const DOMAIN = 'jupyterlab_passkey_extension';
+const DOMAIN = 'jupyterlab_vault_extension';
 
 /**
  * The extension's translation bundle, for the strings the lint rule

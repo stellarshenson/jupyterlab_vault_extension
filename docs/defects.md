@@ -21,6 +21,13 @@ keyctl and /dev/shm relay between the Jupyter server and the CLI
   - log: 2026-09-26T14:29:49Z @kj added
   - log: 2026-09-26T14:29:50Z @kj reported 2026-08-04: warning said install keyutils with keyctl installed; `keyctl pipe` returned `Permission denied` after `padd` and `search` succeeded
   - log: 2026-09-26T14:29:50Z @kj closed: fixed in v1.0.43: `_keyctl_probe` runs `keyctl link @u @s` first; warning names the failing step; `--debug` added
+- [x] `DEF-RELAY-136-PROBE-DETAIL` **relay fallback test reads the import-time probe** - MINOR; test_auto_falls_back_to_shm_with_one_warning fails where keyctl is refused; the warning prints relay._probe_detail from the probe run at import, not the fallback 'the probe round-trip failed' the test expects; `jupyterlab_passkey_extension/tests/test_relay.py:51`
+  - evidence: test_relay.py 33 passed, 7 skipped, 0 failed on the keyctl-refusing host, 2026-11-29; the two tests that read the warning reset relay._probe_detail; a refusal sentence injected before each passes, the HEAD copy fails
+  - repro: in a container whose seccomp refuses add_key, run pytest jupyterlab_passkey_extension/tests/test_relay.py
+  - test-tags: UNIT
+  - root-cause: 2026-11-29T19:37:29Z @kj test_relay.py:24 runs relay._keyctl_probe() at import, which sets the module global _probe_detail; the test patches _keyctl_probe to return False but never resets _probe_detail
+  - log: 2026-11-29T19:37:29Z @kj added
+  - log: 2026-11-29T19:39:57Z @kj closed
 
 ## Passphrase dialog `PASS`
 
@@ -1227,6 +1234,41 @@ The vault sidebar panel, its dialogs and styles
   - log: 2026-11-22T22:37:00Z @kj amended text "after a fold the swipe's momentum keeps driving the wheel, so the new section scrolls and can fold again after the fingers stopped; cause: the wheel accepts post-fold events with no gesture boundary; fix: ignore the wheel until 160 ms pass with no event; `src/vault/panel.ts`" -> "MEDIUM; the quiet-gap gate stops reading the swipe after the fold; the swipe must be read and a continuing swipe must continue with the next pull from zero and the next 400ms fold animation; a swipe that ends leaves the new section at rest; `src/vault/panel.ts`"
   - log: 2026-11-22T23:09:15Z @kj closed: fixed: the swipe is read after the fold, its continuation drives the next pull and the next 400ms fold, and a stopped swipe leaves the new section at rest
   - log: 2026-11-23T00:48:19Z @kj edited evidence "Jest 493 of 493, 2026-11-23: the five continuation tests; 265 of 265 in the vault suite; Galata 69 of 69 in 9.3 min on port 38495" -> "Jest 496 of 496, 2026-11-23: the eight momentum tests at vault.spec.ts:3132-3417; 268 of 268 in the vault suite; Galata 69 of 69 in 9.3 min on port 38495"
+  - log: 2026-11-29T18:45:54Z @kj regressed as DEF-PANEL-133-MOMENTUM-2
+- [x] `DEF-PANEL-133-MOMENTUM-2` **the swipe's momentum turns the next section after a fold** - MEDIUM; after a fold a touchpad's momentum keeps the continuation going: every event under 160ms after the last pulls at least 3px, so the panel turns section after section after the fingers lift; `src/vault/panel.ts`, the Harmonica chapter
+  - evidence: reader and panel momentum tests: a coast-out never turns a section; the owner accepted the 13-of-88 reader-started exceptions on 2026-12-01; the final review SHIP
+  - root-cause: 2026-11-29T18:45:54Z @kj likely cause: a touchpad's momentum sends events under 160ms apart with falling |deltaY|; the continuation reads each as the swipe and pulls at least 3px, so about every 16 events fold one more section; the Harmonica chapter has no momentum rule
+  - log: 2026-11-29T18:45:54Z @kj regression of DEF-PANEL-133-MOMENTUM-1: regression: a touchpad's momentum after the fingers lift turns section after section; momentum must never turn a section, a continuing swipe still does
+  - log: 2026-11-29T18:46:07Z @kj edited text "the quiet-gap gate stops reading the swipe after the fold; the swipe must be read and a continuing swipe must continue with the next pull from zero and the next 400ms fold animation; a swipe that ends leaves the new section at rest; `src/vault/panel.ts`" -> "MEDIUM; after a fold a touchpad's momentum keeps the continuation going: every event under 160ms after the last pulls at least 3px, so the panel turns section after section after the fingers lift; `src/vault/panel.ts`, the Harmonica chapter"
+  - log: 2026-12-01T20:06:01Z @kj closed
+- [x] `DEF-PANEL-134-FOCUS-RING` **row shows a focus outline after its popup closes** - MINOR; a row opened with a mouse click sometimes shows an outline when its popup closes; likely cause: the popup gives focus back to the row by script after a text field held focus, so Chrome marks the row :focus-visible; `src/vault/panel.ts`, `style/base.css`
+  - evidence: vault.spec.ts focus-ring tests: a mouse-opened popup returns focus with no outline; ship run Jest 666
+  - repro: click an entry row, close its popup, the row shows an outline
+  - test-tags: E2E
+  - log: 2026-11-29T18:45:54Z @kj added
+  - log: 2026-12-01T20:06:02Z @kj closed
+- [x] `DEF-PANEL-135-FOCUS-RULE` **panel keyboard outline rule never applies** - MINOR; the panel's 1px brand-colour keyboard outline on rows never shows; JupyterLab's `.jp-ThemedContainer button:focus-visible` (specificity 0,2,1) outranks `.jp-PasskeyVaultPanel-rowLine:focus-visible` (0,2,0) and draws its own ring, grey in the Galaxa theme; `style/base.css:474`
+  - evidence: style/base.css names the row button so its outline outranks the core focus-visible ring; the panel focus tests; the ship run green
+  - repro: Tab to an entry row; the ring is JupyterLab's, not 1px --jp-brand-color1
+  - test-tags: E2E
+  - root-cause: 2026-11-29T19:21:01Z @kj selector specificity: the panel rule names no element, so the core ThemedContainer button rule wins in every theme
+  - log: 2026-11-29T19:21:01Z @kj added
+  - log: 2026-12-01T20:06:02Z @kj closed
+- [x] `DEF-PANEL-137-END-DIVIDER` **line under the last band differs from the band dividers** - MINOR; under the last folded band (UNCATEGORISED) a lighter, thicker line shows where the 1px --jp-layout-color3 divider of the other bands is expected; cause unknown, the CSS gives every folded band the same border; reproduce and measure first; screenshot /tmp/paste-files/paste-20261129-205602.png
+  - evidence: style/base.css draws the folded band line as an inset box-shadow with no layout space; the design doc and the review ux lens confirm; SHIP
+  - root-cause: 2026-11-29T20:10:59Z @kj _freeSpace runs in _fillList before _apply writes the caret glyph (bands measure 18px, paint 19px) and sums integer offsetHeight; the open viewport keeps that wrong height until a resize or band click, so the sections miss the list height and the last band's line leaves the list bottom
+  - related: DEF-PANEL-106-LAST-LINE-1
+  - repro: unlocked vault with several categories, the last one folded: compare the line under the last band with the lines between bands
+  - test-tags: E2E
+  - log: 2026-11-29T19:57:25Z @kj added
+  - log: 2026-12-01T20:06:02Z @kj closed
+- [x] `DEF-PANEL-140-SWIPE-IGNORED` **a new swipe is ignored after the last section opens** - MAJOR; after a fold opens the first or last section, the next swipe in the same direction moves nothing until 160ms pass with no wheel event; the panel and the recording page both do this; `src/vault/panel.ts` _onWheel
+  - evidence: src/__tests__/vault.spec.ts:4745-4803 rows scroll on the event that starts the new movement after a fold into the first or last section and on the finger's later steps; Jest 13 suites 664 passed; review round 5 confirmed the repro no longer holds
+  - repro: swipe until the last section opens, then start the next swipe less than 160ms after the last coast-out event: the rows do not move
+  - test-tags: UNIT
+  - root-cause: 2026-11-30T17:30:17Z @kj the continuation after a fold ends only at a 160ms gap or a direction change; coast-out events keep it alive, and with no next section _onWheel absorbs every event; in 10 recorded swipes the next movement began 16 to 135ms after the previous event
+  - log: 2026-11-30T17:30:17Z @kj added
+  - log: 2026-12-01T16:53:23Z @kj closed
 
 ## Lint `LINT`
 
@@ -1287,4 +1329,24 @@ README and docs claims the code does not keep
   - test-tags: UNIT
   - log: 2026-11-13T18:04:01Z @kj added
   - log: 2026-11-13T18:35:00Z @kj closed
+
+## CI/CD `CICD`
+
+Failures of the GitHub Actions workflows
+
+- log: 2026-11-29T21:10:36Z @kj category created
+
+- [ ] `DEF-CICD-138-LINKS` **Check Links fails on example URLs** - MAJOR; every Build run since 2026-11-18 fails Check Links on sample URLs: https://other.example.org/ in docs/defects.md and https://example.com/x in docs/acc-crit-passkey.md; run 45137807271
+  - repro: Actions run 45137807271, job Check Links, step 4
+  - test-tags: INTEGRATION
+  - root-cause: 2026-11-29T21:10:36Z @kj the check-links action checks every link in the markdown and the workflow's ignore_links list does not cover example domains
+  - log: 2026-11-29T21:10:36Z @kj added
+  - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: ignore_links pattern for example.com and example.org; old list 4 failed, new list 0 failed; awaits a push for the GitHub run
+  - log: 2026-11-30T14:26:28Z @kj wf_61dc2f16-9f0: the example pattern also covers URLs with no path, a query or a port and no other host; 24 example URLs match, 46 others do not; local run 62 passed, 0 failed; awaits a green GitHub Build
+- [ ] `DEF-CICD-139-HOME-GUARD` **helper import test starts a process with the real home on CI** - MAJOR; pytest on CI fails test_vault_git.py::test_the_helper_imports_no_package_of_the_server_dependencies: AssertionError: a test started a process with the real home as HOME or XDG_CONFIG_HOME; local runs pass because they set a temporary HOME; run 45137807271
+  - root-cause: 2026-11-29T21:36:41Z @kj the runner exports XDG_CONFIG_HOME=/home/runner/.config; the test set only HOME to tmp_path, so its subprocess inherited the real XDG_CONFIG_HOME and the real_home_out_of_reach guard in test_vault_git.py refused it; local runs leave XDG_CONFIG_HOME unset
+  - repro: pytest jupyterlab_passkey_extension/tests/test_vault_git.py with HOME unchanged, as on the runner
+  - test-tags: UNIT
+  - log: 2026-11-29T21:10:37Z @kj added
+  - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: the test also sets XDG_CONFIG_HOME; HEAD fails and the fix passes under the runner condition; test_vault_git.py 190 passed; awaits a push
 

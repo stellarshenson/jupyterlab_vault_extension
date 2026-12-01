@@ -48,7 +48,7 @@ describe('requestAPI', () => {
     });
     // The wrapper must target the extension's namespaced endpoint.
     expect(mockMakeRequest.mock.calls[0][0]).toContain(
-      'jupyterlab-passkey-extension/result'
+      'jupyterlab-vault-extension/result'
     );
   });
 

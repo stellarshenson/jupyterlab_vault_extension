@@ -1,8 +1,8 @@
 # CLI reference
 
-`jupyterlab-passkey` turns a browser ceremony into a blocking local call. It is a thin proxy to the [JupyterLab commands](commands-reference.md): it posts the notification that carries the command, waits for the relay the server writes, and prints the result. It deletes the ceremony relay after reading it; the passphrase relay is left for its consumer (on shm, to shred). A consumer never learns the relay contract.
+`jupyterlab-vault` turns a browser ceremony into a blocking local call. It is a thin proxy to the [JupyterLab commands](commands-reference.md): it posts the notification that carries the command, waits for the relay the server writes, and prints the result. It deletes the ceremony relay after reading it; the passphrase relay is left for its consumer (on shm, to shred). A consumer never learns the relay contract.
 
-- **Ships with the package** - `pip install jupyterlab_passkey_extension` puts it on `PATH`
+- **Ships with the package** - `pip install jupyterlab_vault_extension` puts it on `PATH`
 - **Subcommands** - `create`, `get`, `passphrase`, `copy`, `show`, mirroring the commands (`create` and `get` both run `passkey:run`), and the [`vault`](#vault) group
 - **Transport** - HTTP only; it finds the server and token via `jupyter server list --json`, and posts only to the server the environment names, see [How the server is found](#how-the-server-is-found)
 - **Where to run it** - a terminal on the same Jupyter server, with a JupyterLab tab open
@@ -10,7 +10,7 @@
 - **Timeout** - `--timeout` seconds, default `120` (`180` for `vault init` and `vault passkey add`); exit `1` if no relay arrives. On `copy` it applies only with `--block`, and is rejected without it; `show`, `vault lock`, `vault status`, `vault generate`, `vault passkey list`, `vault passkey rm`, `vault git install`, `vault git uninstall`, `vault aws install` and `vault aws uninstall` never wait and take none
 - **Failure** - a failed command exits `1` with the error on stderr, nothing on stdout; with `--json`, stdout carries the failure object instead
 - **`--json`** - after any subcommand's name, and before `--` on `vault exec`: stdout is one object, `{"ok": true, "command", "result"}` with exit `0`, or `{"ok": false, "command", "error", "code"}` with exit `1`, and stderr stays empty. `result` holds every value the text output shows (`vault list` nests its names in `result.entries`); `code` is the server's code or the local `no-vault`, `no-server`, `relay` or `usage`. A command's question still goes to stderr, and an argument error keeps its text and exit `2`
-- **Who asks** - every notification starts `**<caller>**:`, entry name bold, so whoever clicks knows which project asked. State the name with `--caller NAME`, which every subcommand takes after its own name: `jupyterlab-passkey vault copy github/api --caller invoice-processing`. On `vault exec` it goes before `--`: everything after `--` is the command's own arguments. A caller with no command line, such as the Python `Vault` class, sets the environment variable `JUPYTERLAB_PASSKEY_CALLER`; `--caller` outranks it, and the command that `vault exec` runs inherits the name. With neither, the name is the project the command runs in: the name of the nearest directory, from the working directory upwards, that holds `.git`, or of the working directory when none does. The name is one line of at most 60 characters. It is the caller's own statement and proves nothing: any process of your user can state any name
+- **Who asks** - every notification starts `**<caller>**:`, entry name bold, so whoever clicks knows which project asked. State the name with `--caller NAME`, which every subcommand takes after its own name: `jupyterlab-vault vault copy github/api --caller invoice-processing`. On `vault exec` it goes before `--`: everything after `--` is the command's own arguments. A caller with no command line, such as the Python `Vault` class, sets the environment variable `JUPYTERLAB_PASSKEY_CALLER`; `--caller` outranks it, and the command that `vault exec` runs inherits the name. With neither, the name is the project the command runs in: the name of the nearest directory, from the working directory upwards, that holds `.git`, or of the working directory when none does. The name is one line of at most 60 characters. It is the caller's own statement and proves nothing: any process of your user can state any name
 - **Debug** - `--debug` on any subcommand reports the relay backend decision on stderr before running: which backend was chosen, where `keyctl` was found, and, when keyctl was rejected, the step that failed with the kernel's own message
 
 The click is not incidental - WebAuthn requires a user gesture, and a terminal has none. The notification button is the gesture.
@@ -46,7 +46,7 @@ Registers a passkey. Prints its `cred_id` to stdout - keep it; `get` needs it.
 
 ```bash
 # the hostname of the tab you will click in - not a URL
-cred_id=$(jupyterlab-passkey create --rp-id lab.example.com)
+cred_id=$(jupyterlab-vault create --rp-id lab.example.com)
 ```
 
 ## `get`
@@ -62,7 +62,7 @@ Asserts a passkey. With `--prf-salt` it prints the PRF; without, the `cred_id`.
 The PRF is deterministic - the same credential and the same salt always yield the same 32 bytes, which is what makes it usable as key material. It goes to stdout for a `$(...)` capture, so redirect with care.
 
 ```bash
-prf=$(jupyterlab-passkey get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
+prf=$(jupyterlab-vault get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
 ```
 
 ## `passphrase`
@@ -88,11 +88,11 @@ A `keyctl:` reference is **time-bounded**: the kernel key self-destructs at its 
 
 ```bash
 # a passphrase you are setting - two fields that must match:
-pass_ref=$(jupyterlab-passkey passphrase --twice --prompt "Recovery passphrase") || exit 1
+pass_ref=$(jupyterlab-vault passphrase --twice --prompt "Recovery passphrase") || exit 1
 PASS_RECOVERY_REF="$pass_ref" pass-cli-open --ensure
 
 # a token you are pasting - one field, nothing to confirm
-tok_ref=$(jupyterlab-passkey passphrase --prompt "GitHub token") || exit 1
+tok_ref=$(jupyterlab-vault passphrase --prompt "GitHub token") || exit 1
 PASS_SECRET_REF="$tok_ref" pass-cli-save github/api -u stellarshenson -c infrastructure
 
 # resolving a reference by hand, either backend:
@@ -130,18 +130,18 @@ It means **collected, not pasted**. The page fetches the value and only then cal
 
 ```bash
 # out of the vault, into the clipboard, ready to paste into a web form
-pass-cli get github/api --field password --quiet --no-clipboard | jupyterlab-passkey copy --label "GitHub token"
+pass-cli get github/api --field password --quiet --no-clipboard | jupyterlab-vault copy --label "GitHub token"
 
 # block until it lands - and leave nothing staged if it never does
 pass-cli get db/prod --field password --quiet --no-clipboard \
-  | jupyterlab-passkey copy --label "DB password" --block || exit 1
+  | jupyterlab-vault copy --label "DB password" --block || exit 1
 
 # or straight from a file
-jupyterlab-passkey copy ~/.config/some-service/token --label "some-service token"
+jupyterlab-vault copy ~/.config/some-service/token --label "some-service token"
 
 # with two secrets in flight, name them - the notifications are otherwise identical
-pass-cli get github/api --field password --quiet --no-clipboard | jupyterlab-passkey copy --label "GitHub token"
-pass-cli get db/prod --field password --quiet --no-clipboard | jupyterlab-passkey copy --label "DB password"
+pass-cli get github/api --field password --quiet --no-clipboard | jupyterlab-vault copy --label "GitHub token"
+pass-cli get db/prod --field password --quiet --no-clipboard | jupyterlab-vault copy --label "DB password"
 ```
 
 Nothing is reported back to the terminal. In the browser, a click that copies cleanly closes the notification and says nothing - but a clipboard write the browser refuses (the window was not focused, or the click's user activation had expired) is retried quietly for 15 seconds, and if it still cannot land, a second notification appears: "Clipboard refused - copy <name> again", naming the secret from `--label`. Its button finishes the copy under a fresh click, with the value held in the page's memory - never re-staged anywhere - until then. A secret is lost when the tab closes or reloads before that click, or when the page's fetch of it fails.
@@ -164,10 +164,10 @@ Reads a code from `FILE` or stdin and raises a notification whose button shows i
 
 ```bash
 # show a TOTP enrolment code the user must type into their authenticator app
-printf '%s' "$totp_secret" | jupyterlab-passkey show --label "Authenticator code"
+printf '%s' "$totp_secret" | jupyterlab-vault show --label "Authenticator code"
 
 # from a file
-jupyterlab-passkey show --label "Pairing code" ~/pairing-code.txt
+jupyterlab-vault show --label "Pairing code" ~/pairing-code.txt
 ```
 
 The dialog's image has empty `alt` text on purpose: the code must not re-enter the accessibility tree the image exists to keep it out of. That closes the channel to a screen reader as well - inherent to the goal, not an oversight.
@@ -204,7 +204,7 @@ The password vault the Jupyter server keeps - see the [usage notes](usage.md#vau
 - **Secrets never on argv** - a new password or passphrase is typed at a hidden prompt (twice at a terminal for a new one), piped on stdin, typed in a JupyterLab dialog with `--in-browser`, or generated. No option takes one as its value. The dialog has two fields that must match for a recovery passphrase being set, and one field for an entry value, an unlock and a proof
 - **Unlock on demand** - on a locked vault, `get`, `copy`, `show`, `exec`, `list`, `import` and the entry changes unlock first in the same call, then carry on. `list`, `get`, `copy`, `show` and `exec` also take `--recovery` or `--password` with `--in-browser`: a locked vault unlocks by that method in the same call, the secret typed at the terminal or in a dialog, and an unlocked vault ignores the flags and asks nothing. The notification's passkey click unlocks it; when no passkey can open the tab's hostname, the same click opens a chooser of the passkey when it can be used, the unlock password and a code, Password and passkey when the vault has it, and the recovery passphrase. `passkey rm` needs an unlocked vault and says so. `passkey add` and `recovery` need a proof instead - an unlocked vault is not enough. `passkey add` gets it in the browser after the notification click - a passkey for the tab's hostname; when it has none, that request gets no answer or the passkey gives no PRF, the passkey of Password and passkey added at the tab's address while the vault is unlocked, then a code of the authenticator app while the vault is unlocked, or the recovery passphrase (on a tab at an IP address it asks for nothing and says where to open JupyterLab) - so no secret passes through a relay; `init` with a passkey therefore asks for the passphrase there once more. `recovery` asks for the current recovery passphrase
 - **One shared unlock** - an unlocked vault raises no notification. Processes of one user share an unlock: the first raises the notification, the others raise none and wait on vault status, and one press lets all go on. An unlock from the panel, another tab or a terminal ends the wait too, with no click. A cancelled or failed unlock ends every wait with its line; a status read that fails ends none. A raised notification outlives the process that raised it, stopped by Ctrl-C, a kill or its caller's timeout: every later process shares it until the vault unlocks or its window ends, and never longer than 180 s after the raise, the longest default wait. Closing the notification by hand ends no claim: a later process in that time waits on it. After 180 s the next process raises its own notification, so with a longer `--timeout` the first one can still be on screen beside it. A process stopped before its notification was raised holds nothing: the next process, or one of those waiting, raises the notification in its place, and the others share it. On the keyctl relay backend a relay directory that cannot be used fails no unlock: each process raises its own notification
-- **After an unanswered wait** - the command exits `1` with `the vault is locked`, the time it waited and `jupyterlab-passkey vault unlock`. For the next 10 minutes a command that needs the unlocked vault fails at once with the same line and raises nothing, so a batch does not wait process by process. `vault unlock` still raises the notification, and any unlock ends the refusal
+- **After an unanswered wait** - the command exits `1` with `the vault is locked`, the time it waited and `jupyterlab-vault vault unlock`. For the next 10 minutes a command that needs the unlocked vault fails at once with the same line and raises nothing, so a batch does not wait process by process. `vault unlock` still raises the notification, and any unlock ends the refusal
 - **Waits** - a vault command waits 120 s for its click in the tab; `init`, the passkey step of the missing-vault offer and `passkey add` wait 180 s, because a new passkey takes a proof - a passkey, a code of the authenticator app, or a recovery passphrase kept offline - two more passkey prompts and a name. The set-up a git request raises waits 180 s too, until the vault exists. `--timeout SECONDS` sets the wait of the command it is given to; the passkey step of the missing-vault offer always waits 180 s. The vault commands that wait for no click (`lock`, `status`, `generate`, `passkey list`, `passkey rm`, `git install`, `git uninstall`, `aws install`, `aws uninstall`) take no `--timeout`, and `passkey rm` waits only in that passkey step. `git migrate` takes one for the unlock
 - **Password and code** - `unlock --password` asks the unlock password, then a code of the authenticator app; the server unlocks only for both. Two values are typed, so it runs at a terminal or with `--in-browser`, not from a pipe. The two are added and removed together in the panel's cog view, and `status` reports them on one line
 - **Password and passkey** - a passkey with no PRF, added in the panel through Passkey, works with an unlock password of its own; the server unlocks only for the password and a verified signature of that passkey. On a vault whose only unlock password is this one, `unlock --password` raises the notification, as `unlock` with no option does: a tab that can use another passkey of the vault asks for that passkey first and opens the chooser on a cancel, and any other tab opens the chooser at once. The chooser offers Password and passkey in a tab at the address where it was added, and its password is typed in the tab; no secret is read at the terminal. `status` prints `password and passkey: added <date> at <address>` or `none`
@@ -219,19 +219,19 @@ The password vault the Jupyter server keeps - see the [usage notes](usage.md#vau
 - **Debug** - `--debug` adds the server's key-holder decision: the holder chosen, its capabilities, and why each earlier holder was skipped
 
 ```bash
-jupyterlab-passkey vault init
-jupyterlab-passkey vault add github/api -u me --url https://github.com -c infrastructure
-printf '%s' "$token" | jupyterlab-passkey vault add gitlab/api          # piped, never typed on the command line
-jupyterlab-passkey vault add db/prod --generate --length 32
-jupyterlab-passkey vault get github/api --field username
-jupyterlab-passkey vault get github/api --recovery --in-browser          # a locked vault, one call
-jupyterlab-passkey vault copy github/api
-jupyterlab-passkey vault rename github/api github/token
-jupyterlab-passkey vault exec --env GITHUB_TOKEN=github/api --env GH_USER=github/api:username -- gh repo list
-jupyterlab-passkey vault import export.json
-jupyterlab-passkey vault import --pass-cli --in-browser                 # every entry of a pass-cli vault
-jupyterlab-passkey vault passkey add --label "Work laptop"
-jupyterlab-passkey vault status --debug
+jupyterlab-vault vault init
+jupyterlab-vault vault add github/api -u me --url https://github.com -c infrastructure
+printf '%s' "$token" | jupyterlab-vault vault add gitlab/api          # piped, never typed on the command line
+jupyterlab-vault vault add db/prod --generate --length 32
+jupyterlab-vault vault get github/api --field username
+jupyterlab-vault vault get github/api --recovery --in-browser          # a locked vault, one call
+jupyterlab-vault vault copy github/api
+jupyterlab-vault vault rename github/api github/token
+jupyterlab-vault vault exec --env GITHUB_TOKEN=github/api --env GH_USER=github/api:username -- gh repo list
+jupyterlab-vault vault import export.json
+jupyterlab-vault vault import --pass-cli --in-browser                 # every entry of a pass-cli vault
+jupyterlab-vault vault passkey add --label "Work laptop"
+jupyterlab-vault vault status --debug
 ```
 
 ### Cookie entries
@@ -249,8 +249,8 @@ A cookie entry holds a site's web authorization, copied from the browser: its co
 - **Expiry** - every read leaves out a cookie past its expiry; a session cookie, which has none, stays. A read that leaves no cookie fails with code `expired` and names `vault edit NAME --cookies`: paste a new copy. The headers reads of an entry whose stored cookies have all expired fail the same way. The vault never refreshes a session
 - **An entry with no cookie** - `get NAME --format headers` prints its headers and needs no url; `exec --env VAR=NAME:headers` and `Vault().headers(NAME)` read them too. Every cookie read of it (`get` with no `--format` or with `netscape`, `header` or `json`, `exec --env VAR=NAME`, `copy`, `Vault().cookies()` and `Vault().get()`) is refused with code `invalid`, naming `vault get NAME --format headers`; the code is not `expired`, because nothing expired
 - **`exec --env VAR=NAME`** - on a cookie entry sets `VAR` to its Cookie header, `name=value; ...`, of the unexpired cookies whose domain, path and secure flag match the entry's url: the text `get NAME --format header` prints. The value is in the environment of the command only, as a password is, and nothing is written anywhere. curl reads it from standard input, `printf "Cookie: %s\n" "$VAR" | curl -H @- URL`; never put `"$VAR"` in a tool's arguments, because the process list shows a command line. wget takes the cookies.txt file of the next bullet. `exec` has no `--url`: an entry with no url is refused naming `vault edit NAME --url URL`, an entry with no cookie for its url is refused naming its domains, and an entry with no unexpired cookie fails with code `expired`. `--env VAR=NAME:headers` sets `VAR` to the text `get NAME --format headers` prints for the entry's url, which curl reads from standard input, `printf "%s" "$VAR" | curl -H @- URL`; on a login entry it is refused. `--env VAR=NAME:FIELD` reads `username`, `url`, `category`, `notes` or `name` as on a login entry. The shell that runs `vault exec` expands `$VAR` before `VAR` is set, so a command line that names it runs under `sh -c '...'`
-- **A cookies.txt file** - a tool that reads a cookies.txt file takes the output of `get NAME`; in bash, `<(jupyterlab-passkey vault get NAME)` gives the tool that output as a file name
-- **A refused read** - in `get NAME --format headers | curl -H @- URL`, `get` prints its reason on stderr and no header line, so curl still sends the request, without the headers; wget given `<(jupyterlab-passkey vault get NAME)` loads a cookies.txt with no cookie and sends the request too; under `exec --env VAR=NAME:headers` the command does not run
+- **A cookies.txt file** - a tool that reads a cookies.txt file takes the output of `get NAME`; in bash, `<(jupyterlab-vault vault get NAME)` gives the tool that output as a file name
+- **A refused read** - in `get NAME --format headers | curl -H @- URL`, `get` prints its reason on stderr and no header line, so curl still sends the request, without the headers; wget given `<(jupyterlab-vault vault get NAME)` loads a cookies.txt with no cookie and sends the request too; under `exec --env VAR=NAME:headers` the command does not run
 - **Copy and show** - `copy` with no `--field` puts the cookies.txt on the browser clipboard; `show` refuses the cookies and names `copy`; neither copies nor shows a header
 - **List** - `list` adds a fifth column to a cookie entry: the cookie count, the expired count, the domains and the count of kept headers, as `cookies: 2, expired: 0, domains: app.example.com; headers: 3`, or `cookies: 0; headers: 1` for an entry with no cookie. `--json` gives each cookie's `domain`, `name` and `expires` and the header names, never a value
 - **Size** - pasted text is read up to 1 MiB; the stored cookies are at most 65,536 characters as JSON, and so are the stored headers; a larger set is refused with nothing written
@@ -261,19 +261,19 @@ A cookie entry holds a site's web authorization, copied from the browser: its co
 ```bash
 # Browser: developer tools, Network, right-click the logged-in request, Copy as cURL (bash).
 # A notification opens a dialog; paste the copy there.
-jupyterlab-passkey vault add site/app --cookies --in-browser --url https://app.example.com
-<producer> | jupyterlab-passkey vault add site/app --cookies --url https://app.example.com   # piped
-jupyterlab-passkey vault exec --env C=site/app -- sh -c 'printf "Cookie: %s\n" "$C" | curl -H @- https://app.example.com/api'
-wget -qO- --load-cookies <(jupyterlab-passkey vault get site/app) https://app.example.com/api   # bash
-jupyterlab-passkey vault get site/app --format header --url https://app.example.com/api \
+jupyterlab-vault vault add site/app --cookies --in-browser --url https://app.example.com
+<producer> | jupyterlab-vault vault add site/app --cookies --url https://app.example.com   # piped
+jupyterlab-vault vault exec --env C=site/app -- sh -c 'printf "Cookie: %s\n" "$C" | curl -H @- https://app.example.com/api'
+wget -qO- --load-cookies <(jupyterlab-vault vault get site/app) https://app.example.com/api   # bash
+jupyterlab-vault vault get site/app --format header --url https://app.example.com/api \
   | sed 's/^/Cookie: /' | curl -H @- https://app.example.com/api
-jupyterlab-passkey vault get site/app --format headers | curl -H @- https://app.example.com/api   # the cookies and the kept headers
-jupyterlab-passkey vault edit site/app --cookies --in-browser                 # a new copy, after code expired
+jupyterlab-vault vault get site/app --format headers | curl -H @- https://app.example.com/api   # the cookies and the kept headers
+jupyterlab-vault vault edit site/app --cookies --in-browser                 # a new copy, after code expired
 ```
 
 ```python
 import requests
-from jupyterlab_passkey_extension.vault import Vault
+from jupyterlab_vault_extension.vault import Vault
 
 requests.get("https://app.example.com/api", cookies=Vault().cookies("site/app"))
 requests.get("https://app.example.com/api", cookies=Vault().cookies("site/app"), headers=Vault().headers("site/app"))
@@ -285,7 +285,7 @@ requests.get("https://app.example.com/api", cookies=Vault().cookies("site/app"),
 
 - **Ignore the vault** - `JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT=1` makes the helper answer no credential, so git uses its next helper or prompts. The git helper alone reads it, not the AWS helper and not the CLI. It is a testing aid, so a test or a script runs git with no vault answering, and not a security control: any process that can set it runs as the same user and could read the vault anyway
 
-- **First set-up** - with no vault, git's first request raises one `Set up vault` notification, however many processes ask at once: the first raises it and the others wait. The tab asks the recovery passphrase in two fields, then offers Passkey, Password and authenticator app, and Later. The lookup runs as soon as the vault exists, made in the tab or in the panel, while the tab still offers the methods. A cancelled or failed passphrase step exits `1` naming that step, and the next request starts again. With nobody answering, the request exits `1` after 180 s with `no vault yet` and `jupyterlab-passkey vault init`, and for the next 10 minutes a request fails at once with the same line
+- **First set-up** - with no vault, git's first request raises one `Set up vault` notification, however many processes ask at once: the first raises it and the others wait. The tab asks the recovery passphrase in two fields, then offers Passkey, Password and authenticator app, and Later. The lookup runs as soon as the vault exists, made in the tab or in the panel, while the tab still offers the methods. A cancelled or failed passphrase step exits `1` naming that step, and the next request starts again. With nobody answering, the request exits `1` after 180 s with `no vault yet` and `jupyterlab-vault vault init`, and for the next 10 minutes a request fails at once with the same line
 - **Existing vault** - any vault that exists, with a passkey, the unlock password and app, or the recovery passphrase alone, unlocks the normal way and raises no set-up
 - **Matching** - the entry's url must carry the request's host, the port included, and its scheme when the entry names one. Percent-encoding in the url is decoded first, and `<name>:<port>` with no scheme is a host and a port. A `username` in the request must match, as `git credential-store` requires: the entry with that username answers, or else an entry with no username, and any other entry gives no answer. A request with `path` - which git sends only under `credential.useHttpPath` - keeps the entries whose url path is a segment prefix of it and takes the longest; without `path`, entry paths are ignored. A path byte that is not UTF-8 matches the same byte in the entry's url. A request with no host, as git sends for a client certificate's passphrase, gets no answer and reads no entry
 - **Several entries** - when several entries are left after the username and the path narrow them, with or without a username in the request, the newest changed entry answers, as `store` answers its first line and writes a new line first. No match exits `1` and names the candidates on stderr, never a password
@@ -294,7 +294,7 @@ requests.get("https://app.example.com/api", cookies=Vault().cookies("site/app"),
 - **Migrate** - `vault git migrate` reads the files git's `store` helper reads - `credential.helper` or `credential.<url>.helper` `= store --file <path>` (or `--file=<path>`, the last one when there are several), with a `~` that starts the word and a set variable outside single quotes expanded, as git's shell expands them, and `~/.git-credentials` and `$XDG_CONFIG_HOME/git/credentials` unless a store value for every URL names other files. A `~` after `--file=` or in quotes, and a `$` after a backslash, stay as written, as they do for git. It checks each line before it adds, by what the helper would match for that line. The same host, username and value adds nothing, counts as held and does not block `--remove-source`. The same host and username with another value adds nothing and is named, and the source stays. Another username gets its own entry, named `git/<username>@<host>[:<port>][/<path>]`, or `git/<host>[:<port>][/<path>]` when the line has no username, with the host and path decoded from git's percent-encoding, a `?` or `#` in the path kept as part of it, a path with an unprintable character staying encoded in the name, and url, username, password and category `git`. An entry with the line's name and username counts the same way, whatever url it holds, so the http and https lines of one account are one entry with the url of the first line, and a request the entry's url does not match gets no answer once the source is gone. An entry of that name with another username is never overwritten: the line is skipped and the source stays. Entries get dates one second apart in line order, so a host answers a request with no username as `store` did. A line the vault already holds adds no entry, and the entry that holds it keeps its own date: when a host's first line was held, a request with no username gets the newest changed entry of that host, which can be another line's. The check reads the value of each entry on the same account, so those entries read as used. One line names each host left with several entries. `--dry-run` prints the names and hosts, and that line, and writes nothing and needs no vault: it reads no value, it counts the entries of an unlocked vault, and with a locked vault or none it counts the store's lines alone. `--no-install` skips the helper; `--remove-source` asks at a terminal and removes the plaintext files only when nothing was skipped - with a skipped line the files stay and the command says so - and retires the global `store` helpers that read them, `credential.<url>.helper` values included; a store value in another git config keeps the files and is named. Without `--remove-source`, or without a terminal, the files stay. A file `--remove-source` cannot remove exits `1` with one line naming it, after the lines that restore the values the run removed. A line with a client certificate's passphrase (`cert://`) is named by its file and number, not imported, and keeps the files on `--remove-source`; the other lines are imported. A bad line exits `1` with one line naming the file and the line number, never the text of the line; a host, username or password that is not UTF-8 text and a name the vault refuses are bad lines. No password is printed
 - **A `--file` store** - `install` and every `migrate` that removes a `store --file <path>` value leave no helper naming that file, so a later `migrate` cannot find it. Both print every removed `--file` value as written, with the exact `git config` command that restores it to the file that held it, whether or not a line was left out, unless the run removed the file. Run that command, then `vault git migrate --remove-source`; after a `migrate` that skipped lines, the line names the entries to change or remove in the vault first. A bare `store` gets the line only while a file it reads exists and `migrate` reads that file no more. A value that holds bytes which are not UTF-8 is printed as those bytes, so the command restores it exactly. When `migrate` read the value and the file stays, both also print the file's path. A `migrate` that left no line out also prints an `rm` line for it
 - **A value `migrate` can read** - `migrate` reads only a plain path, `~` and a set variable. Any other spelling, such as a value only a shell can evaluate, gets the line with the value and the command and no path. To import such a file, restore the value, then change it to a plain path. The code does not parse further shell syntax
-- **A git command can block** - a locked vault unlocks from the same notification and click as the other commands, so `git fetch` waits for the click. Parallel git commands [share one unlock](#vault). When nobody answers within the CLI's fixed 120 s click timeout, the helper exits `1` with the wait and `jupyterlab-passkey vault unlock` on stderr, and later helpers fail at once for 10 minutes
+- **A git command can block** - a locked vault unlocks from the same notification and click as the other commands, so `git fetch` waits for the click. Parallel git commands [share one unlock](#vault). When nobody answers within the CLI's fixed 120 s click timeout, the helper exits `1` with the wait and `jupyterlab-vault vault unlock` on stderr, and later helpers fail at once for 10 minutes
 
 ### AWS credentials
 
@@ -303,7 +303,7 @@ requests.get("https://app.example.com/api", cookies=Vault().cookies("site/app"),
 - **Entry** - `vault add aws/<profile> -u <access-key-id>`: `username` is the access key id and `password` the secret access key. Static keys only: no session token, no expiry, and an SSO or session profile bypasses the helper
 - **Install** - `vault aws install <profile>` writes `credential_process = "<absolute helper path> <profile>"` through `aws configure set --profile <profile>`, so the line does not depend on `PATH` at AWS time. It names the entry the helper reads and exits `1` naming the way forward when the helper or `aws` is not on `PATH`; with no `aws` it prints the line to add by hand
 - **Helper** - the AWS CLI runs it with the profile on the line; it prints `{"Version": 1, "AccessKeyId": ..., "SecretAccessKey": ...}` on stdout and nothing else there
-- **Locked vault** - the helper raises the same unlock notification and waits; the `aws` command blocks until the click, and the message on an unanswered wait names `jupyterlab-passkey vault unlock`
+- **Locked vault** - the helper raises the same unlock notification and waits; the `aws` command blocks until the click, and the message on an unanswered wait names `jupyterlab-vault vault unlock`
 - **Set-up** - with no vault, the helper offers the set-up at a terminal; the AWS CLI pipes stdout, so it runs the browser set-up, as the git helper does
 - **Remove** - `vault aws uninstall <profile>` removes only the `credential_process` lines of that profile that name this helper, from `$AWS_CONFIG_FILE` or `~/.aws/config`, and keeps every other line and the file mode as they are. A line naming another helper stays and the command exits `1` naming its value; with no such line it succeeds and says so; with no config file it says there is none. It prints no key
 
@@ -332,7 +332,7 @@ The two secret sources a passkey-backed keystore needs, each one command:
 
 ```bash
 salt=$(head -c32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
-prf=$(jupyterlab-passkey get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
+prf=$(jupyterlab-vault get --rp-id lab.example.com --cred-id "$cred_id" --prf-salt "$salt")
 ```
 
 See [example-secret-unlock.md](example-secret-unlock.md) for a worked end-to-end example.

@@ -18,7 +18,7 @@ import { IStatus, VaultApi, VaultError } from './api';
 // eslint-disable-next-line jupyter/prefer-lazy-imports -- activate() needs the panel class at once
 import { raiseSuccessToast, REFRESH_MS, VaultPanel } from './panel';
 
-const VAULT_PLUGIN_ID = '@stellarshenson/jupyterlab-passkey-extension:vault';
+const VAULT_PLUGIN_ID = '@stellarshenson/jupyterlab-vault-extension:vault';
 const UNLOCK_COMMAND = 'passkey:vault-unlock';
 export const REGISTER_COMMAND = 'passkey:vault-register';
 export const SETUP_COMMAND = 'passkey:vault-setup';

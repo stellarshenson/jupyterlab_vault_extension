@@ -56,7 +56,7 @@ cd ./ui-tests
 JUPYTER_TEST_PORT=8889 jlpm playwright test
 ```
 
-These tests spawn the real `jupyterlab-passkey` binary, which finds its server on its
+These tests spawn the real `jupyterlab-vault` binary, which finds its server on its
 own - so the suite has to make sure it can only ever find this one. That takes three
 guards together, and none of them is sufficient alone:
 
