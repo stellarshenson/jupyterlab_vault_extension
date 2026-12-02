@@ -404,6 +404,19 @@ def cmd_rename(a, vault):
     return 0
 
 
+def cmd_rename_category(a, vault):
+    names = [e["name"] for e in vault.list() if e["category"] == a.old]
+    for name in names:
+        vault.edit(name, category=a.new)
+    if names:
+        _cli._say(f"renamed {len(names)} {'entry' if len(names) == 1 else 'entries'} "
+                  f"from {a.old} to {a.new}")
+    else:
+        _cli._say(f"nothing renamed - no entry has category {a.old}")
+    _cli._emit(a, "vault rename-category", {"from": a.old, "to": a.new, "renamed": names})
+    return 0
+
+
 def cmd_generate(a, vault):
     params = {**_length(a), "symbols": "0" if a.no_symbols else "1"}
     value = request("GET", "generate", params=params)["value"]
@@ -1565,6 +1578,13 @@ password: --password and --generate are refused on it, and --cookies on a login 
             secret.add_argument("--password", action="store_true",
                                 help="also set a new password (prompted, piped or --in-browser)")
 
+    def category(value):
+        """A category argument, trimmed; an empty one is argparse's usage error, exit 2."""
+        value = value.strip()
+        if not value:
+            raise argparse.ArgumentTypeError("a category name cannot be empty")
+        return value
+
     p = add("rename", "give an entry a new name", cmd_rename,
             description=f"""
 give an entry a new name; every other field, its type and its cookies stay, and
@@ -1575,6 +1595,21 @@ with entry-not-found, and the entry's own name with invalid.
             examples=("jupyterlab-vault vault rename github/api github/token",))
     p.add_argument("name", help="entry name, such as github/api")
     p.add_argument("new_name", metavar="NEW_NAME", help="the new name")
+
+    p = add("rename-category", "rename one category on every entry that has it",
+            cmd_rename_category,
+            description=f"""
+rename one category on every entry that has it: every entry whose category is exactly
+OLD, matched case-sensitively, becomes NEW, and every other field keeps its value. A
+category may contain '/', as Work/Delaval. It prints the count renamed; with no entry in
+OLD, nothing is renamed. OLD and NEW are trimmed, and an empty one is refused with exit
+2 and a usage line.
+{unlocks_first}
+""",
+            examples=("jupyterlab-vault vault rename-category Delaval Work/Delaval",))
+    p.add_argument("old", type=category, metavar="OLD",
+                   help="the category to rename, matched exactly and case-sensitively")
+    p.add_argument("new", type=category, metavar="NEW", help="the new category name")
 
     p = add("rm", "remove an entry", cmd_rm,
             description=f"""
@@ -1914,3 +1949,10 @@ period (default 365 days) has passed; 0 turns automatic rotation off.
             examples=("jupyterlab-vault vault rotate",
                       "jupyterlab-vault vault rotate --in-browser"))
     in_browser(p)
+
+
+if __name__ == "__main__":
+    # `python -m jupyterlab_vault_extension.vault.cli` runs the same CLI as the console script.
+    from jupyterlab_vault_extension.cli import main as _main
+
+    raise SystemExit(_main())

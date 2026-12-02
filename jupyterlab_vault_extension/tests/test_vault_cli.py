@@ -411,6 +411,83 @@ def test_rm_and_missing_names(ready, monkeypatch):
         run(monkeypatch, "vault", "get", "github/api")
 
 
+CATEGORY_ENTRIES = (
+    ("delaval/one", "Delaval", "u1", "https://one", "first", "secret-one"),
+    ("delaval/two", "Delaval", "u2", "https://two", "second", "secret-two"),
+    ("other/one", "Other", "u3", "https://three", "third", "secret-three"),
+)
+
+
+def _seed_categories(ready, monkeypatch, capsys):
+    for name, category, username, url, notes, secret in CATEGORY_ENTRIES:
+        assert run(monkeypatch, "vault", "add", name, "-u", username, "-c", category,
+                   "--url", url, "--notes", notes, stdin=secret + "\n") == 0
+    capsys.readouterr()
+
+
+def test_rename_category_moves_exactly_the_named_entries(ready, monkeypatch, capsys):
+    _seed_categories(ready, monkeypatch, capsys)
+    before = {e["name"]: e for e in ready.list_entries()}
+    secrets = {name: ready.read(name) for name in before}
+    assert run(monkeypatch, "vault", "rename-category", "Delaval", "Work/Delaval") == 0
+    after = {e["name"]: e for e in ready.list_entries()}
+    for name in ("delaval/one", "delaval/two"):
+        assert after[name]["category"] == "Work/Delaval"
+        for field in ("name", "username", "url", "notes", "type", "created"):
+            assert after[name][field] == before[name][field]
+        assert ready.read(name) == secrets[name]
+    for name in ("other/one", "github/api"):
+        assert after[name] == before[name]
+    assert "renamed 2 entries from Delaval to Work/Delaval" in capsys.readouterr().err
+
+
+def test_rename_category_json_carries_from_to_and_the_names(ready, monkeypatch, capsys):
+    _seed_categories(ready, monkeypatch, capsys)
+    assert run(monkeypatch, "vault", "rename-category", " Delaval ", " Work/Delaval ",
+               "--json") == 0
+    assert _one(capsys) == {"ok": True, "command": "vault rename-category",
+                            "result": {"from": "Delaval", "to": "Work/Delaval",
+                                       "renamed": ["delaval/one", "delaval/two"]}}
+
+
+def test_rename_category_with_no_entry_in_the_category_changes_nothing(ready, monkeypatch, capsys):
+    before = ready.list_entries()
+    assert run(monkeypatch, "vault", "rename-category", "Absent", "Elsewhere") == 0
+    assert ready.list_entries() == before
+    assert "nothing renamed - no entry has category Absent" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("old, new", [("", "Work"), ("   ", "Work"),
+                                      ("Work", ""), ("Work", "\t")])
+def test_rename_category_refuses_an_empty_name_before_it_writes(ready, monkeypatch, capsys, old, new):
+    monkeypatch.setenv("PYTHON_COLORS", "0")
+    before = ready.list_entries()
+    with pytest.raises(SystemExit) as exit_:
+        run(monkeypatch, "vault", "rename-category", old, new)
+    assert exit_.value.code == 2
+    err = capsys.readouterr().err
+    assert "usage: jupyterlab-vault vault rename-category" in err
+    assert "a category name cannot be empty" in err
+    assert ready.list_entries() == before
+
+
+def test_rename_category_unlocks_a_locked_vault_before_it_writes(ready, monkeypatch, capsys):
+    run(monkeypatch, "vault", "add", "delaval/one", "-c", "Delaval", stdin="p\n")
+    run(monkeypatch, "vault", "lock")
+    ready.calls.clear()
+    assert run(monkeypatch, "vault", "rename-category", "Delaval", "Work/Delaval") == 0
+    assert ready.calls == [client.UNLOCK_COMMAND]
+    assert ready.read("delaval/one", "category") == "Work/Delaval"
+
+
+def test_rename_category_is_in_the_vault_help_and_its_own(monkeypatch, capsys):
+    assert "rename-category" in _help(monkeypatch, capsys, "vault")
+    text = _help(monkeypatch, capsys, "vault", "rename-category")
+    assert "OLD" in text and "NEW" in text
+    assert "--json" in text
+    assert "jupyterlab-vault vault rename-category Delaval Work/Delaval" in text
+
+
 # --------------------------------------------------------------------------- #
 # one call from a locked vault to a value
 # --------------------------------------------------------------------------- #
@@ -1313,7 +1390,9 @@ def test_the_missing_vault_offer_waits_for_the_passkey_as_init_does(server, monk
 # The commands that offer the set-up, as the documents name them, with a run of each;
 # `git migrate` offers it too (test_vault_git). Then the ones that refuse it (ruling 13).
 OFFERS = [("list", ("list",)), ("get", ("get", "x")), ("add", ("add", "x")),
-          ("edit", ("edit", "x", "-u", "y")), ("rm", ("rm", "x")), ("copy", ("copy", "x")),
+          ("edit", ("edit", "x", "-u", "y")),
+          ("rename-category", ("rename-category", "A", "B")), ("rm", ("rm", "x")),
+          ("copy", ("copy", "x")),
           ("show", ("show", "x")), ("exec", ("exec", "--env", "A=x", "--", "true")),
           ("import", ("import", "FILE")), ("passkey rm", ("passkey", "rm", "--cred-id", "x"))]
 REFUSES = [("unlock", ("unlock",)), ("lock", ("lock",)),
@@ -1435,7 +1514,7 @@ def _help(monkeypatch, capsys, *words):
 def test_every_vault_subcommand_help_has_a_description_and_examples(monkeypatch, capsys):
     # The agent skill sends an agent to --help first, so each subcommand's help says what
     # it does and prints, and shows it run (ACC-VAULT-186).
-    listed = re.compile(r"^    ([a-z]+) ", re.M)
+    listed = re.compile(r"^    ([a-z-]+) ", re.M)
     commands = listed.findall(_help(monkeypatch, capsys, "vault"))
     passkey = listed.findall(_help(monkeypatch, capsys, "vault", "passkey"))
     assert "exec" in commands and "rm" in passkey
