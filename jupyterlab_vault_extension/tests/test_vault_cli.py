@@ -427,8 +427,10 @@ def _seed_categories(ready, monkeypatch, capsys):
 
 def test_rename_category_moves_exactly_the_named_entries(ready, monkeypatch, capsys):
     _seed_categories(ready, monkeypatch, capsys)
+    # Read first: read stamps `used`, so the snapshot must follow the reads to show
+    # the command's effect alone, not a second boundary crossed since the listing.
+    secrets = {e["name"]: ready.read(e["name"]) for e in ready.list_entries()}
     before = {e["name"]: e for e in ready.list_entries()}
-    secrets = {name: ready.read(name) for name in before}
     assert run(monkeypatch, "vault", "rename-category", "Delaval", "Work/Delaval") == 0
     after = {e["name"]: e for e in ready.list_entries()}
     for name in ("delaval/one", "delaval/two"):
@@ -448,6 +450,40 @@ def test_rename_category_json_carries_from_to_and_the_names(ready, monkeypatch, 
     assert _one(capsys) == {"ok": True, "command": "vault rename-category",
                             "result": {"from": "Delaval", "to": "Work/Delaval",
                                        "renamed": ["delaval/one", "delaval/two"]}}
+
+
+def test_rename_category_carries_a_slash_byte_for_byte_in_old_and_new(ready, monkeypatch, capsys):
+    # A category is opaque text, not a path: '/' is stored unchanged on both sides,
+    # whether it is typed into NEW or already in OLD.
+    for name, category in (("delaval/one", "Delaval"), ("delaval/two", "Delaval"),
+                           ("ab/one", "A/B"), ("ab/two", "A/B"), ("other/one", "Other")):
+        assert run(monkeypatch, "vault", "add", name, "-u", "me", "-c", category,
+                   "--url", f"https://{name}", "--notes", name, stdin="p\n") == 0
+    capsys.readouterr()
+    secrets = {e["name"]: ready.read(e["name"]) for e in ready.list_entries()}
+    before = {e["name"]: e for e in ready.list_entries()}
+
+    assert run(monkeypatch, "vault", "rename-category", "Delaval", "Work/Delaval",
+               "--json") == 0
+    assert _one(capsys)["result"] == {"from": "Delaval", "to": "Work/Delaval",
+                                      "renamed": ["delaval/one", "delaval/two"]}
+    assert run(monkeypatch, "vault", "rename-category", "A/B", "A/C", "--json") == 0
+    assert _one(capsys)["result"] == {"from": "A/B", "to": "A/C",
+                                      "renamed": ["ab/one", "ab/two"]}
+
+    after = {e["name"]: e for e in ready.list_entries()}
+    # read() stamps `used`, so the values are read before the fields are compared.
+    stored = {name: ready.read(name) for name in after}
+    for name, category in (("delaval/one", "Work/Delaval"),
+                           ("delaval/two", "Work/Delaval"),
+                           ("ab/one", "A/C"), ("ab/two", "A/C")):
+        assert after[name]["category"] == category
+        assert after[name]["category"].encode() == category.encode()
+        for field in ("name", "username", "url", "notes", "type", "created"):
+            assert after[name][field] == before[name][field]
+        assert stored[name] == secrets[name]
+    for name in ("other/one", "github/api"):
+        assert after[name] == before[name]
 
 
 def test_rename_category_with_no_entry_in_the_category_changes_nothing(ready, monkeypatch, capsys):

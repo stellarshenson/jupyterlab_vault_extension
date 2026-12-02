@@ -209,9 +209,9 @@ SITES: tuple[Site, ...] = (
             ),
             _cli_row(
                 "Add a passkey to the vault", "Add passkey",
-                message=Source(VCLI, 564, '"Add a passkey to the vault"'),
-                label_from=Source(VCLI, 563, '"Add passkey"'),
-                caller=Source(VCLI, 563, "browser_step("),
+                message=Source(VCLI, 577, '"Add a passkey to the vault"'),
+                label_from=Source(VCLI, 576, '"Add passkey"'),
+                caller=Source(VCLI, 576, "browser_step("),
                 origin="literal in _add_passkey, passed through browser_step to _run",
                 verb="Add", obj="passkey",
             ),
@@ -311,13 +311,13 @@ SITES: tuple[Site, ...] = (
             _read_secret_row("Code of the authenticator app",
                              "Enter code of the authenticator app", "code", 217),
             _read_secret_row("pass-cli master password", "Enter pass-cli master password",
-                             "password", 508),
+                             "password", 521),
             _read_secret_row("Current recovery passphrase",
-                             "Enter current recovery passphrase", "passphrase", 602),
+                             "Enter current recovery passphrase", "passphrase", 615),
             _read_secret_row("New recovery passphrase", "Enter new recovery passphrase",
-                             "passphrase", 603),
+                             "passphrase", 616),
             _read_secret_row("Recovery passphrase", "Enter recovery passphrase",
-                             "passphrase", 624),
+                             "passphrase", 637),
         ),
     ),
     # Vault._stage raises the copy and show notifications of `vault copy`, `vault show`
@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:295",
+        key=f"{PANEL_TS}:302",
         kind="page",
         helper="",
         rows=(
@@ -463,19 +463,19 @@ SITES: tuple[Site, ...] = (
                 label_from=None,
                 caller=Source(PLUGIN_TS, 364, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 728, 698, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 814, 796,
+            _panel_row("Vault created", "created", "Vault", 746, 716, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 832, 814,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 815, 796, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 833, 814, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 842, 828, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 872, 848,
+                       "authenticator app", 860, 846, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 890, 866,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 899, 883, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2099, 2096, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 917, 901, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2175, 2172, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2121, 2118, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2142, 2139,
+                       "authenticator app", 2197, 2194, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2218, 2215,
                        "remove("),
         ),
     ),
@@ -955,7 +955,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:295")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:302")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

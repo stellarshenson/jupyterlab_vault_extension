@@ -1749,6 +1749,20 @@ test('the data key is rotated with the recovery passphrase as the proof', async 
 });
 
 /**
+ * The variables that name the developer's own lab, as in cli.spec.ts. A JupyterLab
+ * terminal sets JUPYTER_SERVER_URL; JupyterHub sets its API token. With no server
+ * named, the CLI falls back to 8888, which a tokenless lab accepts - so the address
+ * is pinned below through JUPYTER_PORT, the test server's record.
+ */
+const DISCOVERY_ENV = [
+  'JUPYTERHUB_API_TOKEN',
+  'JPY_API_TOKEN',
+  'JUPYTER_TOKEN',
+  'JUPYTER_SERVER_URL',
+  'JUPYTERHUB_SERVICE_PREFIX'
+];
+
+/**
  * Run the vault CLI against this suite's server, the way an agent reads a key: no
  * browser, no panel. The suite's runtime dir is already pinned by playwright.config.js,
  * so the only server `jupyter server list` shows is the test one; the lab's own
@@ -1770,7 +1784,7 @@ function vaultCli(...args: string[]): Promise<{
     JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm',
     JUPYTER_PORT: process.env.JUPYTER_TEST_PORT || '8888'
   };
-  for (const variable of ['JUPYTER_SERVER_URL', 'JUPYTERHUB_SERVICE_PREFIX']) {
+  for (const variable of DISCOVERY_ENV) {
     delete env[variable];
   }
   const child = spawn('jupyterlab-vault', ['vault', ...args], { env });
@@ -1778,9 +1792,14 @@ function vaultCli(...args: string[]): Promise<{
   let stderr = '';
   child.stdout.on('data', (data: Buffer) => (stdout += data.toString()));
   child.stderr.on('data', (data: Buffer) => (stderr += data.toString()));
-  return new Promise(resolve =>
-    child.on('close', code => resolve({ code, stdout, stderr }))
-  );
+  return new Promise(resolve => {
+    // Without this, a missing binary takes the worker down with an ENOENT stack
+    // instead of reporting that jupyterlab-vault was not on PATH.
+    child.on('error', error =>
+      resolve({ code: null, stdout, stderr: `${stderr}spawn failed: ${error}` })
+    );
+    child.on('close', code => resolve({ code, stdout, stderr }));
+  });
 }
 
 test('a revealed or externally read entry shows its use without a manual refresh', async ({
@@ -1853,6 +1872,54 @@ test('a revealed or externally read entry shows its use without a manual refresh
     Date.now = () => now() + 120000;
   });
   await expect(age('agent/two')).toHaveText('2m ago', { timeout: 17000 });
+});
+
+test('the CLI renames a category to one with a slash, and the panel band follows', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  // Two entries in Delaval and one elsewhere, seeded in one call through the panel's
+  // own API; createVault leaves the vault unlocked, and the CLI below rides the same
+  // server, so neither command asks for a proof.
+  const entries = [
+    {
+      name: 'delaval/one',
+      category: 'Delaval',
+      password: 'vault-e2e-secret-1Aa'
+    },
+    {
+      name: 'delaval/two',
+      category: 'Delaval',
+      password: 'vault-e2e-secret-2Bb'
+    },
+    { name: 'other/one', category: 'Other', password: 'vault-e2e-secret-3Cc' }
+  ];
+  expect(await post(page, 'import', { entries })).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  // An exact string, so the band count is part of the match and 'Work/Delaval'
+  // cannot satisfy 'Delaval'.
+  const band = (label: string) => panel(page).getByText(label, { exact: true });
+  await expect(band('Delaval (2)')).toHaveCount(1);
+
+  // The real command against this server's vault: the slash in NEW is stored and
+  // drawn unchanged, not read as a path separator.
+  const renamed = await vaultCli('rename-category', 'Delaval', 'Work/Delaval');
+  expect(renamed.code, renamed.stderr).toBe(0);
+  expect(renamed.stdout + renamed.stderr).toContain(
+    'renamed 2 entries from Delaval to Work/Delaval'
+  );
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+
+  await expect(
+    panel(page).getByRole('button', {
+      name: 'Work/Delaval (2)',
+      exact: true
+    })
+  ).toHaveCount(1);
+  await expect(band('Work/Delaval (2)')).toHaveText('Work/Delaval (2)');
+  await expect(band('Delaval (2)')).toHaveCount(0);
+  await expect(band('Other (1)')).toHaveText('Other (1)');
 });
 
 test('a poll that redraws the list keeps its scroll and the visible row', async ({
