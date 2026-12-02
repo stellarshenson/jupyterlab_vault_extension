@@ -1855,6 +1855,60 @@ test('a revealed or externally read entry shows its use without a manual refresh
   await expect(age('agent/two')).toHaveText('2m ago', { timeout: 17000 });
 });
 
+test('a poll that redraws the list keeps its scroll and the visible row', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  // Sixty rows in one category make the open viewport scroll; a second category
+  // gives the list a band that the redraw rebuilds below the open rows.
+  const entries = [
+    ...Array.from({ length: 60 }, (_, n) => ({
+      name: `home/${String(n).padStart(2, '0')}`,
+      category: 'home',
+      password: 'vault-e2e-secret-9Lm'
+    })),
+    { name: 'work/one', category: 'work', password: 'vault-e2e-secret-9Lm' }
+  ];
+  expect(await post(page, 'import', { entries })).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const home = panel(page).getByRole('button', { name: 'home (60)' });
+  await expect(home).toHaveAttribute('aria-expanded', 'true');
+  const viewport = home.locator('..').locator('.jp-PasskeyVaultPanel-viewport');
+  // Well down the rows, as a wheel or the scrollbar leaves them.
+  await viewport.evaluate((node: HTMLElement) => {
+    node.scrollTop = 240;
+  });
+  const scrollTop = () =>
+    viewport.evaluate((node: HTMLElement) => node.scrollTop);
+  const firstVisible = () =>
+    viewport.evaluate((node: HTMLElement) => {
+      const box = node.getBoundingClientRect();
+      const row = Array.from(
+        node.querySelectorAll<HTMLElement>('.jp-PasskeyVaultPanel-rowLine')
+      ).find(line => line.getBoundingClientRect().bottom > box.top + 1);
+      return row?.querySelector('.jp-PasskeyVaultPanel-rowName')?.textContent;
+    });
+  expect(await scrollTop()).toBe(240);
+  const visible = await firstVisible();
+  expect(visible).toContain('home/');
+  // An entry added through the suite's own server: the poll sees the new revision
+  // and redraws. The new band proves the redraw happened.
+  expect(
+    await post(page, 'import', {
+      entries: [
+        { name: 'work/two', category: 'work', password: 'vault-e2e-secret-9Lm' }
+      ]
+    })
+  ).toBe(200);
+  await expect(
+    panel(page).getByRole('button', { name: 'work (2)' })
+  ).toHaveCount(1, { timeout: 20000 });
+  // The redrawn list holds the scroll position and the row the reader was on.
+  expect(await scrollTop()).toBe(240);
+  expect(await firstVisible()).toBe(visible);
+});
+
 test('one unlock asks for the passkey once, on a double click and at the eye after it', async ({
   page
 }) => {

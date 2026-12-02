@@ -2874,6 +2874,148 @@ describe('VaultPanel', () => {
     }
   });
 
+  it('a refresh keeps every scroll position and the focused row', async () => {
+    const api = fakeApi({
+      entries: jest.fn().mockResolvedValue(threeCategories())
+    });
+    const panel = await panelWith(api);
+    harmonica(panel, 222);
+    rows(panel, 500);
+    // A first render has nothing to keep: every section starts at its top.
+    expect(viewports(panel).every(v => v.scrollTop === 0)).toBe(true);
+    const home = viewports(panel)[0];
+    const row = home.querySelector(
+      '.jp-PasskeyVaultPanel-rowLine'
+    ) as HTMLElement;
+    row.focus();
+    home.scrollTop = 120;
+    const body = panel.node.querySelector(
+      '.jp-PasskeyVaultPanel-body'
+    ) as HTMLElement;
+    body.scrollTop = 40;
+    const list = panel.node.querySelector(
+      '.jp-PasskeyVaultPanel-list'
+    ) as HTMLElement;
+    list.scrollTop = 60;
+    // The poll reads a changed revision: the list is redrawn.
+    api.status.mockResolvedValue(status({ revision: 'next' }));
+    api.entries.mockResolvedValue([
+      ...threeCategories(),
+      { ...ENTRIES[0], name: 'home/two', category: 'home' }
+    ]);
+    await panel.poll();
+    // New viewports: the redraw happened, and every position and the focus came back.
+    expect(viewports(panel)[0]).not.toBe(home);
+    rows(panel, 500);
+    expect(viewports(panel)[0].scrollTop).toBe(120);
+    expect(
+      (panel.node.querySelector('.jp-PasskeyVaultPanel-body') as HTMLElement)
+        .scrollTop
+    ).toBe(40);
+    expect(
+      (panel.node.querySelector('.jp-PasskeyVaultPanel-list') as HTMLElement)
+        .scrollTop
+    ).toBe(60);
+    expect(document.activeElement).toBe(
+      panel.node.querySelector('[data-focus-key="row:home/one"]')
+    );
+    expect(text(panel)).toContain('home/two');
+  });
+
+  it('a poll whose only change is the countdown redraws nothing', async () => {
+    const api = fakeApi({
+      entries: jest.fn().mockResolvedValue(threeCategories()),
+      status: jest
+        .fn()
+        .mockResolvedValueOnce(status({ remaining: 100 }))
+        .mockResolvedValue(status({ remaining: 90 }))
+    });
+    const panel = await panelWith(api);
+    harmonica(panel, 222);
+    rows(panel, 500);
+    const home = viewports(panel)[0];
+    const row = home.querySelector(
+      '.jp-PasskeyVaultPanel-rowLine'
+    ) as HTMLElement;
+    row.focus();
+    home.scrollTop = 120;
+    await panel.poll();
+    // The countdown is not part of the shape a redraw depends on: same nodes.
+    expect(viewports(panel)[0]).toBe(home);
+    expect(home.scrollTop).toBe(120);
+    expect(document.activeElement).toBe(row);
+    expect(api.entries).toHaveBeenCalledTimes(1);
+  });
+
+  it('lands a refresh during a glide without stopping it, then redraws where the rows rest', async () => {
+    jest.useFakeTimers();
+    try {
+      const api = fakeApi({
+        entries: jest.fn().mockResolvedValue(threeCategories())
+      });
+      const panel = await panelWith(api);
+      harmonica(panel, 222);
+      rows(panel, 4000);
+      // A fast flick: the panel glides the open rows after the let-go event.
+      await wheels(panel, [40, 30, 20, 0, 10]);
+      const home = viewports(panel)[0];
+      expect(home.scrollTop).toBe(90);
+      // A change read now waits: a redraw would replace the viewports under the glide.
+      api.status.mockResolvedValue(status({ revision: 'next' }));
+      api.entries.mockResolvedValue([
+        ...threeCategories(),
+        { ...ENTRIES[0], name: 'home/two', category: 'home' }
+      ]);
+      await panel.refresh();
+      const gliding = home.scrollTop;
+      await jest.advanceTimersByTimeAsync(16);
+      // The same viewport still owns the rows, and the glide moved on.
+      expect(viewports(panel)[0]).toBe(home);
+      expect(home.scrollTop).toBeGreaterThan(gliding);
+      // No let-go event comes: the coast stop ends the glide, and the held-back
+      // redraw runs with the rows where they came to rest.
+      await jest.advanceTimersByTimeAsync(200);
+      const rested = home.scrollTop;
+      expect(viewports(panel)[0]).not.toBe(home);
+      rows(panel, 4000);
+      expect(text(panel)).toContain('home/two');
+      expect(viewports(panel)[0].scrollTop).toBe(rested);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lands a refresh between the events of a swipe without ending its glide', async () => {
+    jest.useFakeTimers();
+    try {
+      const api = fakeApi({
+        entries: jest.fn().mockResolvedValue(threeCategories())
+      });
+      const panel = await panelWith(api);
+      harmonica(panel, 222);
+      rows(panel, 4000);
+      // Two falling events: the swipe is on, and nothing animates between them.
+      await wheels(panel, [40, 30]);
+      expect(viewports(panel)[0].scrollTop).toBe(70);
+      api.status.mockResolvedValue(status({ revision: 'next' }));
+      await panel.refresh();
+      const home = viewports(panel)[0];
+      rows(panel, 4000);
+      // The rows were redrawn where the swipe left them.
+      expect(home.scrollTop).toBe(70);
+      // The rest of the same swipe scrolls and the lift starts its glide: the redraw
+      // ended neither the swipe nor its coast-out.
+      await wheels(panel, [20, 0, 10]);
+      expect(home.scrollTop).toBe(90);
+      await jest.advanceTimersByTimeAsync(16);
+      expect(viewports(panel)[0]).toBe(home);
+      expect(home.scrollTop).toBeGreaterThan(90);
+      await jest.advanceTimersByTimeAsync(200);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('opens no form when the vault locked while the popup was open', async () => {
     const api = fakeApi();
     const panel = await panelWith(api);

@@ -269,6 +269,13 @@ interface ICategory {
   viewport: HTMLDivElement;
 }
 
+/** The scroll positions a redraw keeps: the body's, the list's and each section's. */
+interface IScrollTops {
+  body: number;
+  list: number;
+  sections: Map<string, number>;
+}
+
 /**
  * A path as one element per part, each ending in its slash, so that the line breaks
  * after a slash: a hyphen at a line end would read as a hyphenation mark, not as part
@@ -437,8 +444,17 @@ export class VaultPanel extends Widget {
       // An action runs, maybe behind a dialog: a redraw now would replace the element
       // the dialog returns focus to. The action redraws when it ends (`_act`).
       this._renderStatus();
+    } else if (this._gestureRunning()) {
+      // A swipe owns the viewports: new ones would drop its scroll and stop the
+      // animation. Read now, redraw when the gesture stops (`_flushRedraw`).
+      this._redrawPending = true;
+      this._renderStatus();
     } else {
+      const coastDone = this._coastDone;
       this._render();
+      // A swipe may sit between its events: a redraw is no press, so the swipe keeps
+      // its coast-out and the glide its lift will start.
+      this._coastDone = coastDone;
     }
   }
 
@@ -502,6 +518,8 @@ export class VaultPanel extends Widget {
       this._redrawAges();
       return;
     }
+    // A read held back by a gesture draws now, once no gesture is running.
+    this._flushRedraw();
     const before = shape(this._status);
     const since = Date.now();
     try {
@@ -1131,6 +1149,10 @@ export class VaultPanel extends Widget {
 
   private _render(): void {
     const focus = this._focusKey();
+    // The body and the list are kept; the sections are replaced, so their positions
+    // are read before the redraw and put back after it.
+    const scroll = this._scrollTops();
+    this._redrawPending = false;
     // A redraw rebuilds the list: a fold or a spring has nothing left to act on.
     this._stopHarmonica();
     this._sections = [];
@@ -1178,7 +1200,39 @@ export class VaultPanel extends Widget {
       }
     }
     this._restoreFocus(focus);
+    this._restoreScrollTops(scroll);
     this._syncGutter();
+  }
+
+  /** The scroll positions on screen now, to put back after a redraw. */
+  private _scrollTops(): IScrollTops {
+    return {
+      body: this._body.scrollTop,
+      list: this._list.scrollTop,
+      sections: new Map(
+        this._sections.map(s => [s.category, s.viewport.scrollTop])
+      )
+    };
+  }
+
+  /**
+   * Put back the positions read before a redraw, clamped to the new content's length.
+   * A section that is gone, or a first render, keeps its top.
+   */
+  private _restoreScrollTops(tops: IScrollTops): void {
+    const restore = (node: HTMLElement, top: number): void => {
+      const max = node.scrollHeight - node.clientHeight;
+      // jsdom answers 0 for both; the browser clamps the assignment itself.
+      node.scrollTop = max > 0 ? Math.min(top, max) : top;
+    };
+    restore(this._body, tops.body);
+    restore(this._list, tops.list);
+    for (const section of this._sections) {
+      const top = tops.sections.get(section.category);
+      if (top !== undefined) {
+        restore(section.viewport, top);
+      }
+    }
   }
 
   /**
@@ -1258,7 +1312,9 @@ export class VaultPanel extends Widget {
         node =>
           node.dataset.focusKey === key && !(node as HTMLButtonElement).disabled
       ) ?? (this._filter.isConnected ? this._filter : this._refreshButton);
-    target.focus();
+    // A row can sit outside its viewport's scroll position: bringing it into view
+    // would move a scrollbar a redraw must leave alone.
+    target.focus({ preventScroll: true });
   }
 
   private _renderStatus(): void {
@@ -1606,10 +1662,10 @@ export class VaultPanel extends Widget {
     if (this._coastStopTimer !== null) {
       window.clearTimeout(this._coastStopTimer);
     }
-    this._coastStopTimer = window.setTimeout(
-      () => this._stopGlide(),
-      COAST_STOP_MS
-    );
+    this._coastStopTimer = window.setTimeout(() => {
+      this._stopGlide();
+      this._flushRedraw();
+    }, COAST_STOP_MS);
   }
 
   private _clearPull(): void {
@@ -1645,6 +1701,7 @@ export class VaultPanel extends Widget {
         this._pull = { from: -1, to: -1, amount: 0 };
         this._frame = null;
         this._apply();
+        this._flushRedraw();
         return;
       }
       this._pull.amount = value;
@@ -1788,6 +1845,7 @@ export class VaultPanel extends Widget {
       if (atEnd || left < 1) {
         this._frame = null;
         this._stopGlide();
+        this._flushRedraw();
         return;
       }
       this._frame = window.requestAnimationFrame(frame);
@@ -1811,6 +1869,24 @@ export class VaultPanel extends Widget {
     this._folding = false;
     this._coastDone = true;
     this._pull = { from: -1, to: -1, amount: 0 };
+  }
+
+  /** A swipe owns the viewports while a fold, a spring, a glide or a pull runs. */
+  private _gestureRunning(): boolean {
+    return (
+      this._folding ||
+      this._frame !== null ||
+      this._pullTimer !== null ||
+      this._coastStopTimer !== null ||
+      this._pull.from !== -1
+    );
+  }
+
+  /** Draw a redraw a running gesture held back, once the gesture has stopped. */
+  private _flushRedraw(): void {
+    if (this._redrawPending && !this._gestureRunning()) {
+      this._render();
+    }
   }
 
   /** A new gesture: the wheel no longer continues the fold. */
@@ -2372,6 +2448,8 @@ export class VaultPanel extends Widget {
   private _armedAt = 0;
   private _armTimer: number | null = null;
   private _busy = false;
+  /** A read ran during a gesture; its redraw waits for the gesture to stop. */
+  private _redrawPending = false;
   private _message: Message_ = null;
   /** The id of the notification of the last failed action, until it is dismissed. */
   private _failure: string | null = null;
