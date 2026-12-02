@@ -93,6 +93,54 @@ def test_git_helpers_are_rewritten_plain_and_url_scoped(home, helpers):
     assert _marker().is_file()
 
 
+def test_git_absolute_helper_paths_are_rewritten_plain_and_url_scoped(home, helpers):
+    target = home / "bin" / "git-credential-jupyterlab-vault"
+    target.parent.mkdir()
+    target.write_text("")
+    old = home / "bin" / "git-credential-jupyterlab-passkey"
+    path = home / ".gitconfig"
+    path.write_text(
+        f"[credential]\n\thelper = {old}\n"
+        f'[credential "https://example.com"]\n\thelper = "{old}" # scoped\n')
+
+    upgrade.migrate()
+
+    assert path.read_text() == (
+        f"[credential]\n\thelper = {target}\n"
+        f'[credential "https://example.com"]\n\thelper = "{target}" # scoped\n')
+    assert _marker().is_file()
+
+
+def test_a_missing_new_helper_path_leaves_the_value_and_withholds_the_marker(home, helpers):
+    old = home / "bin" / "git-credential-jupyterlab-passkey"
+    text = f"[credential]\n\thelper = {old}\n"
+    path = home / ".gitconfig"
+    path.write_text(text)
+
+    upgrade.migrate()
+
+    assert path.read_text() == text
+    assert not _marker().exists()
+
+
+def test_git_helper_values_that_are_more_than_the_path_stay(home, helpers):
+    target = home / "bin" / "git-credential-jupyterlab-vault"
+    target.parent.mkdir()
+    target.write_text("")
+    old = home / "bin" / "git-credential-jupyterlab-passkey"
+    text = (
+        f"[credential]\n\thelper = {old} --verbose\n"
+        "\thelper = !git-credential-jupyterlab-passkey\n"
+        "\thelper = ./git-credential-jupyterlab-passkey\n")
+    path = home / ".gitconfig"
+    path.write_text(text)
+
+    upgrade.migrate()
+
+    assert path.read_text() == text
+    assert _marker().is_file()
+
+
 AWS_CONFIG = """# a kept comment
 [default]
 region = us-east-1

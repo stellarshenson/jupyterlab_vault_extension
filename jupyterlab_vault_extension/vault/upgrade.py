@@ -81,16 +81,19 @@ def _migrate_git():
         except OSError:
             done = False
             continue
-        changed, section, continued = [], None, False
+        changed, section, continued, skipped = [], None, False, False
         for line in lines:
             if not continued:
                 header = _HEADER.match(line)
                 if header is not None:
                     section = header.group(1).partition(".")[0].lower()
                 elif section == "credential":
-                    line = _rewrite_git(line)
+                    line, unresolved = _rewrite_git(line)
+                    skipped = skipped or unresolved
             changed.append(line)
             continued = _continued(line)
+        if skipped:
+            done = False
         if changed != lines:
             try:
                 _write(path, changed)
@@ -100,18 +103,30 @@ def _migrate_git():
 
 
 def _rewrite_git(line):
-    """The line with a helper value exactly `jupyterlab-passkey` renamed, everything
-    else - quotes, spacing, a trailing comment and the line ending - as it was."""
+    """The line with a helper value exactly `jupyterlab-passkey`, or an absolute path
+    whose basename is the old helper's, renamed, everything else - quotes, spacing, a
+    trailing comment and the line ending - as it was. The second value says an old
+    absolute path was left alone because its new target is not installed."""
     body, ending = _ending(line)
     match = _HELPER.match(body)
     if match is None:
-        return line
+        return line, False
     prefix, rest = match.groups()
     token, tail = _token(rest)
-    if token is None or _unquote(token) != OLD_GIT:
-        return line
-    new = f'"{NEW_GIT}"' if token.startswith('"') else NEW_GIT
-    return prefix + new + tail + ending
+    if token is None:
+        return line, False
+    value = _unquote(token)
+    if value == OLD_GIT:
+        new = NEW_GIT
+    elif os.path.isabs(value) and os.path.basename(value) == "git-credential-" + OLD_GIT:
+        new = os.path.join(os.path.dirname(value), "git-credential-" + NEW_GIT)
+        if not os.path.exists(new):
+            return line, True
+    else:
+        return line, False
+    if token.startswith('"'):
+        new = f'"{new}"'
+    return prefix + new + tail + ending, False
 
 
 # --------------------------------------------------------------------------- #
