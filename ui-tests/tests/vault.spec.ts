@@ -2471,7 +2471,14 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
     submitSecret(page, PAIR_PASSWORD, false)
   ]);
   const sent = request.postDataJSON();
-  expect(Object.keys(sent).sort()).toEqual(['assertion', 'password']);
+  // The panel sends its unlock duration with every unlock: one of the five the
+  // settings offer, chosen here or left at the default.
+  expect(Object.keys(sent).sort()).toEqual([
+    'assertion',
+    'password',
+    'seconds'
+  ]);
+  expect([30, 60, 300, 900, 1800]).toContain(sent.seconds);
   expect(Object.keys(sent.assertion).sort()).toEqual([
     'authenticator_data',
     'client_data',
