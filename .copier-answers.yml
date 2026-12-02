@@ -14,6 +14,6 @@ project_short_description: Jupyterlab extension to allow passkeys to be captured
     as vaults or secrets to be using the passkey functionality of the user's browser
     or operating system
 python_name: jupyterlab_vault_extension
-repository: https://github.com/stellarshenson/jupyterlab_passkey_extension
+repository: https://github.com/stellarshenson/jupyterlab_vault_extension
 test: true
 

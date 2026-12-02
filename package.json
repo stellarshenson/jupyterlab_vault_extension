@@ -7,9 +7,9 @@
         "jupyterlab",
         "jupyterlab-extension"
     ],
-    "homepage": "https://github.com/stellarshenson/jupyterlab_passkey_extension",
+    "homepage": "https://github.com/stellarshenson/jupyterlab_vault_extension",
     "bugs": {
-        "url": "https://github.com/stellarshenson/jupyterlab_passkey_extension/issues"
+        "url": "https://github.com/stellarshenson/jupyterlab_vault_extension/issues"
     },
     "license": "BSD-3-Clause",
     "author": {
@@ -27,7 +27,7 @@
     "style": "style/index.css",
     "repository": {
         "type": "git",
-        "url": "https://github.com/stellarshenson/jupyterlab_passkey_extension.git"
+        "url": "https://github.com/stellarshenson/jupyterlab_vault_extension.git"
     },
     "scripts": {
         "build": "jlpm build:lib && jlpm build:labextension:dev",

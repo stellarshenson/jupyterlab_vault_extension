@@ -1,9 +1,9 @@
 # jupyterlab_vault_extension
 
 > [!NOTE]
-> The project was renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`. The passkey bridge and the vault are the same feature. The old `jupyterlab-passkey` command, the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers, the state directory and the vault path keep working. The state directory and the vault data path keep their `jupyterlab-passkey` locations so existing vaults and holder policies keep working. The project folder and the GitHub repository keep their old names until they are renamed later.
+> The project was renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`. The passkey bridge and the vault are the same feature. The old `jupyterlab-passkey` command, the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers, the state directory and the vault path keep working. The state directory and the vault data path keep their `jupyterlab-passkey` locations so existing vaults and holder policies keep working. The project folder and the GitHub repository are now named `jupyterlab_vault_extension`.
 
-[![GitHub Actions](https://github.com/stellarshenson/jupyterlab_passkey_extension/actions/workflows/build.yml/badge.svg)](https://github.com/stellarshenson/jupyterlab_passkey_extension/actions/workflows/build.yml)
+[![GitHub Actions](https://github.com/stellarshenson/jupyterlab_vault_extension/actions/workflows/build.yml/badge.svg)](https://github.com/stellarshenson/jupyterlab_vault_extension/actions/workflows/build.yml)
 [![npm version](https://img.shields.io/npm/v/@stellarshenson/jupyterlab-passkey-extension.svg)](https://www.npmjs.com/package/@stellarshenson/jupyterlab-passkey-extension)
 [![PyPI version](https://img.shields.io/pypi/v/jupyterlab-passkey-extension.svg)](https://pypi.org/project/jupyterlab-passkey-extension/)
 [![Total PyPI downloads](https://static.pepy.tech/badge/jupyterlab-passkey-extension)](https://pepy.tech/project/jupyterlab-passkey-extension)
