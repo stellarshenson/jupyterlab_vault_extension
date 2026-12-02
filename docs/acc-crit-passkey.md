@@ -1287,6 +1287,14 @@ The `jupyterlab-passkey vault` subcommands
   - test-tags: UNIT
   - log: 2026-11-15T21:42:47Z @kj added
   - log: 2026-11-16T13:40:42Z @kj closed
+- [x] `ACC-VAULT-426-CATEGORY-RENAME` **the CLI renames a category** - MEDIUM; jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band
+  - evidence: Build run 46790000476 Integration tests 75 of 75 passed including the panel-band rename test with a slash; pytest 174 passed; a 62-check scratch-vault exercise confirmed exact match, slash byte-for-byte, empty-name refusal and no-write cases
+  - test: pytest: a vault seeded with entries in two categories, rename-category moves exactly the named ones, --json carries the names, an unknown category changes nothing, empty names exit 2
+  - test-tags: UNIT, INTEGRATION, E2E
+  - log: 2026-12-02T00:22:33Z @kj added
+  - log: 2026-12-02T00:23:55Z @kj amended text "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW, prints the count, and lists the names under --json; nothing found changes nothing and says so; an empty name is refused; the panel bands follow the new name" -> "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band"
+  - log: 2026-12-02T00:23:55Z @kj edited test-tags "UNIT, INTEGRATION" -> "UNIT, INTEGRATION, E2E"
+  - log: 2026-12-02T02:08:25Z @kj closed
 
 ## Vault Python API `PYAPI`
 
@@ -2380,11 +2388,13 @@ The vault sidebar panel in JupyterLab
   - log: 2026-11-30T18:05:12Z @kj amended text "a clear speed rise, a direction change, an event after a 160ms gap, the end of the coast-out events, a press in the panel, a band click, hide, detach, redraw or resize stops the glide; only a rise, a direction change or a new swipe is handled as a driven event" -> "a new movement, a direction change, an event after a 160ms gap, the end of the coast-out events, a press in the panel, a band click, hide, detach, redraw or resize stops the glide; a new movement also acts at once"; reason: owner accepted the calibration page on 2026-11-30 ("very good behaviour") and ordered it into the extension and the skill
   - log: 2026-12-01T12:34:45Z @kj amended text "a new movement, a direction change, an event after a 160ms gap, the end of the coast-out events, a press in the panel, a band click, hide, detach, redraw or resize stops the glide; a new movement also acts at once" -> "a new movement, a direction change, an event after a 500ms gap in a coast-out, 50ms with no later let-go event of the same swipe, a press in the panel, a band click, hide, detach, redraw or resize stops the glide; a new movement also acts at once"; reason: the 500 ms ruling of 20:24 sets the gap; the coast-out end is the 50 ms stop the panel now has
   - log: 2026-12-01T20:05:59Z @kj closed
-- [ ] `ACC-PANEL-407-FRAME-BUDGET` **animations never block the main thread** - HIGH; the fold, spring and glide run on requestAnimationFrame with one frame pending at most; a frame writes styles and reads no layout after writing; heights are measured when an animation starts and on resize; no timer loop drives them; during a fold and a glide no main-thread task exceeds 50ms
+- [x] `ACC-PANEL-407-FRAME-BUDGET` **animations never block the main thread** - HIGH; the fold, spring and glide run on requestAnimationFrame with one frame pending at most; a frame writes styles and reads no layout after writing; heights are measured when an animation starts and on resize; no timer loop drives them; during a fold and a glide no main-thread task exceeds 50ms
+  - evidence: CI run 46772666901 on commit 380d5a5: job build (Jest frame-budget tests) success and job Integration tests success with 71 of 71 Playwright tests passed, including tests/vault.spec.ts:831 'a fold and a glide leave no main-thread task over 50 ms'
   - test: Jest: spies on offsetHeight, clientHeight and scrollHeight see no read after a style write inside a frame; one frame pending at a time; Galata: a longtask PerformanceObserver sees no task over 50ms during a fold and a glide
   - test-tags: UNIT, E2E
   - mechanism: 2026-11-29T19:43:39Z @kj read, then write: a layout read after a style write forces a synchronous layout in the same frame; the fold frame today reads scrollHeight after _apply writes the heights, one forced layout per frame
   - log: 2026-11-29T19:43:39Z @kj added
+  - log: 2026-12-02T00:03:15Z @kj closed
 - [x] `ACC-PANEL-411-BRAKE` **a slowed swipe is forced deceleration** - HIGH; when the finger slows fast before the lift, the swipe is forced deceleration and stays so after the lift: the open list follows its wheel events and stops with them; no glide starts, and it never pulls or folds
   - evidence: vault.spec.ts brake tests: a brake held at the lift follows the rows and never pulls, and moves nothing in a post-fold continuation; SHIP
   - test: fake timers: a fast fall scrolls by its own events, then nothing moves; at the list end it neither pulls nor folds
@@ -2428,6 +2438,12 @@ The vault sidebar panel in JupyterLab
   - test-tags: UNIT
   - log: 2026-12-01T19:26:48Z @kj added
   - log: 2026-12-01T19:26:48Z @kj closed
+- [x] `ACC-PANEL-427-REFRESH-SCROLL` **auto-refresh never moves the scrollbars** - HIGH; a panel auto-refresh keeps every scroll position exactly: the panel body, the entry list and the open bands hold their scrollTop and no scrollbar moves; a refresh that lands during a swipe or a glide does not jump the content; the focused entry stays focused
+  - evidence: Build run 46790000476 Integration tests 75 of 75 passed including the poll-redraw scroll test; Jest 670 of 670 passed including the four panel tests; the defect reproduced against HEAD (scrollTop 0 against 120) before the fix
+  - test: Jest: a refresh that rebuilds the list keeps scrollTop and focus; Galata: scroll the panel, let a refresh run, assert scrollTop and the visible row are unchanged
+  - test-tags: UNIT, E2E
+  - log: 2026-12-02T00:33:28Z @kj added
+  - log: 2026-12-02T02:08:25Z @kj closed
 
 ## Vault settings `CONFIG`
 
@@ -2465,6 +2481,7 @@ Vault policy in the server config file; the Settings Editor carries only the sid
 - [x] `ACC-CONFIG-243-SESSION-DEFAULT` **Unlock duration default** - HIGH; The unlock duration default is 15 minutes, under the NIST SP 800-63B AAL2 idle limit of 30 minutes; the range stays 1 to 1,440 minutes and a stored value keeps its value.
   - evidence: pytest an_absent_or_invalid_config_key_uses_its_default (15 reported, 0 refused), init_unlocks_for_the_configured_duration (900 s), a_stored_unlock_duration_of_1440_is_kept_and_1441_uses_the_default, the_unlock_duration_setting_reaches_the_holder, status_before_init; final gates 2026-11-17: pytest 1398, Jest 478, Galata 67/67
   - overrides: ACC-CONFIG-142
+  - overridden-by: ACC-CONFIG-425-UNLOCK-TIME
   - test: pytest: an absent unlock_minutes reports 15; status before init reports 15; init holds the key for 900 s
   - test-tags: UNIT
   - log: 2026-10-21T08:31:54Z @kj added
@@ -2516,6 +2533,13 @@ Vault policy in the server config file; the Settings Editor carries only the sid
   - test-tags: UNIT, E2E
   - log: 2026-10-21T17:24:15Z @kj added
   - log: 2026-10-21T18:57:22Z @kj closed: verified with the rotation work
+- [x] `ACC-CONFIG-425-UNLOCK-TIME` **the settings choose the unlock duration** - HIGH; the Passkey Vault settings offer the vault unlock duration 30 seconds, 1 minute, 5 minutes, 15 minutes and 30 minutes, default 5 minutes; an unlock from the panel holds the vault for the chosen duration, bounded by the server's maximum; functional tests cover the choice end to end
+  - evidence: Build run 46916957259 on c4dba00 green: build job (lint, Jest, build) success, test_isolated (pytest) success, Integration tests 76 passed including 'an unlock from the panel lasts the duration chosen in the settings'
+  - overrides: ACC-CONFIG-243-SESSION-DEFAULT
+  - test: Playwright: set the duration, unlock from the panel, the server reports at most the chosen remaining; Jest: the setting is read and sent; pytest: the requested duration bounds the held key
+  - test-tags: UNIT, E2E
+  - log: 2026-12-02T00:12:34Z @kj added
+  - log: 2026-12-02T15:57:55Z @kj closed
 
 ## Vault documentation `VDOCS`
 
@@ -3447,19 +3471,25 @@ The GitHub Actions workflows that build, test and check the extension on every p
 
 - log: 2026-11-29T21:10:35Z @kj category created
 
-- [ ] `ACC-CICD-408-BUILD-GREEN` **Build workflow green on main** - HIGH; the GitHub Actions Build workflow passes on the head of main: build, Jest, pytest, Check Links, test_isolated and the integration tests
+- [x] `ACC-CICD-408-BUILD-GREEN` **Build workflow green on main** - HIGH; the GitHub Actions Build workflow passes on the head of main: build, Jest, pytest, Check Links, test_isolated and the integration tests
+  - evidence: Build run 46772666901 on commit 380d5a5 (head of main) conclusion success: jobs build, Check Links, test_isolated and Integration tests all completed success
   - test: Actions runs API: Build conclusion success for the pushed head sha
   - test-tags: MANUAL
   - log: 2026-11-29T21:10:35Z @kj added
-- [ ] `ACC-CICD-409-LINKS` **example URLs are not link-checked** - MEDIUM; the Check Links step skips example.com and example.org URLs, which the trackers and docs use as samples; every real link in the docs resolves
+  - log: 2026-12-02T00:03:16Z @kj closed
+- [x] `ACC-CICD-409-LINKS` **example URLs are not link-checked** - MEDIUM; the Check Links step skips example.com and example.org URLs, which the trackers and docs use as samples; every real link in the docs resolves
+  - evidence: Build run 46771155274: the Check Links job passed; example.com and example.org are skipped and every real link in the docs resolves
   - test: run the check-links step's command locally on the docs and trackers: 0 failed
   - test-tags: INTEGRATION
   - log: 2026-11-29T21:10:36Z @kj added
   - log: 2026-11-30T14:26:28Z @kj wf_61dc2f16-9f0: the pattern now also skips example URLs with no path, a query or a port; local run 62 passed, 0 failed; open: five README links the older patterns skip (npmjs, pypi, two pepy, paypal) were not requested, awaiting the owner; youtube answered 200
-- [ ] `ACC-CICD-410-HOME-GUARD` **pytest passes with the runner's real home** - HIGH; the full pytest suite passes where HOME is the real home, as on the CI runner; no test starts a process with the real HOME or XDG_CONFIG_HOME
+  - log: 2026-12-01T23:48:21Z @kj closed
+- [x] `ACC-CICD-410-HOME-GUARD` **pytest passes with the runner's real home** - HIGH; the full pytest suite passes where HOME is the real home, as on the CI runner; no test starts a process with the real HOME or XDG_CONFIG_HOME
+  - evidence: CI run 46772666901 job build step Test the extension runs the full pytest suite with the runner's real HOME and XDG_CONFIG_HOME: 1400 passed, 1 skipped, 0 failed
   - test: pytest with HOME unchanged in a disposable container or the CI run: 0 failed; the home guard fixture stays
   - test-tags: UNIT
   - log: 2026-11-29T21:10:36Z @kj added
+  - log: 2026-12-02T00:03:16Z @kj closed
 
 ## Rename `RENAME`
 
@@ -3479,16 +3509,20 @@ the project renamed from jupyterlab_passkey_extension to jupyterlab_vault_extens
   - test-tags: UNIT, FUNCTIONAL
   - log: 2026-12-01T12:44:02Z @kj added
   - log: 2026-12-01T21:23:25Z @kj closed
-- [ ] `ACC-RENAME-417-REPO-SUBMODULE` **the repository and the submodule are renamed** - HIGH; the GitHub repository is stellarshenson/jupyterlab_vault_extension, origin follows it, the workspace submodule path is private/jupyterlab/jupyterlab_vault_extension with the new url in .gitmodules, and the stellars_jupyterlab_extensions metapackage names the new package
+- [x] `ACC-RENAME-417-REPO-SUBMODULE` **the repository and the submodule are renamed** - HIGH; the GitHub repository is stellarshenson/jupyterlab_vault_extension, origin follows it, the workspace submodule path is private/jupyterlab/jupyterlab_vault_extension with the new url in .gitmodules, and the stellars_jupyterlab_extensions metapackage names the new package
+  - evidence: Workspace commit a4953ba moved the submodule to private/jupyterlab/jupyterlab_vault_extension, rewrote the .gitmodules path and GitHub URL, renamed the .git/config section and set the module core.worktree; submodule status clean at c4dba00; pushed to GitLab main as 6022cbc..a4953ba
   - test: git remote -v; git submodule status; grep the metapackage pyproject
   - test-tags: MANUAL
   - log: 2026-12-01T12:44:02Z @kj added
   - log: 2026-12-01T12:54:59Z @kj owner deferred the folder, submodule and repository move on 2026-12-01: the folder move unbinds the Claude session; the in-repo package, CLI and README rename proceeds first
-- [ ] `ACC-RENAME-418-DISCLAIMER` **the README says the project was renamed** - MEDIUM; the README opens with a disclaimer that the project was renamed from jupyterlab_passkey_extension, names the old and the new package and CLI, states that the passkey bridge and the vault are the same feature, and points every badge and link at the new repository
+  - log: 2026-12-02T15:42:41Z @kj closed
+- [x] `ACC-RENAME-418-DISCLAIMER` **the README says the project was renamed** - MEDIUM; the README opens with a disclaimer that the project was renamed from jupyterlab_passkey_extension, names the old and the new package and CLI, states that the passkey bridge and the vault are the same feature, and points every badge and link at the new repository
+  - evidence: Build run 46790000476 job Check Links success on commit 749103c; the README badge and link point at github.com/stellarshenson/jupyterlab_vault_extension; the disclaimer names the old and new package and CLI and the shared passkey-vault feature
   - test: read README.md; check-links on the new URLs
   - test-tags: MANUAL
   - log: 2026-12-01T12:44:02Z @kj added
   - log: 2026-12-01T12:54:59Z @kj the README names the rename now; badges and links move to the new repository URL with the deferred repository rename
+  - log: 2026-12-02T02:08:24Z @kj closed
 - [x] `ACC-RENAME-419-SCREENSHOT` **the README shows the vault panel** - MEDIUM; the README shows a screenshot of the vault panel with the web secret row and the vault sections, taken from the built extension in the live lab, stored beside the README with alt text and under 1 MB
   - evidence: docs/assets/vault-panel.png 30221 bytes 800x456 from an isolated demo lab with three fake entries and a strict fake-entry allow-list; real vault untouched; README alt and caption; readme-vault verify SHIP
   - test: the image exists, is under 1 MB, and renders in the README
@@ -3501,4 +3535,36 @@ the project renamed from jupyterlab_passkey_extension to jupyterlab_vault_extens
   - test-tags: MANUAL
   - log: 2026-12-01T12:44:03Z @kj added
   - log: 2026-12-01T22:04:46Z @kj closed
+
+## Maintenance `MAINT`
+
+Old-name compatibility: the helper aliases, the one-time migration from jupyterlab-passkey to jupyterlab-vault and its deprecation horizon
+
+- log: 2026-12-02T00:37:04Z @kj category created
+
+- [x] `ACC-MAINT-429-HELPER-RENAME` **the credential helpers carry the new name** - HIGH; git-credential-jupyterlab-vault and aws-credential-jupyterlab-vault ship as entry points; vault git install writes credential.helper = jupyterlab-vault; vault aws install writes the new helper path; uninstall removes old and new values; a functional test covers install and the helper
+  - evidence: Build run 46790000476 Integration tests 75 of 75 passed including the git install functional test that asserts the new helper name and that the new helper answers; targeted pytest 538 passed
+  - test: pytest: git and aws install write the new names, uninstall removes old and new; the old binaries still answer
+  - test-tags: UNIT, INTEGRATION, FUNCTIONAL
+  - log: 2026-12-02T00:37:04Z @kj added
+  - log: 2026-12-02T02:08:25Z @kj closed
+- [x] `ACC-MAINT-430-FIRST-CALL` **the first call migrates the old names** - HIGH; first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs, an absolute path to git-credential-jupyterlab-passkey to the new helper's path, and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs
+  - evidence: Build run 46916957259 on c4dba00 green: build success, test_isolated (pytest incl. jupyterlab_vault_extension/tests/test_vault_upgrade.py) success, Integration tests 76 passed
+  - test: pytest: temp HOME with old git and aws configs, one CLI call rewrites both and writes the marker; second call changes nothing
+  - test-tags: UNIT, INTEGRATION, FUNCTIONAL
+  - log: 2026-12-02T00:37:04Z @kj added
+  - log: 2026-12-02T01:47:51Z @kj amended text "first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs" -> "first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs, an absolute path to git-credential-jupyterlab-passkey to the new helper's path, and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs"; reason: the owner's real git config names the old helper by absolute path; the migration must cover that form too
+  - log: 2026-12-02T15:57:56Z @kj closed
+- [x] `ACC-MAINT-431-SKILL` **the skills name jupyterlab-vault** - MEDIUM; the shipped jupyterlab-vault-extension skill and the workstation my-vault skill name jupyterlab-vault and document the first-call migration; README and CLI reference name the new helpers
+  - evidence: Build run 46916957259 on c4dba00 green: build job lint and Jest success, Integration tests 76 passed; the shipped skill and README name jupyterlab-vault, the my-vault skill runs jupyterlab-vault vault
+  - test: read both SKILL.md files and README: no jupyterlab-passkey CLI command remains; the migration is described
+  - test-tags: MANUAL
+  - log: 2026-12-02T00:37:04Z @kj added
+  - log: 2026-12-02T15:57:56Z @kj closed
+- [x] `ACC-MAINT-432-DEPRECATION` **the migration is marked deprecated** - MEDIUM; the first-call migration and the old name aliases are marked deprecated in the migration module, pyproject, README and the shipped skill; the marker names the removal in a future major version after a successful lenient period and forbids extending the migration with new behavior
+  - evidence: Build run 46916957259 on c4dba00 green: build job lint and Jest success, test_isolated success; upgrade.py carries the Deprecated statement with the lenient-period and future-major removal, matched by pyproject, README and the shipped skill
+  - test: read the module docstring, the pyproject comments, the README disclaimer and SKILL.md: each marks the old names deprecated with the future-major removal; a unit test asserts the module docstring carries the marker
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-02T00:37:05Z @kj added
+  - log: 2026-12-02T15:57:56Z @kj closed
 

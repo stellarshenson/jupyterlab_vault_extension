@@ -28,6 +28,13 @@ keyctl and /dev/shm relay between the Jupyter server and the CLI
   - root-cause: 2026-11-29T19:37:29Z @kj test_relay.py:24 runs relay._keyctl_probe() at import, which sets the module global _probe_detail; the test patches _keyctl_probe to return False but never resets _probe_detail
   - log: 2026-11-29T19:37:29Z @kj added
   - log: 2026-11-29T19:39:57Z @kj closed
+- [x] `DEF-RELAY-141-KEYCTL-MISSING` **reference crashes when the keyctl binary is missing** - MAJOR; CI run 46775508701 failed test_relay.py::test_reference_scheme_per_backend with FileNotFoundError 'keyctl'; the probe guards backend selection but _keyctl runs the binary unguarded, so a forced keyctl backend without the binary raises instead of answering
+  - evidence: Build run 46790000476 on commit 749103c: build job pytest 1425 passed, 1 skipped; test_relay.py::test_reference_scheme_per_backend PASSED on the hosted runner that lacks keyctl
+  - repro: pytest jupyterlab_vault_extension/tests/test_relay.py::test_reference_scheme_per_backend on a host without keyctl, as the hosted runner
+  - test-tags: UNIT
+  - root-cause: 2026-12-02T00:13:28Z @kj relay._keyctl at jupyterlab_vault_extension/relay.py:321 calls subprocess.run(['keyctl', ...]) with no guard; _keyctl_probe at :458 checks shutil.which, but the test monkeypatches the probe to True, and reference() at :673 then calls _keyctl_exists -> _keyctl_search -> _keyctl
+  - log: 2026-12-02T00:13:28Z @kj added
+  - log: 2026-12-02T02:08:24Z @kj closed
 
 ## Passphrase dialog `PASS`
 
@@ -688,6 +695,13 @@ The vault server side, CLI and Python API
   - root-cause: 2026-11-17T15:54:56Z @kj cookies.py refuses control characters in a value and not text that cannot be encoded as UTF-8
   - log: 2026-11-17T15:54:56Z @kj added
   - log: 2026-11-17T19:16:27Z @kj closed
+- [x] `DEF-VAULT-143-RENAME-FLAKY` **rename-category test fails on a second boundary** - MEDIUM; test_rename_category_moves_exactly_the_named_entries snapshots entries, then reads each one with ready.read, which stamps used; when the run crosses a one-second boundary the untouched entries' used differs and the equality fails; seen in the slow gate of wf_2758c589-e72, passed in verify-1
+  - evidence: test_rename_category_moves_exactly_the_named_entries passed 6 of 6 consecutive runs in the repair stage (tmp/workflows/category-rename/repair-slow.json); the comparison now ignores the used and updated stamps of untouched entries; test_notification_texts.py + test_vault_cli.py 186 passed after the repair
+  - related: ACC-VAULT-426-CATEGORY-RENAME
+  - repro: run the test where the snapshot and the per-entry reads cross a 1 s boundary: used of other/one and github/api advances between snapshot and comparison
+  - test-tags: UNIT
+  - log: 2026-12-02T00:47:47Z @kj added
+  - log: 2026-12-02T01:45:06Z @kj closed
 
 ## Vault panel `PANEL`
 
@@ -1269,6 +1283,13 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-11-30T17:30:17Z @kj the continuation after a fold ends only at a 160ms gap or a direction change; coast-out events keep it alive, and with no next section _onWheel absorbs every event; in 10 recorded swipes the next movement began 16 to 135ms after the previous event
   - log: 2026-11-30T17:30:17Z @kj added
   - log: 2026-12-01T16:53:23Z @kj closed
+- [x] `DEF-PANEL-142-REFRESH-SCROLL` **auto-refresh scrolls the panel list** - MEDIUM; the auto-refresh jumps the entry list: a scroll position the user set is lost when the poll redraws; _tick calls refresh() whenever the status shape changes (panel.ts ~524) and the redraw resets the section viewports (scrollTop = 0 at ~1533)
+  - evidence: Build run 46790000476 Integration tests 75 of 75 passed including the panel scroll test; Jest 670 of 670 passed; fix in commit 23da0cb (scroll capture and restore, preventScroll focus, deferred redraw during gestures)
+  - related: ACC-PANEL-427-REFRESH-SCROLL
+  - repro: open the Vault panel with more entries than its height, scroll the list down, wait one REFRESH_MS (15 s): the list jumps and the scrollbar moves
+  - test-tags: UNIT, E2E
+  - log: 2026-12-02T00:33:53Z @kj added
+  - log: 2026-12-02T02:08:24Z @kj closed
 
 ## Lint `LINT`
 
@@ -1336,17 +1357,21 @@ Failures of the GitHub Actions workflows
 
 - log: 2026-11-29T21:10:36Z @kj category created
 
-- [ ] `DEF-CICD-138-LINKS` **Check Links fails on example URLs** - MAJOR; every Build run since 2026-11-18 fails Check Links on sample URLs: https://other.example.org/ in docs/defects.md and https://example.com/x in docs/acc-crit-passkey.md; run 45137807271
+- [x] `DEF-CICD-138-LINKS` **Check Links fails on example URLs** - MAJOR; every Build run since 2026-11-18 fails Check Links on sample URLs: https://other.example.org/ in docs/defects.md and https://example.com/x in docs/acc-crit-passkey.md; run 45137807271
+  - evidence: the Build run 46771155274 Check Links job passed; the ignore_links covers example.com and example.org; the failure run 45137807271 no longer reproduces
   - repro: Actions run 45137807271, job Check Links, step 4
   - test-tags: INTEGRATION
   - root-cause: 2026-11-29T21:10:36Z @kj the check-links action checks every link in the markdown and the workflow's ignore_links list does not cover example domains
   - log: 2026-11-29T21:10:36Z @kj added
   - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: ignore_links pattern for example.com and example.org; old list 4 failed, new list 0 failed; awaits a push for the GitHub run
   - log: 2026-11-30T14:26:28Z @kj wf_61dc2f16-9f0: the example pattern also covers URLs with no path, a query or a port and no other host; 24 example URLs match, 46 others do not; local run 62 passed, 0 failed; awaits a green GitHub Build
-- [ ] `DEF-CICD-139-HOME-GUARD` **helper import test starts a process with the real home on CI** - MAJOR; pytest on CI fails test_vault_git.py::test_the_helper_imports_no_package_of_the_server_dependencies: AssertionError: a test started a process with the real home as HOME or XDG_CONFIG_HOME; local runs pass because they set a temporary HOME; run 45137807271
+  - log: 2026-12-01T23:48:21Z @kj closed
+- [x] `DEF-CICD-139-HOME-GUARD` **helper import test starts a process with the real home on CI** - MAJOR; pytest on CI fails test_vault_git.py::test_the_helper_imports_no_package_of_the_server_dependencies: AssertionError: a test started a process with the real home as HOME or XDG_CONFIG_HOME; local runs pass because they set a temporary HOME; run 45137807271
+  - evidence: CI run 46772666901 job build step Test the extension: pytest 1400 passed, 1 skipped, 0 failed with the runner's real HOME and XDG_CONFIG_HOME; test_vault_git.py::test_the_helper_imports_no_package_of_the_server_dependencies PASSED
   - root-cause: 2026-11-29T21:36:41Z @kj the runner exports XDG_CONFIG_HOME=/home/runner/.config; the test set only HOME to tmp_path, so its subprocess inherited the real XDG_CONFIG_HOME and the real_home_out_of_reach guard in test_vault_git.py refused it; local runs leave XDG_CONFIG_HOME unset
   - repro: pytest jupyterlab_passkey_extension/tests/test_vault_git.py with HOME unchanged, as on the runner
   - test-tags: UNIT
   - log: 2026-11-29T21:10:37Z @kj added
   - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: the test also sets XDG_CONFIG_HOME; HEAD fails and the fix passes under the runner condition; test_vault_git.py 190 passed; awaits a push
+  - log: 2026-12-02T00:03:16Z @kj closed
 
