@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:302",
+        key=f"{PANEL_TS}:307",
         kind="page",
         helper="",
         rows=(
@@ -449,9 +449,9 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="unlocked", obj="Vault",
                 origin="translated literal passed to raiseSuccessToast, which raises it "
                        "with Notification.emit in this tab",
-                message=Source(PLUGIN_TS, 174, "trans.__('Vault unlocked')"),
+                message=Source(PLUGIN_TS, 188, "trans.__('Vault unlocked')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 174, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 188, "raiseSuccessToast("),
             ),
             Row(
                 text="Vault created",
@@ -459,23 +459,23 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="created", obj="Vault",
                 origin="translated literal of the set-up notification's step, passed "
                        "to raiseSuccessToast once setupVault made a vault",
-                message=Source(PLUGIN_TS, 364, "trans.__('Vault created')"),
+                message=Source(PLUGIN_TS, 378, "trans.__('Vault created')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 364, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 378, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 746, 716, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 832, 814,
+            _panel_row("Vault created", "created", "Vault", 752, 722, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 838, 820,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 833, 814, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 839, 820, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 860, 846, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 890, 866,
+                       "authenticator app", 866, 852, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 896, 872,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 917, 901, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2175, 2172, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 923, 907, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2181, 2178, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2197, 2194, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2218, 2215,
+                       "authenticator app", 2203, 2200, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2224, 2221,
                        "remove("),
         ),
     ),
@@ -955,7 +955,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:302")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:307")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

@@ -21,14 +21,17 @@ _service = VaultService()
 
 
 def _unlock(s, body):
+    # The optional duration of this unlock, in seconds; the service takes it when in
+    # range and the configured duration otherwise.
+    seconds = body.get("seconds")
     if "recovery" in body:
-        s.unlock_recovery(body.get("recovery"))
+        s.unlock_recovery(body.get("recovery"), seconds)
     elif "assertion" in body:
-        s.unlock_pair(body.get("password"), body.get("assertion"))
+        s.unlock_pair(body.get("password"), body.get("assertion"), seconds)
     elif "password" in body:
-        s.unlock_password(body.get("password"), body.get("code"))
+        s.unlock_password(body.get("password"), body.get("code"), seconds)
     else:
-        s.unlock_passkey(body.get("cred_id"), body.get("prf"))
+        s.unlock_passkey(body.get("cred_id"), body.get("prf"), seconds)
     return s.status()
 
 

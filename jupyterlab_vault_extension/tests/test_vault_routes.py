@@ -142,7 +142,7 @@ def write_config(vault_env, values):
 async def test_status_before_init(jp_fetch, vault_env):
     s = await call(jp_fetch, "status", method="GET")
     assert s["initialized"] is False and s["unlocked"] is False
-    assert s["settings"] == {"unlock_minutes": 15, "password_min_length": 12,
+    assert s["settings"] == {"unlock_minutes": 5, "password_min_length": 12,
                              "reveal_seconds": 60, "rotate_days": 365}
     assert s["holder"]["name"].startswith("memory/")
     assert set(s["holder"]["capabilities"]) == {
@@ -168,7 +168,8 @@ async def test_init_unlocks_for_the_configured_duration(jp_fetch, vault_env):
     await init(jp_fetch)
     s = await call(jp_fetch, "status", method="GET")
     assert s["initialized"] and s["unlocked"]
-    assert 900 - 5 <= s["remaining"] <= 900
+    assert 300 - 5 <= s["remaining"] <= 300
+    assert s["remaining_seconds"] == s["remaining"]
     assert [slot["type"] for slot in s["slots"]] == ["recovery"]
 
 
@@ -911,7 +912,8 @@ async def test_recovery_replacement_needs_a_proof_in_the_same_request(jp_fetch, 
 async def test_the_vault_locks_itself_at_expiry(jp_fetch, vault_env, monkeypatch):
     svc = handlers._service
     monkeypatch.setattr(svc, "_hold",
-                        lambda root, dek: svc.holder().put(svc._vault_id(), root + dek, 1))
+                        lambda root, dek, seconds=None:
+                        svc.holder().put(svc._vault_id(), root + dek, 1))
     await init(jp_fetch)
     assert (await call(jp_fetch, "status", method="GET"))["unlocked"]
     time.sleep(1.5)
@@ -934,6 +936,39 @@ async def test_the_unlock_duration_setting_reaches_the_holder(jp_fetch, vault_en
     assert 115 <= s["remaining"] <= 120
 
 
+async def test_an_unlock_seconds_value_sets_the_holder_ttl(jp_fetch, vault_env):
+    await init(jp_fetch)
+    await call(jp_fetch, "passkeys", {
+        "cred_id": "cred-1", "rp_id": "lab.example", "prf_salt": "c2FsdA", "prf": PRF,
+        "label": "laptop", "proof": {"current": PASS}})
+    # The minimum offered and the server's maximum are both used as given.
+    for seconds, low, high in ((30, 25, 30), (86400, 86395, 86400)):
+        await call(jp_fetch, "lock")
+        s = await call(jp_fetch, "unlock", {"cred_id": "cred-1", "prf": PRF,
+                                            "seconds": seconds})
+        assert s["unlocked"] is True
+        assert s["remaining_seconds"] == s["remaining"]
+        assert low <= s["remaining"] <= high
+        read = await call(jp_fetch, "status", method="GET")
+        assert read["remaining_seconds"] == read["remaining"]
+        assert low <= read["remaining"] <= high
+
+
+async def test_an_unlock_seconds_value_outside_the_range_uses_the_server_default(
+        jp_fetch, vault_env):
+    await init(jp_fetch)
+    await call(jp_fetch, "passkeys", {
+        "cred_id": "cred-1", "rp_id": "lab.example", "prf_salt": "c2FsdA", "prf": PRF,
+        "label": "laptop", "proof": {"current": PASS}})
+    # Not a whole number of seconds in 1..86400: the 5-minute default holds the key.
+    for seconds in (0, -1, 86401, 1.5, "30", True, None):
+        await call(jp_fetch, "lock")
+        s = await call(jp_fetch, "unlock", {"cred_id": "cred-1", "prf": PRF,
+                                            "seconds": seconds})
+        assert s["unlocked"] is True
+        assert 295 <= s["remaining"] <= 300, seconds
+
+
 async def test_the_config_file_values_reach_status(jp_fetch, vault_env):
     write_config(vault_env, {"unlock_minutes": 45, "reveal_seconds": 120,
                              "password_min_length": 20, "rotate_days": 30})
@@ -943,7 +978,7 @@ async def test_the_config_file_values_reach_status(jp_fetch, vault_env):
 
 
 async def test_an_absent_or_invalid_config_key_uses_its_default(jp_fetch, vault_env):
-    defaults = {"unlock_minutes": 15, "password_min_length": 12,
+    defaults = {"unlock_minutes": 5, "password_min_length": 12,
                 "reveal_seconds": 60, "rotate_days": 365}
     assert (await call(jp_fetch, "status", method="GET"))["settings"] == defaults
     write_config(vault_env, {"unlock_minutes": 0, "password_min_length": "20",
@@ -955,7 +990,7 @@ async def test_a_stored_unlock_duration_of_1440_is_kept_and_1441_uses_the_defaul
     write_config(vault_env, {"unlock_minutes": 1440})
     assert (await call(jp_fetch, "status", method="GET"))["settings"]["unlock_minutes"] == 1440
     write_config(vault_env, {"unlock_minutes": 1441})
-    assert (await call(jp_fetch, "status", method="GET"))["settings"]["unlock_minutes"] == 15
+    assert (await call(jp_fetch, "status", method="GET"))["settings"]["unlock_minutes"] == 5
 
 
 async def test_the_reveal_window_comes_from_the_server_config(jp_fetch, vault_env):
@@ -1383,17 +1418,27 @@ async def test_a_body_that_is_not_an_object_is_400(jp_fetch, vault_env):
     assert exc.value.code == 400
 
 
-def test_the_settings_schema_declares_only_the_sidebar():
+def test_the_settings_schema_declares_the_sidebar_and_the_unlock_duration():
     import pathlib
 
     schema = json.loads(
         (pathlib.Path(__file__).parents[2] / "schema" / "vault.json").read_text()
     )
-    # The vault's policy lives in the server's configuration file, not the page.
-    assert set(schema["properties"]) == {"sidebar"}
+    # The vault's policy lives in the server's configuration file; the page declares
+    # only the sidebar and its own unlock duration.
+    assert set(schema["properties"]) == {"sidebar", "unlockSeconds"}
     sidebar = schema["properties"]["sidebar"]
     assert sidebar["type"] == "string" and sidebar["default"] == "right"
     assert [(option["const"], option["title"]) for option in sidebar["oneOf"]] == [
         ("right", "Right"),
         ("left", "Left"),
+    ]
+    unlock = schema["properties"]["unlockSeconds"]
+    assert unlock["type"] == "integer" and unlock["default"] == 300
+    assert [(option["const"], option["title"]) for option in unlock["oneOf"]] == [
+        (30, "30 seconds"),
+        (60, "1 minute"),
+        (300, "5 minutes"),
+        (900, "15 minutes"),
+        (1800, "30 minutes"),
     ]

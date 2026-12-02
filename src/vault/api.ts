@@ -52,6 +52,8 @@ export interface IStatus {
   initialized: boolean;
   unlocked: boolean;
   remaining: number | null;
+  /** The same time as `remaining`, in whole seconds; absent from an older server. */
+  remaining_seconds?: number | null;
   holder: IHolder;
   slots: ISlot[];
   /** The registered authenticator app; null with none, absent with no vault. */
@@ -204,6 +206,12 @@ export class VaultApi {
   constructor(private readonly _settings: ServerConnection.ISettings) {}
 
   /**
+   * The unlock duration the Passkey Vault settings choose, in seconds, sent with every
+   * unlock; null sends none, and the server uses its configured duration.
+   */
+  unlockSeconds: number | null = null;
+
+  /**
    * True for the reveal window after this tab unlocked the vault or had a proof
    * accepted: the person at the screen has just proven, so the entry popup's eye asks
    * no second proof. The window is the `reveal_seconds` setting, read from the server's
@@ -237,7 +245,9 @@ export class VaultApi {
 
   unlockRecovery(recovery: string): Promise<IStatus> {
     return this._proving(
-      this._status(this._call<IStatus>('unlock', 'POST', { recovery }))
+      this._status(
+        this._call<IStatus>('unlock', 'POST', this._unlockBody({ recovery }))
+      )
     );
   }
 
@@ -248,14 +258,24 @@ export class VaultApi {
    */
   unlockPassword(password: string, code?: string): Promise<IStatus> {
     return this._proving(
-      this._status(this._call<IStatus>('unlock', 'POST', { password, code }))
+      this._status(
+        this._call<IStatus>(
+          'unlock',
+          'POST',
+          this._unlockBody({ password, code })
+        )
+      )
     );
   }
 
   unlockPasskey(credId: string, prf: string): Promise<IStatus> {
     return this._proving(
       this._status(
-        this._call<IStatus>('unlock', 'POST', { cred_id: credId, prf })
+        this._call<IStatus>(
+          'unlock',
+          'POST',
+          this._unlockBody({ cred_id: credId, prf })
+        )
       )
     );
   }
@@ -267,7 +287,11 @@ export class VaultApi {
   unlockPair(password: string, assertion: IAssertion): Promise<IStatus> {
     return this._proving(
       this._status(
-        this._call<IStatus>('unlock', 'POST', { password, assertion })
+        this._call<IStatus>(
+          'unlock',
+          'POST',
+          this._unlockBody({ password, assertion })
+        )
       )
     );
   }
@@ -391,6 +415,13 @@ export class VaultApi {
     const result = await request;
     this._revealMs = result.settings.reveal_seconds * 1000;
     return result;
+  }
+
+  /** An unlock body carrying the chosen duration, when this client has one. */
+  private _unlockBody(body: Record<string, unknown>): Record<string, unknown> {
+    return this.unlockSeconds === null
+      ? body
+      : { ...body, seconds: this.unlockSeconds };
   }
 
   /** `request`, whose success is an unlock or an accepted proof of this tab. */

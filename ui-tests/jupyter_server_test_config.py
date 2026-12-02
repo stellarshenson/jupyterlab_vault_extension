@@ -5,10 +5,14 @@ opens the server to the world and provide access to JupyterLab
 JavaScript objects through the global window variable.
 """
 import os
+from tempfile import mkdtemp
 
 from jupyterlab.galata import configure_jupyter_server
 
 configure_jupyter_server(c)
+# The test server's own settings folder, so no settings write from a spec reaches the
+# developer's ~/.jupyter/lab/user-settings.
+c.LabApp.user_settings_dir = mkdtemp(prefix="galata-settings-")
 
 # The GalaxaHub message-of-the-day extension, where installed, opens its own tab at lab
 # start. Galata waits for the Launcher tab to be active, so every test would time out

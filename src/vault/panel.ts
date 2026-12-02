@@ -190,6 +190,11 @@ export function formatMinutes(minutes: number): string {
   return [h ? `${h}h` : '', m ? `${m}m` : ''].filter(Boolean).join(' ');
 }
 
+/** An unlock duration in seconds: seconds below a minute, then hours and minutes. */
+export function formatSeconds(seconds: number): string {
+  return seconds < 60 ? `${seconds}s` : formatMinutes(seconds / 60);
+}
+
 export interface IVaultPanelOptions {
   api: VaultApi;
   /** Opens the Settings Editor at the vault settings. */
@@ -618,10 +623,11 @@ export class VaultPanel extends Widget {
 
   private _remaining(): number | null {
     const s = this._status;
-    if (!s || !s.unlocked || s.remaining === null) {
+    const total = s?.remaining_seconds ?? s?.remaining;
+    if (!s || !s.unlocked || total === null || total === undefined) {
       return null;
     }
-    return s.remaining - (Date.now() - this._readAt) / 1000;
+    return total - (Date.now() - this._readAt) / 1000;
   }
 
   private _stopTimer(): void {
@@ -2279,11 +2285,18 @@ export class VaultPanel extends Widget {
       sections.push(key);
     }
 
-    // The values in effect, read-only: the server's configuration file holds them.
+    // The values in effect, read-only: the settings hold the panel's unlock duration;
+    // the server's configuration file holds the rest.
     const settings = this._section('Settings');
     const period = s.rotation?.period_days ?? s.settings.rotate_days;
+    const chosen = this._api.unlockSeconds;
     settings.append(
-      this._pair('Unlock duration', formatMinutes(s.settings.unlock_minutes)),
+      this._pair(
+        'Unlock duration',
+        chosen === null || chosen === undefined
+          ? formatMinutes(s.settings.unlock_minutes)
+          : formatSeconds(chosen)
+      ),
       this._pair('Reveal window', `${s.settings.reveal_seconds}s`),
       this._pair(
         'Shortest unlock password',

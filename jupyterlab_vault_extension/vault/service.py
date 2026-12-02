@@ -32,7 +32,7 @@ def _key_log(event, **fields):
              "".join(f" {name}={value}" for name, value in fields.items()))
 
 
-DEFAULT_UNLOCK_MINUTES = 15
+DEFAULT_UNLOCK_MINUTES = 5
 # The shortest unlock password the vault accepts: the setting, and what it may be set
 # to. A copied vault file can be attacked through this slot, so short is not offered.
 DEFAULT_PASSWORD_MIN_LENGTH = 12
@@ -288,9 +288,17 @@ class VaultService:
         key = self._held_key()
         return key[:32] if len(key) == 64 else key
 
-    def _hold(self, root, dek):
+    def _hold_seconds(self, seconds):
+        """The TTL of an unlock request: its whole seconds when in range, else the
+        server's configured duration."""
+        if (isinstance(seconds, int) and not isinstance(seconds, bool)
+                and 1 <= seconds <= MAX_UNLOCK_MINUTES * 60):
+            return seconds
+        return self.unlock_minutes() * 60
+
+    def _hold(self, root, dek, seconds=None):
         vault_id = self._vault_id()
-        self.holder().put(vault_id, root + dek, self.unlock_minutes() * 60)
+        self.holder().put(vault_id, root + dek, self._hold_seconds(seconds))
         self._held = vault_id
         self._expired = False
         self._wrong_codes = 0
@@ -361,6 +369,8 @@ class VaultService:
             "initialized": store.exists(path),
             "unlocked": False,
             "remaining": None,
+            # The same time, named for its unit: a display below a minute reads seconds.
+            "remaining_seconds": None,
             "holder": {**holders.describe(holder), "debug": holders.debug_report()},
             "slots": [],
             "settings": {"unlock_minutes": self.unlock_minutes(),
@@ -389,6 +399,7 @@ class VaultService:
                 self._expired = False
             result["unlocked"] = remaining is not None
             result["remaining"] = remaining
+            result["remaining_seconds"] = remaining
         return result
 
     def init(self, recovery):
@@ -399,7 +410,7 @@ class VaultService:
         # be written while the vault is open.
         self._hold(store.unwrap_recovery(store.load(path), recovery), dek)
 
-    def unlock_passkey(self, cred_id, prf):
+    def unlock_passkey(self, cred_id, prf, seconds=None):
         if not isinstance(cred_id, str) or not isinstance(prf, str):
             raise VaultError("a passkey unlock needs cred_id and prf")
         try:
@@ -409,10 +420,10 @@ class VaultService:
         path = store.vault_path()
         doc = store.load(path)
         root = store.unwrap_passkey(doc, cred_id, prf_bytes)
-        self._hold(*self._finish_unlock(path, doc, root, None, None))
+        self._hold(*self._finish_unlock(path, doc, root, None, None), seconds)
         _key_log("unlocked", method="passkey")
 
-    def unlock_recovery(self, passphrase):
+    def unlock_recovery(self, passphrase, seconds=None):
         if not isinstance(passphrase, str) or not passphrase:
             raise VaultError("a recovery unlock needs the passphrase")
         path = store.vault_path()
@@ -425,10 +436,10 @@ class VaultService:
             # A refused credential is 403, as a wrong passkey or code is; a malformed
             # request stays 400.
             raise Denied(str(e)) from None
-        self._hold(*self._finish_unlock(path, doc, root, "recovery", passphrase))
+        self._hold(*self._finish_unlock(path, doc, root, "recovery", passphrase), seconds)
         _key_log("unlocked", method="recovery")
 
-    def unlock_password(self, password, code=None):
+    def unlock_password(self, password, code=None, seconds=None):
         """Unlock with the unlock password and a code of the authenticator app: the two
         are one unlock method. The password decrypts the root key and the data key is
         opened with it; the key is put in the holder only for a right code. A vault
@@ -443,10 +454,10 @@ class VaultService:
             if code is None:
                 raise Denied("a password unlock needs a code of the authenticator app")
             self._check_code(doc, store.open_data_key(doc, root), code)
-        self._hold(*self._finish_unlock(path, doc, root, "password", password))
+        self._hold(*self._finish_unlock(path, doc, root, "password", password), seconds)
         _key_log("unlocked", method="password")
 
-    def unlock_pair(self, password, assertion):
+    def unlock_pair(self, password, assertion, seconds=None):
         """Unlock with Password and passkey: the password decrypts the root key, and
         the key is put in the holder only for a verified signature of the passkey over
         the live challenge. The challenge is used up first, so a request with none
@@ -458,7 +469,7 @@ class VaultService:
         doc = store.load(path)
         root = store.unwrap_pair(doc, password)
         self._check_assertion(doc, store.open_data_key(doc, root), assertion, challenge)
-        self._hold(*self._finish_unlock(path, doc, root, None, None))
+        self._hold(*self._finish_unlock(path, doc, root, None, None), seconds)
         _key_log("unlocked", method="pair")
 
     def challenge(self):

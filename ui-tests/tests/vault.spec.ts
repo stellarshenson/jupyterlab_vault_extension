@@ -13,6 +13,8 @@ import * as path from 'path';
 
 const VAULT_DIR = path.resolve(__dirname, '..', '.tmp-passkey-vault');
 const PANEL_ID = 'jp-passkey-vault';
+/** The plugin whose settings the panel reads; its id is the labextension's name. */
+const VAULT_PLUGIN_ID = '@stellarshenson/jupyterlab-vault-extension:vault';
 const RECOVERY = 'correct horse battery staple';
 
 /** Must match playwright.config.js - the one knob that moves the server and its URL. */
@@ -86,6 +88,32 @@ async function openVault(page: any, hasPrf = true): Promise<void> {
   // The first read can queue behind the lab's own start-up requests - seconds in a
   // lab with many extensions installed - so it gets more than the default 5 s.
   await expect(state(page)).toHaveText('No vault', { timeout: 20000 });
+}
+
+/** Set a Passkey Vault setting through the live registry, as the Settings Editor does. */
+async function setVaultSetting(
+  page: any,
+  key: string,
+  value: unknown
+): Promise<void> {
+  await page.evaluate(
+    async ({ id, key, value }) => {
+      const registry = await (window as any).galata.getPlugin(
+        '@jupyterlab/apputils-extension:settings'
+      );
+      const settings = await registry.load(id);
+      await settings.set(key, value);
+    },
+    { id: VAULT_PLUGIN_ID, key, value }
+  );
+}
+
+/** The vault state the server answers; the test server has no token or XSRF check. */
+async function serverStatus(page: any): Promise<any> {
+  return page.evaluate(
+    async (url: string) => (await fetch(url)).json(),
+    `${BASE_URL}/jupyterlab-vault-extension/vault/status`
+  );
 }
 
 async function submitSecret(page: any, value: string, twice: boolean) {
@@ -925,6 +953,33 @@ test('unlock with the recovery passphrase', async ({ page }) => {
     .click();
   await submitSecret(page, RECOVERY, false);
   await expect(state(page)).toContainText('Unlocked');
+});
+
+test('an unlock from the panel lasts the duration chosen in the settings', async ({
+  page
+}) => {
+  await openVault(page);
+  // The panel reads the setting through the registry and sends it with its unlocks.
+  await setVaultSetting(page, 'unlockSeconds', 30);
+  await createVault(page);
+  // The settings row shows the choice, in seconds.
+  await openCog(page);
+  await expect(panel(page)).toContainText('Unlock duration30s');
+  // The cog toggles its view: click again to return to the lock controls.
+  await openCog(page);
+  // Lock, then unlock from the panel: the server holds the key for the choice.
+  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await expect(state(page)).toHaveText('Locked');
+  await panel(page)
+    .getByRole('button', { name: 'Unlock with passkey' })
+    .click();
+  await expect(state(page)).toContainText('Unlocked');
+  const vault = await serverStatus(page);
+  expect(vault.unlocked).toBe(true);
+  expect(vault.remaining).toBeGreaterThan(0);
+  expect(vault.remaining).toBeLessThanOrEqual(30);
+  // The status line counts the last minute in seconds, never as "0m".
+  await expect(state(page)).toHaveText(/^Unlocked, (?:[1-9]|[12]\d|30)s left$/);
 });
 
 /** True when `value` is anywhere in the page: its text or any field's value. */

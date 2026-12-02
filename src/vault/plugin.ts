@@ -24,20 +24,32 @@ export const REGISTER_COMMAND = 'passkey:vault-register';
 export const SETUP_COMMAND = 'passkey:vault-setup';
 const PANEL_RANK = 900;
 
+/** The unlock durations schema/vault.json offers, in seconds, and its default. */
+const UNLOCK_SECONDS = [30, 60, 300, 900, 1800];
+const DEFAULT_UNLOCK_SECONDS = 300;
+
 export type Side = 'left' | 'right';
 
+/** The panel's unlock duration: the setting when the schema offers it, else the default. */
+function unlockSecondsOf(settings: ISettingRegistry.ISettings): number {
+  const value = settings.get('unlockSeconds').composite as number;
+  return UNLOCK_SECONDS.includes(value) ? value : DEFAULT_UNLOCK_SECONDS;
+}
+
 /**
- * Move the panel to the chosen sidebar now and on every change. The vault's policy -
- * the unlock duration, the reveal window, the shortest unlock password and the
- * rotation period - lives in the server's configuration file, so the page has none to
- * send.
+ * Move the panel to the chosen sidebar now and on every change, and carry the unlock
+ * duration from the settings to the panel's unlock requests. The rest of the vault's
+ * policy - the reveal window, the shortest unlock password and the rotation period -
+ * lives in the server's configuration file, so the page has none of it to send.
  */
 export function connectSettings(
   settings: ISettingRegistry.ISettings,
-  dock: (side: Side) => void
+  dock: (side: Side) => void,
+  api: VaultApi
 ): void {
   let docked: Side | null = null;
   const apply = (): void => {
+    api.unlockSeconds = unlockSecondsOf(settings);
     const side =
       settings.get('sidebar').composite === 'left' ? 'left' : 'right';
     // Only on a change of side: docking again collapses the open panel.
@@ -159,6 +171,8 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
     } = await import('./webauthn');
     setTranslator(translator);
     const api = new VaultApi(app.serviceManager.serverSettings);
+    // Schema default until the settings load; it is read again on every change.
+    api.unlockSeconds = DEFAULT_UNLOCK_SECONDS;
     // While a vault notification that names a wait is in this tab, the state is read
     // every REFRESH_MS, with the panel hidden too, so the row goes once that wait has
     // run out, whatever command it names. A hidden tab reads when it is shown again, as
@@ -371,7 +385,7 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
 
     if (settingRegistry) {
       try {
-        connectSettings(await settingRegistry.load(VAULT_PLUGIN_ID), dock);
+        connectSettings(await settingRegistry.load(VAULT_PLUGIN_ID), dock, api);
         return;
       } catch (e) {
         console.warn('vault: settings unavailable, using defaults', e);

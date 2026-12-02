@@ -45,8 +45,8 @@ from .service import GENERATE_LENGTH, READABLE, _check_name
 
 
 def _duration(seconds):
-    hours, rest = divmod(int(seconds), 3600)
-    return f"{hours}h {rest // 60}m" if hours else f"{rest // 60}m {rest % 60}s"
+    total = max(1, int(seconds))
+    return f"{total}s" if total < 60 else _minutes((total + 59) // 60)
 
 
 def _minutes(minutes):
@@ -164,7 +164,7 @@ def _say_status(s):
     if not s["initialized"]:
         return no_vault(s["path"])
     if s["unlocked"]:
-        return f"unlocked, {_duration(s['remaining'])} left"
+        return f"unlocked, {_duration(s.get('remaining_seconds', s['remaining']))} left"
     return "locked"
 
 
@@ -1444,8 +1444,9 @@ add Password and authenticator app under Vault settings and security (the cog).
             cmd_unlock,
             description="""
 unlock the vault for the unlock_minutes setting of the server's configuration file
-(default 15 minutes), for every client:
-this CLI, the Python Vault class and the panel. With a passkey: a notification to click,
+(default 5 minutes), for every client: this CLI, the Python Vault class and the panel.
+An unlock started in the panel uses the unlockSeconds setting of the Passkey Vault
+settings instead, bounded by the server's maximum. With a passkey: a notification to click,
 then the passkey prompt in the tab. A passkey works only in a tab opened at the hostname it
 was added at, or a subdomain of it. In a tab with no such passkey, or at an IP address, the
 same notification opens a chooser: the passkey when it can be used, the unlock password and

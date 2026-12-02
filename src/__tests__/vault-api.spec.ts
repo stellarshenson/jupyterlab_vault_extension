@@ -282,8 +282,37 @@ describe('the reveal window after an unlock or a proof', () => {
     expect(JSON.parse(at(2)[1].body)).toEqual({ ...PAIR, proof: PROOF });
   });
 
-  it('has no way to send the vault settings to the server', () => {
-    // The policy lives in the server's configuration file; the page cannot set it.
+  it('sends the chosen unlock duration with every unlock, and none when unset', async () => {
+    const lastSent = () => {
+      const calls = mockMakeRequest.mock.calls;
+      return JSON.parse(calls[calls.length - 1][1].body);
+    };
+    mockMakeRequest.mockResolvedValue(status(60));
+    const api = vault();
+    await api.unlockRecovery('the passphrase');
+    expect(lastSent()).toEqual({ recovery: 'the passphrase' });
+    api.unlockSeconds = 30;
+    await api.unlockRecovery('the passphrase');
+    expect(lastSent()).toEqual({ recovery: 'the passphrase', seconds: 30 });
+    await api.unlockPassword('a password', '123456');
+    expect(lastSent()).toEqual({
+      password: 'a password',
+      code: '123456',
+      seconds: 30
+    });
+    await api.unlockPasskey('AAEC', 'CQkJ');
+    expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ', seconds: 30 });
+    await api.unlockPair('a password', ASSERTION);
+    expect(lastSent()).toEqual({
+      password: 'a password',
+      assertion: ASSERTION,
+      seconds: 30
+    });
+  });
+
+  it('has no way to send the vault policy settings to the server', () => {
+    // The policy lives in the server's configuration file; the page sends only its
+    // own unlock duration, with an unlock.
     expect((vault() as any).setConfig).toBeUndefined();
   });
 

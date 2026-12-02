@@ -1463,8 +1463,12 @@ it('opens the Settings Editor at the vault settings, searched by the schema titl
     query: 'Passkey Vault'
   });
   expect(schema.title).toBe('Passkey Vault');
-  // The sidebar is the page's only setting: the vault's policy lives on the server.
-  expect(Object.keys(schema.properties)).toEqual(['sidebar']);
+  // The page's settings: the sidebar, and the panel's own unlock duration.
+  expect(Object.keys(schema.properties)).toEqual(['sidebar', 'unlockSeconds']);
+  expect(schema.properties.unlockSeconds.default).toBe(300);
+  expect(
+    schema.properties.unlockSeconds.oneOf.map(choice => choice.const)
+  ).toEqual([30, 60, 300, 900, 1800]);
 });
 
 describe('one success notification per unlock', () => {
@@ -1600,7 +1604,7 @@ it('docks the panel on the side the setting names, and moves it when the setting
   let side = 'left';
   let onChange = (): void => undefined;
   const get = jest.fn((key: string) => ({
-    composite: key === 'sidebar' ? side : 240
+    composite: key === 'sidebar' ? side : 30
   }));
   const settings = {
     get,
@@ -1612,6 +1616,7 @@ it('docks the panel on the side the setting names, and moves it when the setting
     'left',
     expect.anything()
   );
+  expect(mockApi.unlockSeconds).toBe(30);
   side = 'right';
   onChange();
   expect(mockApp.shell.add).toHaveBeenLastCalledWith(
@@ -1620,7 +1625,8 @@ it('docks the panel on the side the setting names, and moves it when the setting
     expect.anything()
   );
   expect(mockApp.shell.add).toHaveBeenCalledTimes(2);
-  // Only the sidebar is read, and nothing is posted to the server.
-  expect(get.mock.calls.every(call => call[0] === 'sidebar')).toBe(true);
+  expect(new Set(get.mock.calls.map(call => call[0]))).toEqual(
+    new Set(['sidebar', 'unlockSeconds'])
+  );
   expect((mockApi as any).setConfig).toBeUndefined();
 });

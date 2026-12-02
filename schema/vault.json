@@ -14,6 +14,19 @@
         { "const": "left", "title": "Left" }
       ],
       "default": "right"
+    },
+    "unlockSeconds": {
+      "type": "integer",
+      "title": "Unlock duration",
+      "description": "How long an unlock started from the panel holds the vault; the server bounds it by its maximum",
+      "oneOf": [
+        { "const": 30, "title": "30 seconds" },
+        { "const": 60, "title": "1 minute" },
+        { "const": 300, "title": "5 minutes" },
+        { "const": 900, "title": "15 minutes" },
+        { "const": 1800, "title": "30 minutes" }
+      ],
+      "default": 300
     }
   },
   "additionalProperties": false

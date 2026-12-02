@@ -136,6 +136,7 @@ import {
   entryTooltip,
   formatMinutes,
   formatRemaining,
+  formatSeconds,
   raiseSuccessToast,
   REFRESH_MS,
   VaultPanel
@@ -6870,6 +6871,13 @@ describe('VaultPanel', () => {
       expect(openSettings).toHaveBeenCalled();
     });
 
+    it('shows the unlock duration the settings choose', async () => {
+      const short = await openCog(fakeApi({ unlockSeconds: 30 }));
+      expect(text(short)).toContain('Unlock duration30s');
+      const five = await openCog(fakeApi({ unlockSeconds: 300 }));
+      expect(text(five)).toContain('Unlock duration5m');
+    });
+
     it('names scrypt while an older slot still uses it, and turns a zero rotation period into off', async () => {
       const panel = await openCog(
         fakeApi({
@@ -8803,20 +8811,21 @@ describe('EntryView', () => {
 });
 
 describe('connectSettings', () => {
-  it('docks the panel on the chosen side, now and when the side changes, and sends nothing', () => {
-    const values: Record<string, unknown> = { sidebar: 'right' };
-    const read: string[] = [];
+  function fakeSettings(values: Record<string, unknown>) {
     const listeners: Array<() => void> = [];
     const settings: any = {
-      get: (key: string) => {
-        read.push(key);
-        return { composite: values[key] };
-      },
+      get: (key: string) => ({ composite: values[key] }),
       changed: { connect: (fn: () => void) => listeners.push(fn) }
     };
+    return { settings, listeners };
+  }
+
+  it('docks the panel on the chosen side, now and when the side changes', () => {
+    const values: Record<string, unknown> = { sidebar: 'right' };
+    const { settings, listeners } = fakeSettings(values);
     const api = fakeApi();
     const dock = jest.fn();
-    connectSettings(settings, dock);
+    connectSettings(settings, dock, api);
     expect(dock).toHaveBeenLastCalledWith('right');
     values.sidebar = 'left';
     listeners.forEach(fn => fn());
@@ -8825,9 +8834,41 @@ describe('connectSettings', () => {
     // open panel.
     listeners.forEach(fn => fn());
     expect(dock).toHaveBeenCalledTimes(2);
-    // Only the sidebar is the page's setting; the vault's policy lives on the server.
-    expect(read.every(key => key === 'sidebar')).toBe(true);
     expect((api as any).setConfig).toBeUndefined();
+  });
+
+  it('reads the unlock duration and sends it as seconds on every unlock', async () => {
+    const values: Record<string, unknown> = {
+      sidebar: 'right',
+      unlockSeconds: 30
+    };
+    const { settings, listeners } = fakeSettings(values);
+    const api = new VaultApi({ baseUrl: 'http://host/' } as any);
+    const spy = jest.spyOn(ServerConnection, 'makeRequest').mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(status())
+    } as any);
+    connectSettings(settings, jest.fn(), api);
+    expect(api.unlockSeconds).toBe(30);
+    await api.unlockRecovery('the passphrase');
+    await api.unlockPassword('a password', '123456');
+    await api.unlockPasskey('AAEC', 'CQkJ');
+    await api.unlockPair('a password', {
+      cred_id: 'CQ',
+      client_data: 'e30',
+      authenticator_data: 'AAEC',
+      signature: 'MEUC'
+    });
+    expect(spy).toHaveBeenCalledTimes(4);
+    for (const call of spy.mock.calls) {
+      expect(JSON.parse((call[1] as any).body).seconds).toBe(30);
+    }
+    // A value the schema does not offer falls back to its 5-minute default.
+    values.unlockSeconds = 7200;
+    listeners.forEach(fn => fn());
+    expect(api.unlockSeconds).toBe(300);
+    spy.mockRestore();
   });
 });
 
@@ -8843,6 +8884,16 @@ it('shows the unlock duration in hours and minutes, a zero part left out', () =>
     '1h 30m',
     '45m',
     '24h'
+  ]);
+});
+
+it('shows an unlock duration in seconds below a minute', () => {
+  expect([30, 60, 300, 900, 1800].map(formatSeconds)).toEqual([
+    '30s',
+    '1m',
+    '5m',
+    '15m',
+    '30m'
   ]);
 });
 

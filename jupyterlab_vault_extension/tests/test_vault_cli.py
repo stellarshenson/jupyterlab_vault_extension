@@ -328,7 +328,7 @@ def test_status_prints_state_holder_and_capabilities(ready, monkeypatch, capsys,
     ready.unlock_recovery(PASS)
     run(monkeypatch, "vault", "status")
     out = capsys.readouterr().out
-    assert "state: unlocked, 0m 59s left" in out or "state: unlocked, 1m 0s left" in out
+    assert "state: unlocked, 59s left" in out or "state: unlocked, 1m left" in out
     assert "holder: memory/" in out and "this extension's own code" in out
     assert "protection: " in out
     # The detail the panel keeps in tooltips: one line per capability, explained.
@@ -342,6 +342,12 @@ def test_status_prints_state_holder_and_capabilities(ready, monkeypatch, capsys,
 
 def test_the_unlock_duration_reads_in_hours_and_minutes():
     assert [vcli._minutes(m) for m in (240, 90, 45, 1440)] == ["4h", "1h 30m", "45m", "24h"]
+
+
+def test_the_time_left_reads_in_seconds_below_a_minute():
+    assert [vcli._duration(s) for s in (1, 30, 59)] == ["1s", "30s", "59s"]
+    assert [vcli._duration(s) for s in (60, 61, 3600, 5400)] == [
+        "1m", "2m", "1h", "1h 30m"]
 
 
 def test_debug_prints_the_holder_decision(ready, monkeypatch, capsys):
