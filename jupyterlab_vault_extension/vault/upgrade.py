@@ -7,11 +7,11 @@ period has passed. Do not extend it with new behaviour.
 
 The first call of `jupyterlab-vault`, `git-credential-jupyterlab-vault` or
 `aws-credential-jupyterlab-vault` rewrites, once, the old names in the global git config
-and in `credential_process` lines of the AWS config. An absolute old helper path is
-rewritten when the new helper sits beside it or resolves on `PATH`, while a bare old
-helper name waits until the new helper resolves on `PATH`. A marker in the state
-directory records that the rewrite ran; a call that finds it reads no configuration at
-all.
+and in `credential_process` lines of the AWS config. An old name stays until its
+replacement exists: a bare helper name needs the new helper on `PATH`; an absolute old
+helper path needs the new helper beside it, except that an AWS path takes the
+`PATH`-resolved new helper when there is one. A marker in the state directory records
+that the rewrite ran; a call that finds it reads no configuration at all.
 """
 
 import os
