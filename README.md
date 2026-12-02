@@ -77,9 +77,9 @@ ln -sfn "$PWD/.agents/skills/jupyterlab-vault-extension" ~/.claude/skills/jupyte
 
 A browser page can send data only over HTTP, so the ceremony result returns through an authenticated endpoint that writes a relay - a `keyctl` key or an atomic `0600` file - the local client reads.
 
-![The unlocked Vault sidebar panel in JupyterLab, listing the three demo entries Demo site password, Example API token and Example web secret under the Demo category.](docs/assets/vault-panel.png)
+![The full JupyterLab window in the dark theme, with the unlocked Vault sidebar panel listing the three demo entries Demo site password, Example API token and Example web secret.](docs/assets/vault-panel.png)
 
-_Fig 1 - The Vault sidebar panel with demo entries only; the screenshot shows no personal data._
+_Fig 1 - The full JupyterLab window in the dark theme shows demo entries only._
 
 ![The passkey request path: a local client asks, the JupyterLab frontend runs the passkey:run command in the browser, the browser or OS authenticator signs the result, and the one-shot server relay under /dev/shm returns it to the client; the bridge performs no cryptography and the caller supplies every parameter.](docs/assets/passkey-bridge.svg)
 
