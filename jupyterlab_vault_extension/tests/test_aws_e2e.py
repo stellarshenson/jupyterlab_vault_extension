@@ -1,7 +1,7 @@
 """The AWS CLI's `credential_process` end to end.
 
 The real `aws s3 ls` runs the profile's `credential_process`, the installed
-`aws-credential-jupyterlab-passkey`, which reads vault entry `aws/jlab-test` over the
+`aws-credential-jupyterlab-vault`, which reads vault entry `aws/jlab-test` over the
 server's vault routes - the same HTTP bridge `test_vault_git` uses for git. A local S3
 stub answers ListBuckets and records the Authorization header, so the test proves the
 access key id the CLI signed with is the one the vault holds.
@@ -28,7 +28,7 @@ from jupyterlab_vault_extension.vault.store import VaultError
 
 PROFILE = "jlab-test"
 ENTRY = f"aws/{PROFILE}"
-HELPER = "aws-credential-jupyterlab-passkey"
+HELPER = "aws-credential-jupyterlab-vault"
 # AKIA plus 16 uppercase characters, the shape AWS documents for an access key id.
 KEY_ID = "AKIAJLABTESTFAKE0001"
 KEY_ID_NEW = "AKIAJLABTESTFAKE0002"

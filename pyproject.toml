@@ -43,6 +43,12 @@ dynamic = ["version", "description", "authors", "urls", "keywords"]
 
 [project.scripts]
 jupyterlab-vault = "jupyterlab_vault_extension.cli:main"
+git-credential-jupyterlab-vault = "jupyterlab_vault_extension.vault.gitcred:main"
+aws-credential-jupyterlab-vault = "jupyterlab_vault_extension.vault.awscred:main"
+# Deprecated compatibility aliases: jupyterlab-passkey (the old CLI name) and the old
+# git-credential-jupyterlab-passkey and aws-credential-jupyterlab-passkey helpers keep
+# working through the first-call migration's lenient period, and are removed in a
+# future major version.
 jupyterlab-passkey = "jupyterlab_vault_extension.cli:main"
 git-credential-jupyterlab-passkey = "jupyterlab_vault_extension.vault.gitcred:main"
 aws-credential-jupyterlab-passkey = "jupyterlab_vault_extension.vault.awscred:main"

@@ -1698,7 +1698,7 @@ def test_git_uninstall_json_puts_its_lines_in_the_result(git_home, monkeypatch, 
     obj = _one(capsys)
     assert obj["command"] == "vault git uninstall"
     assert obj["result"]["lines"] == [
-        "credential.helper = jupyterlab-passkey is not set in the global git config"]
+        "credential.helper = jupyterlab-vault is not set in the global git config"]
 
 
 def test_git_migrate_dry_run_json_puts_its_lines_in_the_result(git_home, ready, monkeypatch, capsys):

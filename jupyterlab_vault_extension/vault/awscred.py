@@ -1,5 +1,6 @@
-"""`aws-credential-jupyterlab-passkey`: the vault as the AWS CLI's credential process.
+"""`aws-credential-jupyterlab-vault`: the vault as the AWS CLI's credential process.
 
+The old `aws-credential-jupyterlab-passkey` name is a deprecated compatibility alias.
 The AWS CLI runs a profile's `credential_process` command with no arguments and reads
 the JSON on its stdout. This helper takes the profile the line names, reads vault entry
 `aws/<profile>` - username the access key id, password the secret access key - and
@@ -14,9 +15,10 @@ import sys
 
 from .. import cli as _cli, env
 from . import cli as _vcli
+from . import upgrade
 from .client import Vault, VaultClientError
 
-PROGRAM = "aws-credential-jupyterlab-passkey"
+PROGRAM = "aws-credential-jupyterlab-vault"
 
 
 def _credential(profile):
@@ -55,6 +57,7 @@ def _credential(profile):
 
 
 def main(argv=None):
+    upgrade.migrate()
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
         print(f"usage: {PROGRAM} PROFILE", file=sys.stderr)

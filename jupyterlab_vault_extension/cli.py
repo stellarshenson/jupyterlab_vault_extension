@@ -1164,6 +1164,11 @@ examples:
 
 
 def main() -> int:
+    # First call of any entry point: rewrite the old helper names once. Deprecated
+    # one-time bridge - see vault.upgrade.
+    from .vault import upgrade
+
+    upgrade.migrate(from_cli=True)
     # Before anything else: a command backgrounded and then orphaned by its terminal
     # must keep waiting for its click, not die on SIGHUP. See _ignore_hangup.
     _ignore_hangup()

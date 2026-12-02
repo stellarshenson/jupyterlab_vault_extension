@@ -72,7 +72,7 @@ token = Vault().get("github/api")  # unlocks with the passkey (a notification) i
 - **One-call unlock** - on a locked vault, `get`, `copy`, `show`, `exec` and `list` take `--recovery --in-browser` or `--password --in-browser`, so the agent supplies the method and the user types the secret; an unlocked vault ignores the flags and asks nothing
 - **Import** - `import FILE` or `import --pass-cli` adds entries
 - **Cookie entries** - a cookie entry holds a site's web authorization, its cookies and the request headers of the copied request; `jupyterlab-vault vault get NAME --format headers | curl -H @- URL` gives both to curl, and `Vault().cookies(NAME)` and `Vault().headers(NAME)` give them to Python `requests`; a header has no expiry the vault can read; see [Cookie entries](cli-reference.md#cookie-entries)
-- **Git helper** - `vault git install` points git at `git-credential-jupyterlab-passkey`; `JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT=1` makes the helper answer no credential, so git uses its next helper or prompts (a testing aid, not a security control)
+- **Git helper** - `vault git install` points git at `git-credential-jupyterlab-vault`; the old `git-credential-jupyterlab-passkey` name still works, and the first call of any entry point rewrites an old configuration; `JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT=1` makes the helper answer no credential, so git uses its next helper or prompts (a testing aid, not a security control)
 - **Reference** - [cli-reference.md](cli-reference.md#vault) lists every subcommand
 
 ### Where the unlocked key is kept

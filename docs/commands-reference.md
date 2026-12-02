@@ -152,7 +152,7 @@ Every relay `POST` endpoint answers `400` on a bad nonce, and touches no file wh
 
 ## AWS credentials
 
-`jupyterlab-vault vault aws install PROFILE` writes the profile's `credential_process` through `aws configure set`; the AWS CLI then runs `aws-credential-jupyterlab-passkey PROFILE`, which prints `{"Version": 1, "AccessKeyId": ..., "SecretAccessKey": ...}` from vault entry `aws/PROFILE`. Static access keys only - SSO and session profiles bypass it, and a locked vault raises the unlock notification while the `aws` command waits. `vault aws uninstall PROFILE` removes that one line from the profile in `$AWS_CONFIG_FILE` or `~/.aws/config` and keeps every other line.
+`jupyterlab-vault vault aws install PROFILE` writes the profile's `credential_process` through `aws configure set`; the AWS CLI then runs `aws-credential-jupyterlab-vault PROFILE`, which prints `{"Version": 1, "AccessKeyId": ..., "SecretAccessKey": ...}` from vault entry `aws/PROFILE`. Static access keys only - SSO and session profiles bypass it, and a locked vault raises the unlock notification while the `aws` command waits. `vault aws uninstall PROFILE` removes that one line from the profile in `$AWS_CONFIG_FILE` or `~/.aws/config` and keeps every other line.
 
 ```bash
 jupyterlab-vault vault add aws/work -u <access-key-id>

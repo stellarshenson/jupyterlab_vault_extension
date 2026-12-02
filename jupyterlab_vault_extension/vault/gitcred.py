@@ -1,5 +1,6 @@
-"""`git-credential-jupyterlab-passkey`: the vault as git's credential helper.
+"""`git-credential-jupyterlab-vault`: the vault as git's credential helper.
 
+The old `git-credential-jupyterlab-passkey` name is a deprecated compatibility alias.
 gitcredentials(7): git runs the helper with `get`, `store` or `erase` and writes the
 request's attributes to stdin as key=value lines ending in a blank line. `get` writes
 the credential it finds on stdout. The vault is the only writer, so `store` and `erase`
@@ -12,9 +13,10 @@ import urllib.parse
 
 from .. import cli as _cli
 from . import cli as _vcli
+from . import upgrade
 from .client import Vault, VaultClientError
 
-PROGRAM = "git-credential-jupyterlab-passkey"
+PROGRAM = "git-credential-jupyterlab-vault"
 OPERATIONS = ("get", "store", "erase")
 
 
@@ -144,6 +146,7 @@ def _lookup(attrs):
 
 
 def main(argv=None):
+    upgrade.migrate()
     # A testing aid: no credential answered, so git uses its next helper or prompts.
     if os.environ.get("JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT") == "1":
         return 0

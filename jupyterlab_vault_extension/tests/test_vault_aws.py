@@ -157,8 +157,8 @@ def install(monkeypatch, which):
 
 
 def test_install_writes_the_credential_process_line(monkeypatch, capsys):
-    helper = "/opt/bin/aws-credential-jupyterlab-passkey"
-    calls = install(monkeypatch, {"aws-credential-jupyterlab-passkey": helper,
+    helper = "/opt/bin/aws-credential-jupyterlab-vault"
+    calls = install(monkeypatch, {"aws-credential-jupyterlab-vault": helper,
                                   "aws": "/usr/bin/aws"})
     assert run_vault(monkeypatch, "vault", "aws", "install", "work") == 0
     assert calls == [["/usr/bin/aws", "configure", "set", "credential_process",
@@ -176,8 +176,8 @@ def test_install_names_the_reinstall_without_the_helper(monkeypatch):
 
 
 def test_install_prints_the_manual_line_without_aws(monkeypatch):
-    helper = "/opt/bin/aws-credential-jupyterlab-passkey"
-    install(monkeypatch, {"aws-credential-jupyterlab-passkey": helper})
+    helper = "/opt/bin/aws-credential-jupyterlab-vault"
+    install(monkeypatch, {"aws-credential-jupyterlab-vault": helper})
     with pytest.raises(SystemExit) as raised:
         run_vault(monkeypatch, "vault", "aws", "install", "work")
     line = str(raised.value)
@@ -187,7 +187,7 @@ def test_install_prints_the_manual_line_without_aws(monkeypatch):
 
 @pytest.mark.parametrize("profile", ["", "two words"])
 def test_install_rejects_a_profile_with_whitespace(monkeypatch, profile):
-    install(monkeypatch, {"aws-credential-jupyterlab-passkey": "/h", "aws": "/a"})
+    install(monkeypatch, {"aws-credential-jupyterlab-vault": "/h", "aws": "/a"})
     with pytest.raises(SystemExit, match="without whitespace"):
         run_vault(monkeypatch, "vault", "aws", "install", profile)
 
@@ -198,7 +198,7 @@ def test_install_carries_the_stderr_of_a_failed_aws_configure(monkeypatch):
 
     monkeypatch.setattr(vcli.subprocess, "run", run)
     monkeypatch.setattr(vcli.shutil, "which",
-                        {"aws-credential-jupyterlab-passkey": "/h", "aws": "/a"}.get)
+                        {"aws-credential-jupyterlab-vault": "/h", "aws": "/a"}.get)
     with pytest.raises(SystemExit, match="no such profile"):
         run_vault(monkeypatch, "vault", "aws", "install", "work")
 
@@ -207,8 +207,10 @@ def test_install_carries_the_stderr_of_a_failed_aws_configure(monkeypatch):
 # vault aws uninstall
 # --------------------------------------------------------------------------- #
 
-OUR_HELPER = "aws-credential-jupyterlab-passkey"
+OUR_HELPER = "aws-credential-jupyterlab-vault"
+OLD_HELPER = "aws-credential-jupyterlab-passkey"
 OUR_LINE = f"credential_process = /opt/bin/{OUR_HELPER} work\n"
+OLD_LINE = f"credential_process = /opt/bin/{OLD_HELPER} work\n"
 CONFIG = ("# a kept comment\n"
           "[profile work]\n"
           "region = eu-west-1\n"
@@ -242,6 +244,18 @@ def test_a_second_uninstall_says_there_is_no_line(tmp_path, monkeypatch, capsys)
     assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
     assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
     assert "no credential_process of ours" in capsys.readouterr().err
+
+
+def test_uninstall_removes_an_old_helper_line(tmp_path, monkeypatch):
+    path = config(tmp_path, monkeypatch, f"[profile work]\n{OLD_LINE}")
+    assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
+    assert path.read_text() == "[profile work]\n"
+
+
+def test_uninstall_removes_the_old_and_the_new_line_together(tmp_path, monkeypatch):
+    path = config(tmp_path, monkeypatch, f"[profile work]\n{OLD_LINE}{OUR_LINE}")
+    assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
+    assert path.read_text() == "[profile work]\n"
 
 
 def test_a_foreign_credential_process_stays_and_exits_one(tmp_path, monkeypatch):

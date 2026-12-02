@@ -645,7 +645,8 @@ def cmd_rotate(a, vault):
 # git's credential helper
 # --------------------------------------------------------------------------- #
 
-GIT_HELPER = "jupyterlab-passkey"
+GIT_HELPER = "jupyterlab-vault"
+LEGACY_GIT_HELPER = "jupyterlab-passkey"
 HELPER_KEY = "credential.helper"
 NAMED_NO_MORE = "no helper names it - `git migrate` cannot read it"
 Helper = collections.namedtuple("Helper", "scope file key value store_files")
@@ -760,8 +761,10 @@ def _remove_helpers(local, removed):
 
 
 def _ours(helpers):
+    """Every plain credential.helper value of ours, the old name included, so install
+    replaces an old copy and uninstall removes either name."""
     return [helper for helper in helpers
-            if (helper.key, helper.value) == (HELPER_KEY, GIT_HELPER)]
+            if helper.key == HELPER_KEY and helper.value in (GIT_HELPER, LEGACY_GIT_HELPER)]
 
 
 def _install_helper(local):
@@ -1155,7 +1158,8 @@ def cmd_git_migrate(a, vault):
 # the AWS CLI's credential process
 # --------------------------------------------------------------------------- #
 
-AWS_HELPER = "aws-credential-jupyterlab-passkey"
+AWS_HELPER = "aws-credential-jupyterlab-vault"
+LEGACY_AWS_HELPER = "aws-credential-jupyterlab-passkey"
 
 
 def _aws_config():
@@ -1202,14 +1206,14 @@ def _credential_process(line):
 
 
 def _our_credential_process(value):
-    """Whether the value runs our helper: the basename of its first word is exactly
-    AWS_HELPER. A value that does not parse, or whose first word differs, is another
-    helper's, even when it holds our name as part of a longer one."""
+    """Whether the value runs our helper: the basename of its first word is exactly the
+    new or the old name. A value that does not parse, or whose first word differs, is
+    another helper's, even when it holds our name as part of a longer one."""
     try:
         words = shlex.split(value)
     except ValueError:
         return False
-    return bool(words) and os.path.basename(words[0]) == AWS_HELPER
+    return bool(words) and os.path.basename(words[0]) in (AWS_HELPER, LEGACY_AWS_HELPER)
 
 
 def _replace_lines(path, lines):
@@ -1722,10 +1726,12 @@ with a TOTP secret is named and not imported: the vault has no field for it.
         "git", help="make the vault git's credential helper",
         description="""
 give git its credentials from the vault. `install` points the global git config's
-credential.helper at git-credential-jupyterlab-passkey and removes a store helper there,
+credential.helper at git-credential-jupyterlab-vault and removes a store helper there,
 `uninstall` removes that line, and `migrate` copies git's plaintext credential store into
 the vault, one entry per account, then installs the helper unless --no-install. The
-helper follows gitcredentials(7): git asks by protocol, host, path and username. An
+old name jupyterlab-passkey still works: the first call of any entry point rewrites it,
+and install and uninstall handle both. The helper follows gitcredentials(7): git asks
+by protocol, host, path and username. An
 entry with that username answers, or else an entry with no username, which gives the
 password only. With no username in the request, the newest changed entry answers. git
 never writes to the vault. A locked vault is unlocked first from the same notification
@@ -1762,8 +1768,9 @@ environment:
     p = add_git(
         "install", "point git's credential.helper at this helper", cmd_git_install, instant,
         """
-put credential.helper = jupyterlab-passkey first in the global git config, so git runs
-git-credential-jupyterlab-passkey for every credential request; the other helper values
+put credential.helper = jupyterlab-vault first in the global git config, so git runs
+git-credential-jupyterlab-vault for every credential request; every old
+jupyterlab-passkey copy is removed first; the other helper values
 stay behind it in their order. A store helper there - store, a full path to
 git-credential-store or !git credential-store - a credential.<url>.helper one
 included, is removed and named, because git would write every credential it accepts back
@@ -1783,9 +1790,10 @@ credential.<url>.helper stays available for per-host scoping. Never waits.
     p = add_git(
         "uninstall", "remove that line from the global git config", cmd_git_uninstall, instant,
         """
-remove every credential.helper = jupyterlab-passkey from the global git config, in
+remove every credential.helper = jupyterlab-vault and every old
+credential.helper = jupyterlab-passkey from the global git config, in
 ~/.gitconfig and in the XDG file, and keep the other helper values in their order. When
-the line is not there the command succeeds and says so. --local acts on the repository
+neither name is there the command succeeds and says so. --local acts on the repository
 config instead. Never waits.
 """,
         ("jupyterlab-vault vault git uninstall",
@@ -1839,7 +1847,8 @@ or password that is not UTF-8 text, or a name it refuses.
         description="""
 give the AWS CLI its static access keys from the vault. `install` writes a
 credential_process line for a profile through `aws configure set`, naming the
-aws-credential-jupyterlab-passkey helper; `uninstall` removes that line. The helper
+aws-credential-jupyterlab-vault helper; `uninstall` removes that line, and both accept
+an old aws-credential-jupyterlab-passkey line. The helper
 reads vault entry aws/<profile>: username is the access key id, password the secret
 access key. Static keys only: SSO and session profiles get nothing from it.
 """,
@@ -1878,7 +1887,8 @@ printed.
         "uninstall", "remove that line from the AWS config", cmd_aws_uninstall,
         """
 remove the credential_process lines of this profile that name
-aws-credential-jupyterlab-passkey, from its section ([<profile>] or [profile <profile>])
+aws-credential-jupyterlab-vault or the old aws-credential-jupyterlab-passkey, from its
+section ([<profile>] or [profile <profile>])
 in the AWS config ($AWS_CONFIG_FILE, else ~/.aws/config), and keep every other line as
 it is. An empty section stays. A line naming another helper stays and the command exits
 1 naming its value. With no such line the command succeeds and says so; with no config

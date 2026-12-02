@@ -1,6 +1,7 @@
 import { expect, test } from '@jupyterlab/galata';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 /**
@@ -506,6 +507,129 @@ function stagedSecrets(): string[] {
   }
   return fs.readdirSync(RELAY_DIR).filter((f: string) => f.endsWith('.secret'));
 }
+
+/** A temporary directory for a test's HOME, XDG directories and AWS config. */
+function tempHome(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'jlab-vault-cli-'));
+}
+
+/**
+ * The environment every configuration test runs with: HOME, XDG_CONFIG_HOME,
+ * XDG_STATE_HOME, XDG_DATA_HOME and AWS_CONFIG_FILE under `home`, and no variable
+ * naming the developer's own lab or its token. XDG_DATA_HOME keeps the vault file
+ * under `home` too, so the helper cannot read the developer's real vault.
+ */
+function configEnv(home: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    HOME: home,
+    XDG_CONFIG_HOME: path.join(home, '.config'),
+    XDG_STATE_HOME: path.join(home, '.state'),
+    XDG_DATA_HOME: path.join(home, '.data'),
+    AWS_CONFIG_FILE: path.join(home, '.aws', 'config'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    // Pinned at the suite's server, as every CLI invocation in this file is: with the
+    // discovery variables gone, this is the address a caller would fall back to.
+    JUPYTER_PORT: PORT
+  };
+  for (const name of DISCOVERY_ENV) {
+    delete env[name];
+  }
+  return env;
+}
+
+test('vault git install writes the new helper name and the new helper answers', () => {
+  const home = tempHome();
+  try {
+    const env = configEnv(home);
+    const installed = spawnSync(
+      'jupyterlab-vault',
+      ['vault', 'git', 'install'],
+      // From the temporary HOME, git cannot see this repository's own config, so the
+      // command's listing of every scope reaches the global files this test prepared.
+      { cwd: home, env, encoding: 'utf8' }
+    );
+    // A spawn failure has status null; name it rather than reporting a bare null.
+    expect(
+      installed.status,
+      `${installed.error ?? ''}${installed.stderr ?? ''}`
+    ).toBe(0);
+
+    // Ask git for the value it reads, not for one particular file: git chooses between
+    // ~/.gitconfig and $XDG_CONFIG_HOME/git/config, and either is a correct install.
+    const value = spawnSync(
+      'git',
+      ['config', '--global', '--get-all', 'credential.helper'],
+      { env, encoding: 'utf8' }
+    );
+    expect(value.status, `${value.error ?? ''}${value.stderr ?? ''}`).toBe(0);
+    expect(value.stdout.trim()).toBe('jupyterlab-vault');
+
+    // The binary git now runs resolves on PATH and answers, asked to leave the vault
+    // alone so no server or browser is needed.
+    const helper = spawnSync('git-credential-jupyterlab-vault', ['get'], {
+      env: { ...env, JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT: '1' },
+      input: '',
+      encoding: 'utf8'
+    });
+    expect(helper.status, `${helper.error ?? ''}${helper.stderr ?? ''}`).toBe(
+      0
+    );
+    expect(helper.stdout).toBe('');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the first call of an entry point migrates old git and AWS configuration', () => {
+  const home = tempHome();
+  try {
+    const env = configEnv(home);
+    const gitConfig = path.join(home, '.gitconfig');
+    fs.writeFileSync(
+      gitConfig,
+      '# kept\n[user]\n\tname = A\n[credential]\n\thelper = jupyterlab-passkey\n'
+    );
+    const awsConfig = env.AWS_CONFIG_FILE as string;
+    fs.mkdirSync(path.dirname(awsConfig), { recursive: true });
+    fs.writeFileSync(
+      awsConfig,
+      '# kept\n[default]\ncredential_process = /opt/bin/other-helper default\n' +
+        '[profile work]\n' +
+        'credential_process = /opt/bin/aws-credential-jupyterlab-passkey work\n'
+    );
+
+    // Any entry point runs the migration before argument parsing; --help then exits 0.
+    const done = spawnSync('jupyterlab-vault', ['--help'], {
+      env,
+      encoding: 'utf8'
+    });
+    expect(done.status, `${done.error ?? ''}${done.stderr ?? ''}`).toBe(0);
+
+    // The old name is gone from both files, the new one is there, and every other
+    // line - comments, another section, another helper - is untouched.
+    expect(fs.readFileSync(gitConfig, 'utf8')).toBe(
+      '# kept\n[user]\n\tname = A\n[credential]\n\thelper = jupyterlab-vault\n'
+    );
+    const aws = fs.readFileSync(awsConfig, 'utf8');
+    expect(aws).toContain('# kept\n');
+    expect(aws).toContain('credential_process = /opt/bin/other-helper default');
+    expect(aws).toMatch(
+      /credential_process = \/.*aws-credential-jupyterlab-vault work/
+    );
+    expect(aws).not.toContain('aws-credential-jupyterlab-passkey');
+
+    // The marker, in the state directory whose name does not change, turns every
+    // later call into a read of nothing.
+    expect(
+      fs.existsSync(
+        path.join(home, '.state', 'jupyterlab-passkey', 'renamed-cli.done')
+      )
+    ).toBe(true);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
 
 test('copy stages nothing when the trigger cannot reach a server', async () => {
   // The bug this whole flow nearly shipped with: the secret is staged BEFORE the

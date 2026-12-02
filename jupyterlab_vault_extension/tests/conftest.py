@@ -41,6 +41,19 @@ def _relay_backend(request, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _temporary_home(tmp_path, monkeypatch):
+    """Every test runs with HOME, XDG_CONFIG_HOME, XDG_STATE_HOME and AWS_CONFIG_FILE
+    under tmp_path. The first call of any entry point migrates the old helper names in
+    the global git and AWS configuration, so no test may reach the real files."""
+    home = tmp_path / "isolated-home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(home / ".aws" / "config"))
+
+
 @pytest.fixture
 def vault_env(tmp_path, monkeypatch):
     """A throwaway vault: its own file, state and relay dirs, the process memory holder
