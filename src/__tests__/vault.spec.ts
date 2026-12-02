@@ -394,6 +394,7 @@ function fakeApi(over: Record<string, any> = {}): any {
     challenge: jest.fn().mockResolvedValue(CHALLENGE),
     unlockPair: jest.fn().mockResolvedValue(status()),
     addPair: jest.fn().mockResolvedValue(undefined),
+    unlockSeconds: null,
     proven: false,
     ...over
   };
@@ -968,7 +969,7 @@ describe('unlockWithPasskey', () => {
     expect(Object.keys(options.extensions.prf.evalByCredential)).toEqual([
       'AAEC'
     ]);
-    expect(api.unlockPasskey).toHaveBeenCalledWith('AAEC', 'Bwc');
+    expect(api.unlockPasskey).toHaveBeenCalledWith('AAEC', 'Bwc', null);
   });
 
   it('refuses when no passkey was added for the host', async () => {
@@ -1946,7 +1947,7 @@ describe('VaultPanel', () => {
     button(panel, 'Use recovery passphrase').click();
     await flush();
     expect(mockAskSecret.mock.calls[0][1]).toBe(1);
-    expect(api.unlockRecovery).toHaveBeenCalledWith('recovery words');
+    expect(api.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
   });
 
   it('reports a refusal as a red notification with no timeout, and no line in any view', async () => {
@@ -2921,6 +2922,38 @@ describe('VaultPanel', () => {
       panel.node.querySelector('[data-focus-key="row:home/one"]')
     );
     expect(text(panel)).toContain('home/two');
+  });
+
+  it('keeps focus in the panel when a refresh folds the focused row behind another category', async () => {
+    const api = fakeApi({
+      entries: jest.fn().mockResolvedValue([
+        { ...ENTRIES[0], name: 'delaval/one', category: 'Delaval' },
+        { ...ENTRIES[1], name: 'other/one', category: 'Other' }
+      ])
+    });
+    const panel = await panelWith(api);
+    harmonica(panel, 222);
+    rows(panel, 500);
+    const row = panel.node.querySelector(
+      '[data-focus-key="row:delaval/one"]'
+    ) as HTMLElement;
+    row.focus();
+    // The category rename folds Delaval behind Other: the row survives, inert.
+    api.status.mockResolvedValue(status({ revision: 'next' }));
+    api.entries.mockResolvedValue([
+      { ...ENTRIES[0], name: 'delaval/one', category: 'Work/Delaval' },
+      { ...ENTRIES[1], name: 'other/one', category: 'Other' }
+    ]);
+    await panel.poll();
+    const folded = panel.node.querySelector(
+      '[data-focus-key="row:delaval/one"]'
+    ) as HTMLElement;
+    expect(folded).not.toBeNull();
+    expect(folded.closest('[inert]')).not.toBeNull();
+    // jsdom focuses an inert row, so only the guard keeps focus in the panel.
+    expect(document.activeElement).toBe(
+      panel.node.querySelector('button[title="Refresh"]')
+    );
   });
 
   it('a poll whose only change is the countdown redraws nothing', async () => {
@@ -4441,6 +4474,39 @@ describe('VaultPanel', () => {
     }
   });
 
+  it('settles a pull whose spring a late let-go re-arms in its negative half', async () => {
+    jest.useFakeTimers();
+    try {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      harmonica(panel);
+      const [home] = viewports(panel);
+      Object.defineProperty(home, 'scrollHeight', {
+        value: 500,
+        configurable: true
+      });
+      home.scrollTop = 344;
+      // 188px over 4 is a 47px pull, 1px under the give; the finger lifts 16ms later.
+      wheel(panel, 188);
+      await jest.advanceTimersByTimeAsync(16);
+      wheel(panel, 0);
+      // 256ms on, the spring has started and its cosine has gone negative; a late step
+      // reads let-go and re-arms the idle spring from that negative amount.
+      await jest.advanceTimersByTimeAsync(256);
+      wheel(panel, 20);
+      await jest.advanceTimersByTimeAsync(200);
+      // No frame is left to settle the pull: the refresh must draw, not defer.
+      api.entries.mockResolvedValue([
+        ...ENTRIES,
+        { ...ENTRIES[0], name: 'home/two', category: 'home' }
+      ]);
+      await panel.refresh();
+      expect(text(panel)).toContain('home/two');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('neither scrolls nor pulls the new section after the lift, right after a fold', async () => {
     jest.useFakeTimers();
     try {
@@ -5517,7 +5583,7 @@ describe('VaultPanel', () => {
 
   it('ignores the old collapsed-state key and opens the first category with entries', async () => {
     window.localStorage.setItem(
-      '@stellarshenson/jupyterlab-vault-extension:vault:collapsed',
+      '@stellarshenson/jupyterlab-passkey-extension:vault:collapsed',
       '["home"]'
     );
     const panel = await panelWith(fakeApi());
@@ -5528,7 +5594,7 @@ describe('VaultPanel', () => {
     // The old key is neither read nor written any more.
     expect(
       window.localStorage.getItem(
-        '@stellarshenson/jupyterlab-vault-extension:vault:collapsed'
+        '@stellarshenson/jupyterlab-passkey-extension:vault:collapsed'
       )
     ).toBe('["home"]');
   });
@@ -7820,7 +7886,7 @@ describe('the password and authenticator app', () => {
       undefined,
       'Unlock'
     ]);
-    expect(api.unlockPassword).toHaveBeenCalledWith('everyday', '123456');
+    expect(api.unlockPassword).toHaveBeenCalledWith('everyday', '123456', null);
     // The code is asked last: it stays right for less than a minute.
     expect(mockAskSecret.mock.invocationCallOrder[0]).toBeLessThan(
       mockLaunch.mock.invocationCallOrder[0]
@@ -8216,7 +8282,11 @@ describe('the password and authenticator app', () => {
     button(panel, UNLOCK).click();
     await settle();
     expect(mockLaunch).not.toHaveBeenCalled();
-    expect(api.unlockPassword).toHaveBeenCalledWith('everyday', undefined);
+    expect(api.unlockPassword).toHaveBeenCalledWith(
+      'everyday',
+      undefined,
+      null
+    );
     panel.dispose();
 
     api.status.mockResolvedValue(lone);
@@ -8837,7 +8907,7 @@ describe('connectSettings', () => {
     expect((api as any).setConfig).toBeUndefined();
   });
 
-  it('reads the unlock duration and sends it as seconds on every unlock', async () => {
+  it('reads the unlock duration the settings offer, in seconds', async () => {
     const values: Record<string, unknown> = {
       sidebar: 'right',
       unlockSeconds: 30
@@ -8851,15 +8921,19 @@ describe('connectSettings', () => {
     } as any);
     connectSettings(settings, jest.fn(), api);
     expect(api.unlockSeconds).toBe(30);
-    await api.unlockRecovery('the passphrase');
-    await api.unlockPassword('a password', '123456');
-    await api.unlockPasskey('AAEC', 'CQkJ');
-    await api.unlockPair('a password', {
-      cred_id: 'CQ',
-      client_data: 'e30',
-      authenticator_data: 'AAEC',
-      signature: 'MEUC'
-    });
+    await api.unlockRecovery('the passphrase', api.unlockSeconds);
+    await api.unlockPassword('a password', '123456', api.unlockSeconds);
+    await api.unlockPasskey('AAEC', 'CQkJ', api.unlockSeconds);
+    await api.unlockPair(
+      'a password',
+      {
+        cred_id: 'CQ',
+        client_data: 'e30',
+        authenticator_data: 'AAEC',
+        signature: 'MEUC'
+      },
+      api.unlockSeconds
+    );
     expect(spy).toHaveBeenCalledTimes(4);
     for (const call of spy.mock.calls) {
       expect(JSON.parse((call[1] as any).body).seconds).toBe(30);
@@ -8869,6 +8943,84 @@ describe('connectSettings', () => {
     listeners.forEach(fn => fn());
     expect(api.unlockSeconds).toBe(300);
     spy.mockRestore();
+  });
+
+  it('sends the setting with each unlock the panel starts', async () => {
+    fakePasskey();
+    mockAskSecret.mockResolvedValue({ accepted: true, value: 'the password' });
+    answerDialogs({ 'Unlock vault': true }, '123456');
+    const locked = status({ unlocked: false, remaining: null });
+    const api = fakeApi({
+      unlockSeconds: 30,
+      status: jest.fn().mockResolvedValue(locked)
+    });
+    const panel = await panelWith(api);
+    const press = async (label: string): Promise<void> => {
+      button(panel, label).click();
+      for (let i = 0; i < 4; i++) {
+        await flush();
+      }
+    };
+
+    await press('Unlock with passkey');
+    expect(api.unlockPasskey).toHaveBeenCalledWith('AAEC', 'CQkJ', 30);
+
+    api.status.mockResolvedValue({
+      ...locked,
+      slots: [...locked.slots, { type: 'password', created: '' }],
+      authenticator: { created: '' }
+    });
+    await panel.refresh();
+    await press('Unlock with password');
+    expect(api.unlockPassword).toHaveBeenCalledWith(
+      'the password',
+      '123456',
+      30
+    );
+
+    noPrfBrowser();
+    api.status.mockResolvedValue({
+      ...locked,
+      slots: [
+        { type: 'recovery' },
+        {
+          type: 'password-passkey',
+          cred_id: 'CQ',
+          rp_id: HOST,
+          origin: location.origin,
+          label: 'Phone',
+          created: ''
+        }
+      ]
+    });
+    await panel.refresh();
+    await press('Unlock with password and passkey');
+    expect(api.unlockPair).toHaveBeenCalledWith('the password', ASSERTION, 30);
+
+    await press('Use recovery passphrase');
+    expect(api.unlockRecovery).toHaveBeenCalledWith('the password', 30);
+    panel.dispose();
+  });
+
+  it('redraws an open cog when the unlock duration setting changes', async () => {
+    const values: Record<string, unknown> = {
+      sidebar: 'right',
+      unlockSeconds: 300
+    };
+    const { settings, listeners } = fakeSettings(values);
+    const api = fakeApi({ unlockSeconds: 300 });
+    const panel = await panelWith(api);
+    (
+      panel.node.querySelector(
+        'button[title="Vault settings and security"]'
+      ) as HTMLElement
+    ).click();
+    expect(text(panel)).toContain('Unlock duration5m');
+    connectSettings(settings, jest.fn(), api, () => void panel.refresh());
+    values.unlockSeconds = 30;
+    listeners.forEach(fn => fn());
+    await flush();
+    expect(text(panel)).toContain('Unlock duration30s');
   });
 });
 
@@ -9420,7 +9572,7 @@ describe('Password and passkey', () => {
       expect(titles()).toEqual(['Unlock vault']);
       expect(get).toHaveBeenCalledTimes(1);
       expect(get.mock.calls[0][0].publicKey.extensions).toBeUndefined();
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION);
+      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
       expect(api.unlockPassword).not.toHaveBeenCalled();
       // A vault without the method sees the chooser it saw before.
       mockLaunch.mockReset();
@@ -9458,7 +9610,7 @@ describe('Password and passkey', () => {
       expect(challengeBytes(get.mock.calls[0][0].publicKey)).toEqual(
         CHALLENGE_BYTES
       );
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION);
+      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
       expect(api.unlockPair.mock.invocationCallOrder[0]).toBeGreaterThan(
         prompted
       );
@@ -9529,7 +9681,7 @@ describe('Password and passkey', () => {
       for (let i = 0; i < 4; i++) {
         await flush();
       }
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION);
+      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
       panel.dispose();
       // Beside a PRF passkey for this hostname it is the second way in.
       api.status.mockResolvedValue(locked([...status().slots, PAIR_SLOT]));

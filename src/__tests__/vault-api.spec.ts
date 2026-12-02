@@ -282,27 +282,27 @@ describe('the reveal window after an unlock or a proof', () => {
     expect(JSON.parse(at(2)[1].body)).toEqual({ ...PAIR, proof: PROOF });
   });
 
-  it('sends the chosen unlock duration with every unlock, and none when unset', async () => {
+  it('sends the duration its caller chooses, and none for a notification unlock', async () => {
     const lastSent = () => {
       const calls = mockMakeRequest.mock.calls;
       return JSON.parse(calls[calls.length - 1][1].body);
     };
     mockMakeRequest.mockResolvedValue(status(60));
     const api = vault();
-    await api.unlockRecovery('the passphrase');
-    expect(lastSent()).toEqual({ recovery: 'the passphrase' });
-    api.unlockSeconds = 30;
-    await api.unlockRecovery('the passphrase');
+    // A CLI or helper step sends no duration: the server uses unlock_minutes.
+    await api.unlockPasskey('AAEC', 'CQkJ');
+    expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ' });
+    await api.unlockRecovery('the passphrase', 30);
     expect(lastSent()).toEqual({ recovery: 'the passphrase', seconds: 30 });
-    await api.unlockPassword('a password', '123456');
+    await api.unlockPassword('a password', '123456', 30);
     expect(lastSent()).toEqual({
       password: 'a password',
       code: '123456',
       seconds: 30
     });
-    await api.unlockPasskey('AAEC', 'CQkJ');
+    await api.unlockPasskey('AAEC', 'CQkJ', 30);
     expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ', seconds: 30 });
-    await api.unlockPair('a password', ASSERTION);
+    await api.unlockPair('a password', ASSERTION, 30);
     expect(lastSent()).toEqual({
       password: 'a password',
       assertion: ASSERTION,

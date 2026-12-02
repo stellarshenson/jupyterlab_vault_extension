@@ -489,7 +489,7 @@ it('runs the chooser for method choose, and the passkey with no method', async (
     .get('passkey:vault-unlock')
     .execute({ nonce: 'n7', method: 'choose' });
   expect(mockAskSecret.mock.calls[0][1]).toBe(1);
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words');
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
   expect(posted()).toEqual([]);
 
   // No method: a passkey for this hostname is asked for directly.
@@ -506,7 +506,8 @@ it('runs the chooser for method choose, and the passkey with no method', async (
     configurable: true
   });
   await commands.get('passkey:vault-unlock').execute({ nonce: 'n8' });
-  expect(mockApi.unlockPasskey).toHaveBeenCalled();
+  // A notification unlock sends no duration: the server uses unlock_minutes.
+  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ');
   expect(posted()).toEqual([]);
 });
 
@@ -552,7 +553,11 @@ it('posts the refusal of a Password and passkey unlock whose challenge expired w
   // The chooser is the one dialog; the password's Submit leads to the passkey.
   expect(mockLaunch).toHaveBeenCalledTimes(1);
   expect(get).toHaveBeenCalledTimes(1);
-  expect(mockApi.unlockPair).toHaveBeenCalledWith('pw', expect.any(Object));
+  expect(mockApi.unlockPair).toHaveBeenCalledWith(
+    'pw',
+    expect.any(Object),
+    null
+  );
   // The CLI prints the refusal, which names the way forward.
   expect(posted()).toEqual([{ nonce: 'n9', ok: false, error: refusal }]);
   // The page says it too: the CLI has stopped waiting by the time a challenge expires.
@@ -618,7 +623,7 @@ it('opens a vault with the recovery slot alone from the Recovery passphrase butt
     ['Password and authenticator app', 'No unlock password was set.', true],
     ['Recovery passphrase', 'The passphrase you stored offline.', false]
   ]);
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words');
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
   expect(posted()).toEqual([]);
 });
 
@@ -640,7 +645,7 @@ it('offers the chooser when the passkey for this hostname does not answer', asyn
     return { button: { accept: false } };
   });
   await commands.get('passkey:vault-unlock').execute({ nonce: 'n9' });
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words');
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
   expect(posted()).toEqual([]);
 });
 
@@ -1218,7 +1223,7 @@ it('unlocks from the chooser with the passkey', async () => {
   await commands
     .get('passkey:vault-unlock')
     .execute({ nonce: 'n10', method: 'choose' });
-  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ');
+  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ', null);
   expect(posted()).toEqual([]);
 });
 
@@ -1245,7 +1250,11 @@ it('unlocks from the chooser with the unlock password and a code', async () => {
     .get('passkey:vault-unlock')
     .execute({ nonce: 'n11', method: 'choose' });
   expect(mockAskSecret.mock.calls[0][1]).toBe(1);
-  expect(mockApi.unlockPassword).toHaveBeenCalledWith('everyday', '123456');
+  expect(mockApi.unlockPassword).toHaveBeenCalledWith(
+    'everyday',
+    '123456',
+    null
+  );
   expect(posted()).toEqual([]);
 });
 

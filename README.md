@@ -1,7 +1,7 @@
 # jupyterlab_vault_extension
 
 > [!NOTE]
-> The project was renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`. The passkey bridge and the vault are the same feature. The old `jupyterlab-passkey` command and the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers are deprecated compatibility aliases: they keep working, and are removed in a future major version, after at least one full release cycle in which the first call of any entry point rewrote the old names. That first-call migration is a one-time bridge, not a permanent contract. The state directory and the vault data path keep their `jupyterlab-passkey` locations so existing vaults and holder policies keep working. The project folder and the GitHub repository are now named `jupyterlab_vault_extension`.
+> The project was renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`. The passkey bridge and the vault are the same feature. The old `jupyterlab-passkey` command and the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers are deprecated compatibility aliases: they keep working, and are removed in a future major version, after at least one full release cycle in which the first call of any entry point rewrote the old names. That first-call migration is a one-time bridge, not a permanent contract. The state directory and the vault data path keep their `jupyterlab-passkey` locations so existing vaults and holder policies keep working. The project folder and the GitHub repository are now named `jupyterlab_vault_extension`. The renamed distribution does not replace the old one: uninstall `jupyterlab_passkey_extension` before installing `jupyterlab_vault_extension`, because both labextensions register the same commands, and with both installed one package's plugins fail to activate.
 
 [![GitHub Actions](https://github.com/stellarshenson/jupyterlab_vault_extension/actions/workflows/build.yml/badge.svg)](https://github.com/stellarshenson/jupyterlab_vault_extension/actions/workflows/build.yml)
 [![npm version](https://img.shields.io/npm/v/@stellarshenson/jupyterlab-passkey-extension.svg)](https://www.npmjs.com/package/@stellarshenson/jupyterlab-passkey-extension)
@@ -158,8 +158,11 @@ flowchart LR
 ## Install
 
 ```bash
+pip uninstall jupyterlab_passkey_extension   # when the old distribution is installed
 pip install jupyterlab_vault_extension
 ```
+
+The renamed distribution does not replace `jupyterlab_passkey_extension`, and pip keeps both installed. The two labextensions register the same commands, so with both installed one package's plugins fail to activate.
 
 ## Command line
 

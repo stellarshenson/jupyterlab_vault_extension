@@ -103,6 +103,13 @@ const DISCOVERY_ENV = [
 ];
 
 /**
+ * One temporary home for every spawned CLI in this file: the first-call migration
+ * reads and rewrites HOME, the XDG configuration and the AWS config, so a spawn must
+ * never see the developer's own.
+ */
+const CLI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jlab-vault-cli-'));
+
+/**
  * Spawn the real binary.
  *
  * JUPYTERLAB_PASSKEY_RELAY_DIR is passed explicitly and deliberately: the test config sets it
@@ -113,21 +120,15 @@ const DISCOVERY_ENV = [
  * it before clicking would deadlock.
  */
 function runCli(args: string[]): Promise<IResult> {
+  // configEnv also points JUPYTER_PORT at the suite's own server, so with the discovery
+  // variables gone a miss dies on connection refused here and cannot reach another lab.
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...configEnv(CLI_HOME),
     JUPYTERLAB_PASSKEY_RELAY_DIR: RELAY_DIR,
     // Pin shm so the CLI and the test server agree on the backend, and the tests can
     // read back the file the server writes. The server config pins the same value.
-    JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm',
-    // Pointed at the suite's own port rather than deleted: with DISCOVERY_ENV removed,
-    // JUPYTER_PORT is the variable that names the test server to cli.py, so a discovery
-    // miss dies on connection refused against our own port and cannot reach a lab on
-    // another one.
-    JUPYTER_PORT: PORT
+    JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm'
   };
-  for (const name of DISCOVERY_ENV) {
-    delete env[name];
-  }
 
   const child = spawn('jupyterlab-vault', [...args, '--timeout', CLI_TIMEOUT], {
     env
@@ -162,16 +163,12 @@ function runCli(args: string[]): Promise<IResult> {
  */
 function runCopy(secret: string, args: string[] = []): Promise<IResult> {
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...configEnv(CLI_HOME),
     JUPYTERLAB_PASSKEY_RELAY_DIR: RELAY_DIR,
     // Pin shm so the CLI and the test server agree on the backend, and the tests can
     // read back the file the server writes. The server config pins the same value.
-    JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm',
-    JUPYTER_PORT: PORT
+    JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm'
   };
-  for (const name of DISCOVERY_ENV) {
-    delete env[name];
-  }
 
   // --caller: who the notification says is asking. Without it, the project this
   // suite runs in.
@@ -615,7 +612,7 @@ test('the first call of an entry point migrates old git and AWS configuration', 
     expect(aws).toContain('# kept\n');
     expect(aws).toContain('credential_process = /opt/bin/other-helper default');
     expect(aws).toMatch(
-      /credential_process = \/.*aws-credential-jupyterlab-vault work/
+      /credential_process = ".*aws-credential-jupyterlab-vault" work/
     );
     expect(aws).not.toContain('aws-credential-jupyterlab-passkey');
 
@@ -646,7 +643,7 @@ test('copy stages nothing when the trigger cannot reach a server', async () => {
   fs.mkdirSync(emptyRuntime, { recursive: true });
 
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...configEnv(CLI_HOME),
     JUPYTERLAB_PASSKEY_RELAY_DIR: RELAY_DIR,
     // Pin shm so the CLI and the test server agree on the backend, and the tests can
     // read back the file the server writes. The server config pins the same value.
@@ -655,9 +652,6 @@ test('copy stages nothing when the trigger cannot reach a server', async () => {
     // Nothing listens here, so the trigger POST dies on connection refused.
     JUPYTER_PORT: '1'
   };
-  for (const name of DISCOVERY_ENV) {
-    delete env[name];
-  }
 
   const child = spawn('jupyterlab-vault', ['copy', '--label', 'GitHub token'], {
     env

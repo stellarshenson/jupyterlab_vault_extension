@@ -282,10 +282,11 @@ export function shareUnlock(unlock: () => Promise<unknown>): Promise<unknown> {
 export async function unlockWithPasskey(
   api: VaultApi,
   status: IStatus,
-  host: string = location.hostname
+  host: string = location.hostname,
+  seconds: number | null = null
 ): Promise<IStatus> {
   const { credId, prf } = await passkeyPrf(status, host);
-  return api.unlockPasskey(credId, prf);
+  return api.unlockPasskey(credId, prf, seconds);
 }
 
 /**

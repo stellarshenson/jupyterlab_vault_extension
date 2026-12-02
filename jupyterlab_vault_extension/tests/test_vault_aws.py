@@ -8,6 +8,8 @@ keeps the real ~/.aws out of reach.
 
 import base64
 import json
+import os
+import pathlib
 import stat
 import subprocess
 import sys
@@ -258,6 +260,21 @@ def test_uninstall_removes_the_old_and_the_new_line_together(tmp_path, monkeypat
     assert path.read_text() == "[profile work]\n"
 
 
+def test_uninstall_removes_a_colon_line_the_migration_wrote(tmp_path, monkeypatch):
+    # botocore accepts `:` too, and the migration quotes the path it writes.
+    line = f'credential_process : "/opt/bin/{OUR_HELPER}" work\n'
+    path = config(tmp_path, monkeypatch, f"[profile work]\n{line}")
+    assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
+    assert path.read_text() == "[profile work]\n"
+
+
+def test_uninstall_removes_a_windows_exe_path_whatever_its_case(tmp_path, monkeypatch):
+    line = f'credential_process = "C:\\Program Files\\vault\\{OUR_HELPER}.EXE" work\n'
+    path = config(tmp_path, monkeypatch, f"[profile work]\n{line}")
+    assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
+    assert path.read_text() == "[profile work]\n"
+
+
 def test_a_foreign_credential_process_stays_and_exits_one(tmp_path, monkeypatch):
     foreign = "credential_process = /opt/bin/other-helper work\n"
     path = config(tmp_path, monkeypatch, f"[profile work]\n{foreign}")
@@ -313,6 +330,19 @@ def test_the_default_config_is_in_the_home(tmp_path, monkeypatch):
     path.write_text(f"[work]\n{OUR_LINE}")
     assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
     assert path.read_text() == "[work]\n"
+
+
+@pytest.mark.parametrize("spelling", ["~/config", "$HOME/config"])
+def test_uninstall_expands_the_config_file_tilde_and_variable(
+        monkeypatch, capsys, spelling):
+    # The AWS CLI expands a variable and then `~` in AWS_CONFIG_FILE; the uninstall
+    # reads the same file the CLI wrote.
+    path = pathlib.Path(os.environ["HOME"]) / "config"
+    path.write_text(f"[profile work]\n{OUR_LINE}")
+    monkeypatch.setenv("AWS_CONFIG_FILE", spelling)
+    assert run_vault(monkeypatch, "vault", "aws", "uninstall", "work") == 0
+    assert path.read_text() == "[profile work]\n"
+    assert "removed credential_process" in capsys.readouterr().err
 
 
 def test_another_sections_line_is_left_alone(tmp_path, monkeypatch, capsys):

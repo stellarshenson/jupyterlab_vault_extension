@@ -2,6 +2,7 @@ import { expect, test } from '@jupyterlab/galata';
 import { spawn } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 /**
@@ -21,6 +22,13 @@ const RECOVERY = 'correct horse battery staple';
 const PORT = process.env.JUPYTER_TEST_PORT || '8888';
 const BASE_URL = `http://localhost:${PORT}`;
 const NOTIFICATIONS_URL = `${BASE_URL}/jupyterlab-notifications-extension/notifications`;
+
+/**
+ * One temporary home for the CLI spawns below: the first-call migration reads and
+ * rewrites HOME, the XDG configuration and the AWS config, so a spawn must never see
+ * the developer's own.
+ */
+const CLI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jlab-vault-cli-'));
 
 test.use({ autoGoto: false });
 
@@ -1830,6 +1838,15 @@ function vaultCli(...args: string[]): Promise<{
 }> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
+    // The first-call migration reads and rewrites these paths as cli.spec.ts's
+    // configEnv does; keeping them under a temporary home leaves the developer's
+    // configuration and vault untouched.
+    HOME: CLI_HOME,
+    XDG_CONFIG_HOME: path.join(CLI_HOME, '.config'),
+    XDG_STATE_HOME: path.join(CLI_HOME, '.state'),
+    XDG_DATA_HOME: path.join(CLI_HOME, '.data'),
+    AWS_CONFIG_FILE: path.join(CLI_HOME, '.aws', 'config'),
+    GIT_CONFIG_NOSYSTEM: '1',
     // The relay the server writes: the test config sets it inside the server only.
     JUPYTERLAB_PASSKEY_RELAY_DIR: path.resolve(
       __dirname,

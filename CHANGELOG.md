@@ -7,6 +7,7 @@
 ### Changed
 
 - The project is renamed from `jupyterlab_passkey_extension` to `jupyterlab_vault_extension`, the npm package and labextension to `@stellarshenson/jupyterlab-vault-extension`, and the command to `jupyterlab-vault`; the `jupyterlab-passkey` command, the `git-credential-jupyterlab-passkey` and `aws-credential-jupyterlab-passkey` helpers and the vault path keep working
+- Upgrading from the old package: uninstall it first with `pip uninstall jupyterlab_passkey_extension` before `pip install jupyterlab_vault_extension`; the renamed distribution does not replace the old one, and both labextensions register the same commands, so leaving the old package installed leaves one package's plugins failing to activate
 - The vault panel names the cookie entry type Web secret: the Add dialog offers Password and Web secret, an entry row shows no icon and its aria-label says Web secret, and the row tooltip shows the type on the line after the name; the stored type stays `cookies`
 - The vault panel's pull preview springs back a little tighter: exp(-8t) cos(19t), settled under 260 ms, from exp(-7t) cos(16t) under 300 ms
 

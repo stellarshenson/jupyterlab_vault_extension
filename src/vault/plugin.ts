@@ -38,14 +38,17 @@ function unlockSecondsOf(settings: ISettingRegistry.ISettings): number {
 
 /**
  * Move the panel to the chosen sidebar now and on every change, and carry the unlock
- * duration from the settings to the panel's unlock requests. The rest of the vault's
- * policy - the reveal window, the shortest unlock password and the rotation period -
- * lives in the server's configuration file, so the page has none of it to send.
+ * duration from the settings to the panel's unlock requests. A change redraws the
+ * panel through `redraw`, so an open cog shows the duration now in effect. The rest
+ * of the vault's policy - the reveal window, the shortest unlock password and the
+ * rotation period - lives in the server's configuration file, so the page has none of
+ * it to send.
  */
 export function connectSettings(
   settings: ISettingRegistry.ISettings,
   dock: (side: Side) => void,
-  api: VaultApi
+  api: VaultApi,
+  redraw?: () => void
 ): void {
   let docked: Side | null = null;
   const apply = (): void => {
@@ -59,7 +62,10 @@ export function connectSettings(
     }
   };
   apply();
-  settings.changed.connect(apply);
+  settings.changed.connect(() => {
+    apply();
+    redraw?.();
+  });
 }
 
 /**
@@ -385,7 +391,12 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
 
     if (settingRegistry) {
       try {
-        connectSettings(await settingRegistry.load(VAULT_PLUGIN_ID), dock, api);
+        connectSettings(
+          await settingRegistry.load(VAULT_PLUGIN_ID),
+          dock,
+          api,
+          () => void panel.refresh()
+        );
         return;
       } catch (e) {
         console.warn('vault: settings unavailable, using defaults', e);

@@ -19,21 +19,21 @@ The four vault policy keys are organisation-controlled: the server administrator
 
 ```json
 {
-  "unlock_minutes": 15,
+  "unlock_minutes": 5,
   "password_min_length": 12,
   "reveal_seconds": 60,
   "rotate_days": 365
 }
 ```
 
-| Setting               | Default | Range     | Effect                                                                                                                             |
-| --------------------- | ------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `unlock_minutes`      | 15      | 1 to 1440 | minutes the server holds the key after an unlock; the 15-minute default is under the NIST SP 800-63B AAL2 idle limit of 30 minutes |
-| `password_min_length` | 12      | 8 to 128  | fewest characters of an unlock password                                                                                            |
-| `reveal_seconds`      | 60      | 0 to 3600 | seconds a tab skips the proof after an unlock or a proof in that tab; 0 asks at every reveal                                       |
-| `rotate_days`         | 365     | 0 to 3650 | days a data key serves before an unlock rotates it; 0 turns automatic rotation off                                                 |
+| Setting               | Default | Range     | Effect                                                                                                                            |
+| --------------------- | ------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `unlock_minutes`      | 5       | 1 to 1440 | minutes the server holds the key after an unlock; the 5-minute default is under the NIST SP 800-63B AAL2 idle limit of 30 minutes |
+| `password_min_length` | 12      | 8 to 128  | fewest characters of an unlock password                                                                                           |
+| `reveal_seconds`      | 60      | 0 to 3600 | seconds a tab skips the proof after an unlock or a proof in that tab; 0 asks at every reveal                                      |
+| `rotate_days`         | 365     | 0 to 3650 | days a data key serves before an unlock rotates it; 0 turns automatic rotation off                                                |
 
-Only the `sidebar` setting remains in the Settings Editor.
+The Settings Editor carries two settings: `sidebar`, which places the panel, and `unlockSeconds`, the panel's unlock duration (30 seconds, 1 minute, 5, 15 or 30 minutes; default 5 minutes). The four policy keys stay in the configuration file.
 
 ### Panel
 

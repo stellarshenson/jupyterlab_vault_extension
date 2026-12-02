@@ -1163,8 +1163,9 @@ LEGACY_AWS_HELPER = "aws-credential-jupyterlab-passkey"
 
 
 def _aws_config():
-    """The AWS config file, as the AWS CLI finds it."""
-    return os.environ.get("AWS_CONFIG_FILE") or os.path.expanduser("~/.aws/config")
+    """The AWS config file, as the AWS CLI finds it: a variable expanded, then `~`."""
+    path = os.environ.get("AWS_CONFIG_FILE") or "~/.aws/config"
+    return os.path.expanduser(os.path.expandvars(path))
 
 
 def _aws_profile(profile):
@@ -1197,23 +1198,39 @@ def cmd_aws_install(a, vault):
     return 0
 
 
+_CREDENTIAL_PROCESS = re.compile(
+    r"^\s*credential_process\s*[=:]\s*(.*)$", re.IGNORECASE)
+
+
 def _credential_process(line):
-    """The value of a credential_process line, or None for any other line."""
-    key, sep, value = line.partition("=")
-    if sep and key.strip().lower() == "credential_process":
-        return value.strip()
-    return None
+    """The value of a credential_process line, or None for any other line. botocore
+    accepts both `=` and `:` after the key."""
+    match = _CREDENTIAL_PROCESS.match(line.rstrip("\r\n"))
+    return match.group(1).strip() if match is not None else None
+
+
+def _first_word(value):
+    """The first word of the value, its quotes removed and backslashes left literal;
+    None when a quoted word is not closed."""
+    if value[:1] in ('"', "'"):
+        end = value.find(value[0], 1)
+        return value[1:end] if end > 0 else None
+    match = re.match(r"\S+", value)
+    return match.group() if match is not None else None
 
 
 def _our_credential_process(value):
-    """Whether the value runs our helper: the basename of its first word is exactly the
-    new or the old name. A value that does not parse, or whose first word differs, is
-    another helper's, even when it holds our name as part of a longer one."""
-    try:
-        words = shlex.split(value)
-    except ValueError:
+    """Whether the value runs our helper: the last path component of its first word,
+    an optional `.exe` suffix ignored whatever its case, is exactly the new or the old
+    name. A value that does not parse, or whose first word differs, is another
+    helper's, even when it holds our name as part of a longer one."""
+    word = _first_word(value)
+    if word is None:
         return False
-    return bool(words) and os.path.basename(words[0]) in (AWS_HELPER, LEGACY_AWS_HELPER)
+    name = re.split(r"[/\\]", word)[-1]
+    if name.lower().endswith(".exe"):
+        name = name[:-4]
+    return name in (AWS_HELPER, LEGACY_AWS_HELPER)
 
 
 def _replace_lines(path, lines):

@@ -1555,7 +1555,8 @@ async function choose<K extends string>(
  */
 export async function unlockWithPair(
   api: VaultApi,
-  slot: ISlot
+  slot: ISlot,
+  seconds: number | null = null
 ): Promise<boolean> {
   const challenge = await api.challenge();
   const { accepted, value } = await askSecret(
@@ -1566,7 +1567,7 @@ export async function unlockWithPair(
   if (!accepted || value === null) {
     return false;
   }
-  await api.unlockPair(value, await passkeyAssertion(slot, challenge));
+  await api.unlockPair(value, await passkeyAssertion(slot, challenge), seconds);
   return true;
 }
 
@@ -1580,7 +1581,8 @@ export async function unlockWithChoice(
   api: VaultApi,
   status: IStatus,
   host: string = location.hostname,
-  fail?: (text: string) => void
+  fail?: (text: string) => void,
+  seconds: number | null = null
 ): Promise<void> {
   const kind = await chooseUnlockMethod(
     {
@@ -1604,7 +1606,7 @@ export async function unlockWithChoice(
     trans.__('Unlock vault')
   );
   if (kind === 'passkey') {
-    await unlockWithPasskey(api, status, host);
+    await unlockWithPasskey(api, status, host, seconds);
   } else if (kind === 'mfa') {
     const { accepted, value } = await askSecret(
       'Enter the unlock password',
@@ -1618,11 +1620,12 @@ export async function unlockWithChoice(
     if (code === null) {
       throw new VaultError(0, 'the unlock was cancelled');
     }
-    await api.unlockPassword(value, code);
+    await api.unlockPassword(value, code, seconds);
   } else if (kind === 'pair') {
     const unlocked = await unlockWithPair(
       api,
-      pairSlot(status.slots) as ISlot
+      pairSlot(status.slots) as ISlot,
+      seconds
     ).catch(e => {
       // The page says the server's refusal too: a challenge lives 600 s and the CLI
       // waits 120 s by default, so the refusal of one that expired reaches no CLI.
@@ -1644,7 +1647,7 @@ export async function unlockWithChoice(
     if (!accepted || value === null) {
       throw new VaultError(0, 'the unlock was cancelled');
     }
-    await api.unlockRecovery(value);
+    await api.unlockRecovery(value, seconds);
   } else {
     throw new VaultError(0, 'the unlock was cancelled');
   }

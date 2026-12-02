@@ -759,7 +759,12 @@ export class VaultPanel extends Widget {
     return this._act(async () => {
       // Only the locked view offers this, and it renders from a status already read.
       await shareUnlock(() =>
-        unlockWithPasskey(this._api, this._status as IStatus, this._host)
+        unlockWithPasskey(
+          this._api,
+          this._status as IStatus,
+          this._host,
+          this._api.unlockSeconds
+        )
       );
     });
   }
@@ -782,14 +787,16 @@ export class VaultPanel extends Widget {
       // A vault written by 1.1.28 to 1.1.31 can hold a password and no app.
       const code = s.authenticator ? await askUnlockCode() : undefined;
       if (code !== null) {
-        await this._api.unlockPassword(value, code);
+        await this._api.unlockPassword(value, code, this._api.unlockSeconds);
       }
     });
   }
 
   /** Unlock with Password and passkey: the password, then the passkey. */
   private _unlockPair(slot: ISlot): Promise<void> {
-    return this._act(() => unlockWithPair(this._api, slot));
+    return this._act(() =>
+      unlockWithPair(this._api, slot, this._api.unlockSeconds)
+    );
   }
 
   /**
@@ -933,7 +940,7 @@ export class VaultPanel extends Widget {
         'Unlock vault'
       );
       if (accepted && value !== null) {
-        await this._api.unlockRecovery(value);
+        await this._api.unlockRecovery(value, this._api.unlockSeconds);
       }
     });
   }
@@ -1316,7 +1323,11 @@ export class VaultPanel extends Widget {
     const target =
       nodes.find(
         node =>
-          node.dataset.focusKey === key && !(node as HTMLButtonElement).disabled
+          node.dataset.focusKey === key &&
+          !(node as HTMLButtonElement).disabled &&
+          // A folded section's rows stay rendered but are inert: the browser
+          // refuses focus there, so the fallback below must take over.
+          node.closest('[inert]') === null
       ) ?? (this._filter.isConnected ? this._filter : this._refreshButton);
     // A row can sit outside its viewport's scroll position: bringing it into view
     // would move a scrollbar a redraw must leave alone.
@@ -1695,7 +1706,14 @@ export class VaultPanel extends Widget {
   private _springBack(): void {
     this._pullTimer = null;
     const from = this._pull.amount;
-    if (from <= 0 || this._folding) {
+    if (this._folding) {
+      return;
+    }
+    if (from <= 0) {
+      // A late let-go re-armed the spring in its negative half, where no frame runs:
+      // settle the pull here, or the swipe would defer every refresh forever.
+      this._pull = { from: -1, to: -1, amount: 0 };
+      this._flushRedraw();
       return;
     }
     const start = Date.now();

@@ -206,8 +206,9 @@ export class VaultApi {
   constructor(private readonly _settings: ServerConnection.ISettings) {}
 
   /**
-   * The unlock duration the Passkey Vault settings choose, in seconds, sent with every
-   * unlock; null sends none, and the server uses its configured duration.
+   * The unlock duration the Passkey Vault settings choose, in seconds: the panel sends
+   * it with each unlock it starts; a CLI or helper step from a notification sends
+   * none, and the server uses its configured duration.
    */
   unlockSeconds: number | null = null;
 
@@ -243,10 +244,17 @@ export class VaultApi {
     return this._call('init', 'POST', { recovery });
   }
 
-  unlockRecovery(recovery: string): Promise<IStatus> {
+  unlockRecovery(
+    recovery: string,
+    seconds: number | null = null
+  ): Promise<IStatus> {
     return this._proving(
       this._status(
-        this._call<IStatus>('unlock', 'POST', this._unlockBody({ recovery }))
+        this._call<IStatus>(
+          'unlock',
+          'POST',
+          this._unlockBody({ recovery }, seconds)
+        )
       )
     );
   }
@@ -256,25 +264,33 @@ export class VaultApi {
    * method. A vault written by 1.1.28 to 1.1.31 can hold a password and no app, and
    * takes no code.
    */
-  unlockPassword(password: string, code?: string): Promise<IStatus> {
+  unlockPassword(
+    password: string,
+    code?: string,
+    seconds: number | null = null
+  ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ password, code })
+          this._unlockBody({ password, code }, seconds)
         )
       )
     );
   }
 
-  unlockPasskey(credId: string, prf: string): Promise<IStatus> {
+  unlockPasskey(
+    credId: string,
+    prf: string,
+    seconds: number | null = null
+  ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ cred_id: credId, prf })
+          this._unlockBody({ cred_id: credId, prf }, seconds)
         )
       )
     );
@@ -284,13 +300,17 @@ export class VaultApi {
    * Password and passkey: the password, and the passkey's signature over the challenge
    * `challenge()` gave. The server keeps the key only when the signature verifies.
    */
-  unlockPair(password: string, assertion: IAssertion): Promise<IStatus> {
+  unlockPair(
+    password: string,
+    assertion: IAssertion,
+    seconds: number | null = null
+  ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ password, assertion })
+          this._unlockBody({ password, assertion }, seconds)
         )
       )
     );
@@ -417,11 +437,12 @@ export class VaultApi {
     return result;
   }
 
-  /** An unlock body carrying the chosen duration, when this client has one. */
-  private _unlockBody(body: Record<string, unknown>): Record<string, unknown> {
-    return this.unlockSeconds === null
-      ? body
-      : { ...body, seconds: this.unlockSeconds };
+  /** An unlock body carrying the caller's chosen duration; null sends none. */
+  private _unlockBody(
+    body: Record<string, unknown>,
+    seconds: number | null
+  ): Record<string, unknown> {
+    return seconds === null ? body : { ...body, seconds };
   }
 
   /** `request`, whose success is an unlock or an accepted proof of this tab. */

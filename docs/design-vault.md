@@ -34,7 +34,7 @@ This section states what the vault is and which parts take part in it. The vault
 - **One owner of the file** - only the Jupyter server process reads and writes the vault file; every client calls its REST API
 - **Three clients** - the `jupyterlab-vault vault` CLI, the Python `Vault` class and the sidebar panel
 - **Four ways in** - a passkey added for the hostname of the browser tab, the unlock password together with a code of the authenticator app, an unlock password together with a passkey that has no PRF, or the recovery passphrase
-- **One unlock for all clients** - an unlock keeps the data key for the unlock duration (default 15 minutes), and the CLI, the Python class and the panel all use that one unlock
+- **One unlock for all clients** - an unlock keeps the data key for the unlock duration (default 5 minutes), and the CLI, the Python class and the panel all use that one unlock
 - **Passkey steps run in the tab** - WebAuthn runs only in a browser tab after a click, so the CLI and the Python class raise a notification, and its button starts the passkey step in the tab. The notification starts with the asking project, `**<caller>**:`, entry name bold (see the [CLI reference](cli-reference.md)); the name is the caller's statement, not a proof
 
 ```mermaid
@@ -308,9 +308,9 @@ The server keeps the data key in the first key holder that works on the host, tr
 
 This subsection covers how long a key stays and what removes it earlier.
 
-- **Duration** - the `unlock_minutes` key, 1 to 1,440 minutes, default 15
+- **Duration** - the `unlock_minutes` key, 1 to 1,440 minutes, default 5
 - **Storage** - the server reads `unlock_minutes`, `password_min_length`, `reveal_seconds` and `rotate_days` from `$XDG_STATE_HOME/jupyterlab-passkey/vault-config.json` on each read; an absent or invalid key uses its default (section 11)
-- **When it applies** - at the next unlock from any client; a key already held keeps its expiry
+- **When it applies** - at the next unlock; the CLI and the Python class use `unlock_minutes`, and a panel unlock uses its `unlockSeconds` setting bounded by the server's maximum; a key already held keeps its expiry
 - **Lock** - `vault lock`, `Vault.lock()` or the panel's Lock button removes the key from the holder
 - **Server restart** - with keyctl or gpg-agent the key can stay held after a restart until the duration ends; with the memory holder a restart locks the vault
 
@@ -416,7 +416,7 @@ This section lists the endpoints. Each is `<base_url>/jupyterlab-vault-extension
 | POST   | `config`           | `unlock_minutes`, `password_min_length`, `reveal_seconds`                                                                                                              | 204                                                                                                                                                                                                 |
 | POST   | `challenge`        | -                                                                                                                                                                      | `challenge`                                                                                                                                                                                         |
 | POST   | `init`             | `recovery`                                                                                                                                                             | 204                                                                                                                                                                                                 |
-| POST   | `unlock`           | `recovery`, or `password` and `code`, or `password` and `assertion`, or `cred_id` and `prf`                                                                            | state                                                                                                                                                                                               |
+| POST   | `unlock`           | `recovery`, or `password` and `code`, or `password` and `assertion`, or `cred_id` and `prf`; `seconds` (whole seconds 1 to 86,400; else the configured duration)       | state                                                                                                                                                                                               |
 | POST   | `lock`             | -                                                                                                                                                                      | 204                                                                                                                                                                                                 |
 | POST   | `entries`          | `name`, `fields`; a cookie entry has `fields.type` `cookies` and `fields.cookies`, the pasted text, read with `fields.url`                                             | 204                                                                                                                                                                                                 |
 | PATCH  | `entries`          | `name`, `fields`; only the fields given change; `fields.cookies` replaces the cookies and the headers, read with `fields.url` or the entry's url                       | 204                                                                                                                                                                                                 |
@@ -434,7 +434,7 @@ This section lists the endpoints. Each is `<base_url>/jupyterlab-vault-extension
 | POST   | `mfa`              | `password`, `secret` (the setup key), `code`, `proof`                                                                                                                  | 204                                                                                                                                                                                                 |
 | POST   | `mfa-remove`       | -                                                                                                                                                                      | 204                                                                                                                                                                                                 |
 
-- **State** - `initialized`, `unlocked`, `remaining` seconds, `holder` with its capabilities, slot fields without the wrapped keys, salts and the sealed public key, `authenticator` with the date the app was added or null, `settings`, `path`, `revision`
+- **State** - `initialized`, `unlocked`, `remaining` seconds (also as `remaining_seconds`), `holder` with its capabilities, slot fields without the wrapped keys, salts and the sealed public key, `authenticator` with the date the app was added or null, `settings`, `path`, `revision`
 - **A proof's keys** - `cred_id` and `prf`, or `current` (the recovery passphrase), or `code`, or `assertion` (a passkey with no PRF: `cred_id`, `client_data`, `authenticator_data` and `signature`, base64url), or for a `reveal` only `password` (the unlock password); `proof` is an object of the same keys. A `reveal` with none of them is the plain read: the CLI's `vault get`, and the panel's eye in the tab's `reveal_seconds` window. A `reveal` on a locked vault answers 423, whatever the proof
 - **`passkeys-remove`** - it also removes Password and passkey for its `cred_id`
 - **`rename`** - 409 for a new name that exists, 404 for a missing entry, and 400 with code `invalid` for the entry's own name; see [3.4 Writes](#3.4-Writes)
@@ -550,17 +550,18 @@ This section states what the vault does not protect against.
 
 ## 11. Configuration
 
-This section lists the settings and environment variables of the vault. The server reads the environment variables, so they are set where the server starts. The four policy keys, `unlock_minutes`, `password_min_length`, `reveal_seconds` and `rotate_days`, are read from `$XDG_STATE_HOME/jupyterlab-passkey/vault-config.json` on each call, and an absent or invalid key uses its default; only `sidebar` remains a JupyterLab setting in the Settings Editor.
+This section lists the settings and environment variables of the vault. The server reads the environment variables, so they are set where the server starts. The four policy keys, `unlock_minutes`, `password_min_length`, `reveal_seconds` and `rotate_days`, are read from `$XDG_STATE_HOME/jupyterlab-passkey/vault-config.json` on each call, and an absent or invalid key uses its default; `sidebar` and `unlockSeconds` are JupyterLab settings in the Settings Editor.
 
 | Setting                           | Default                                        | Effect                                                                                         |
 | --------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `JUPYTERLAB_PASSKEY_VAULT`        | `$XDG_DATA_HOME/jupyterlab-passkey/vault.json` | path of the vault file                                                                         |
 | `JUPYTERLAB_PASSKEY_VAULT_HOLDER` | `auto`                                         | pins the key holder                                                                            |
 | `XDG_STATE_HOME`                  | `~/.local/state`                               | parent of the gpg-agent home and of `vault-config.json`                                        |
-| `unlock_minutes`                  | 15                                             | unlock duration in minutes, 1 to 1,440                                                         |
+| `unlock_minutes`                  | 5                                              | unlock duration in minutes, 1 to 1,440                                                         |
 | `password_min_length`             | 12                                             | fewest characters of an unlock password, 8 to 128                                              |
 | `reveal_seconds`                  | 60                                             | reveal window in seconds after an unlock or a proof in the tab, 0 to 3,600; 0 asks every time  |
 | `rotate_days`                     | 365                                            | days a data key serves before an unlock rotates it, 0 to 3,650; 0 turns automatic rotation off |
 | `sidebar`                         | `right`                                        | sidebar that holds the panel                                                                   |
+| `unlockSeconds`                   | 300                                            | the panel's unlock duration in seconds: 30, 60, 300, 900 or 1,800                              |
 
 The old `JLAB_PASSKEY_VAULT` and `JLAB_PASSKEY_VAULT_HOLDER` names are still read, after the new names.
