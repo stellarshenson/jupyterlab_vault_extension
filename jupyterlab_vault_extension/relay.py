@@ -318,11 +318,17 @@ def _key_desc(nonce, kind):
 def _keyctl(args, input_bytes=None):
     """Run `keyctl <args>`. The payload, when there is one, rides stdin - never argv,
     so a secret is not exposed in the process list. Returns the CompletedProcess."""
-    return subprocess.run(
-        ["keyctl", *args],
-        input=input_bytes,
-        capture_output=True,
-    )
+    argv = ["keyctl", *args]
+    try:
+        return subprocess.run(argv, input=input_bytes, capture_output=True)
+    except OSError as e:
+        # The probe checks the PATH, but a forced backend or a binary removed between
+        # the probe and this call must still answer. Every caller reads a non-zero
+        # returncode, so report the missing binary as a failed call - rc 127, the
+        # shell's "not found" - instead of letting the exception escape.
+        return subprocess.CompletedProcess(
+            argv, 127, b"", str(e).encode("utf-8", "replace")
+        )
 
 
 def _keyctl_possess():

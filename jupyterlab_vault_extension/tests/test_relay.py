@@ -113,6 +113,25 @@ def test_reference_scheme_per_backend(monkeypatch):
     assert relay.reference(NONCE, "pass") == f"keyctl:jlab-passkey:{NONCE}.pass"
 
 
+def test_missing_keyctl_binary_answers_as_a_failed_call(monkeypatch, tmp_path):
+    # The probe checks the PATH, but a forced backend - or a binary removed between the
+    # probe and the call - must still answer. Callers already read a non-zero keyctl
+    # exit, so a missing binary is answered as the shell's "not found" (rc 127) rather
+    # than letting FileNotFoundError escape reference().
+    monkeypatch.setenv("JUPYTERLAB_PASSKEY_RELAY_DIR", str(tmp_path))
+    monkeypatch.setattr(relay, "_backend_cache", "keyctl")
+
+    def missing(cmd, *a, **kw):
+        raise FileNotFoundError(2, "No such file or directory", cmd[0])
+
+    monkeypatch.setattr(relay.subprocess, "run", missing)
+
+    assert relay._keyctl_search(relay._key_desc(NONCE, "pass")) is None
+    # No shm relay exists, so the keyctl handle is the answer even though the keyring
+    # cannot be read.
+    assert relay.reference(NONCE, "pass") == f"keyctl:jlab-passkey:{NONCE}.pass"
+
+
 def _fake_keyctl_runner(timeout_rc=0, padd_rc=0, kid=b"4242"):
     """A subprocess.run stand-in answering each keyctl subcommand, so _keyctl_stage can
     be driven with no kernel keyring. Records every argv for assertions."""
