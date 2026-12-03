@@ -2,6 +2,16 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.19] - 2026-12-03
+
+### Changed
+
+- The Settings Editor page is named Vault Extension, in place of Passkey Vault: the schema title, its icon label, the settings-link query and the tests that assert them
+
+### Fixed
+
+- The line under the vault panel's status row uses the standard inter-section colour, the same as every other divider, in place of the darker border colour
+
 ## [1.2.18] - 2026-12-03
 
 ### Added
