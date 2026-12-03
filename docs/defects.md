@@ -1290,6 +1290,11 @@ The vault sidebar panel, its dialogs and styles
   - test-tags: UNIT, E2E
   - log: 2026-12-02T00:33:53Z @kj added
   - log: 2026-12-02T02:08:24Z @kj closed
+- [x] `DEF-PANEL-144-PRESSADD-RACE` **Galata pressAdd loses the race with the previous save** - MINOR; pressAdd clicks Add an entry while the panel is still aria-busy from the previous Save; _add returns early, no kind dialog opens, and the test times out. Fix: wait for the panel not to be busy before the click.
+  - evidence: pressAdd waits for aria-busy to clear before clicking Add; Category test 3/3 repeats green and the full local Galata suite 77 passed 0 failed on the rebuilt install, log tmp/workflows/galata-pressadd-race/suite.log, 2026-12-03
+  - repro: run the Category field test locally; the third pressAdd clicks Add while the previous Save's _act holds the panel busy, the click is ignored, and the data-method click times out at vault.spec.ts:218
+  - log: 2026-12-03T14:48:14Z @kj added
+  - log: 2026-12-03T15:02:53Z @kj closed
 
 ## Lint `LINT`
 

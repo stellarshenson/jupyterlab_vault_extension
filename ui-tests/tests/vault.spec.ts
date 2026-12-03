@@ -213,6 +213,10 @@ async function pressAdd(
   page: any,
   kind: 'login' | 'cookies' = 'login'
 ): Promise<void> {
+  // A click on Add is ignored while the previous Save still holds the panel busy.
+  await expect(panel(page)).not.toHaveAttribute('aria-busy', 'true', {
+    timeout: 20000
+  });
   await panel(page).getByRole('button', { name: 'Add an entry' }).click();
   const dialog = page.locator('.jp-Dialog');
   await dialog.locator(`button[data-method="${kind}"]`).click();
