@@ -542,6 +542,104 @@ async def test_a_reveal_takes_the_recovery_passphrase_as_its_proof(jp_fetch, vau
         assert secret not in caplog.text
 
 
+# --------------------------------------------------------------------------- #
+# entry export
+# --------------------------------------------------------------------------- #
+
+
+async def test_an_export_answers_the_whole_login_entry_and_marks_it_used(
+        jp_fetch, vault_env, entry_clock):
+    await init(jp_fetch)
+    await add(jp_fetch, username="me", url="https://github.com", category="infra",
+              notes="a note")
+    entry_clock.stamp = "2026-01-02T03:05:06Z"
+    entry = (await call(jp_fetch, "export", {"name": "github/api"}))["entry"]
+    assert {k: entry[k] for k in ("name", "username", "url", "category", "notes",
+                                 "password", "type")} == {
+        "name": "github/api", "username": "me", "url": "https://github.com",
+        "category": "infra", "notes": "a note", "password": SECRET, "type": "login"}
+    assert entry["created"] == entry["updated"] == "2026-01-02T03:04:05Z"
+    # The read marks the entry used, as the reveal does; the list is where it shows.
+    [listed] = (await call(jp_fetch, "entries", method="GET"))["entries"]
+    assert listed["used"] == "2026-01-02T03:05:06Z"
+    assert "password" not in listed
+
+
+async def test_every_proof_the_reveal_takes_also_reads_an_export(jp_fetch, vault_env, clock):
+    # The reveal's proofs: the recovery passphrase, a passkey's PRF, a code with an
+    # authenticator app, the unlock password, and a Password-and-passkey assertion.
+    from .test_vault_webauthn import Authenticator, PAIR_PASSWORD, RP, b64u
+
+    await init(jp_fetch)
+    await add(jp_fetch)
+    await call(jp_fetch, "passkeys", {"cred_id": "c1", "rp_id": "h", "prf_salt": "s",
+                                      "prf": PRF, "proof": {"current": PASS}})
+    await add_mfa(jp_fetch, clock)
+    a = Authenticator()
+    challenge = (await call(jp_fetch, "challenge"))["challenge"]
+    await call(jp_fetch, "password-passkey", {
+        "password": PAIR_PASSWORD, "cred_id": b64u(a.cred.encode()), "rp_id": RP,
+        "registration": a.registration(challenge), "label": "laptop",
+        "assertion": a.assertion(challenge), "proof": {"current": PASS}})
+    for proof in ({"current": PASS},
+                  {"cred_id": "c1", "prf": PRF},
+                  {"code": clock.code()},
+                  {"password": UNLOCK},
+                  {"assertion": a.assertion((await call(jp_fetch, "challenge"))["challenge"])}):
+        entry = (await call(jp_fetch, "export", {"name": "github/api", **proof}))["entry"]
+        assert entry["password"] == SECRET and entry["type"] == "login"
+
+
+async def test_an_export_refuses_a_wrong_proof(jp_fetch, vault_env, clock):
+    await init(jp_fetch)
+    await add(jp_fetch)
+    body = {"name": "github/api"}
+    assert await fails(jp_fetch, "export", {**body, "current": PASS + "x"}) == (
+        403, "wrong recovery passphrase")
+    await call(jp_fetch, "passkeys", {"cred_id": "c1", "rp_id": "h", "prf_salt": "s",
+                                      "prf": PRF, "proof": {"current": PASS}})
+    wrong = base64.urlsafe_b64encode(bytes(32)).rstrip(b"=").decode()
+    assert await fails(jp_fetch, "export", {**body, "cred_id": "c1", "prf": wrong}) == (
+        403, "the passkey did not open the vault")
+    await add_mfa(jp_fetch, clock)
+    assert await fails(jp_fetch, "export", {**body, "code": "000000"}) == (403, "wrong code")
+    assert await fails(jp_fetch, "export", {**body, "password": UNLOCK + "x"}) == (
+        403, "wrong unlock password")
+
+
+async def test_an_export_of_a_locked_vault_answers_locked_with_and_without_a_proof(
+        jp_fetch, vault_env):
+    await init(jp_fetch)
+    await add(jp_fetch)
+    await call(jp_fetch, "lock")
+    locked = (423, "the vault is locked")
+    assert await fails(jp_fetch, "export", {"name": "github/api"}) == locked
+    assert await fails(jp_fetch, "export", {"name": "github/api", "current": PASS}) == locked
+    assert (await call(jp_fetch, "status", method="GET"))["unlocked"] is False
+
+
+async def test_an_export_of_a_missing_entry_is_404(jp_fetch, vault_env):
+    await init(jp_fetch)
+    for body in ({"name": "missing/x"}, {"name": "missing/x", "current": PASS}):
+        code, error = await fails(jp_fetch, "export", body)
+        assert code == 404 and error.startswith("no entry named 'missing/x'")
+
+
+async def test_an_export_of_a_cookie_entry_carries_every_value_and_the_headers(
+        jp_fetch, vault_env):
+    from .test_vault_cookies import KEPT, fixture
+
+    await init(jp_fetch)
+    await call(jp_fetch, "entries", {"name": "site/app", "fields": {
+        "type": "cookies", "url": "https://app.example.com",
+        "cookies": fixture("chrome-curl-bash-headers.txt")}})
+    entry = (await call(jp_fetch, "export", {"name": "site/app"}))["entry"]
+    assert entry["type"] == "cookies" and entry["url"] == "https://app.example.com"
+    assert {c["name"]: c["value"] for c in entry["cookies"]} == {
+        "sid": "s%3Aab.c%2F", "tok": "eyJhbGc=="}
+    assert entry["headers"] == KEPT
+
+
 async def test_a_passkey_is_registered_only_with_a_proof(jp_fetch, vault_env):
     # A passkey opens the vault and proves a recovery change, so an unlocked vault is
     # not enough to add one over the API: the proof comes with the request.

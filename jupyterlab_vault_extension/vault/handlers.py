@@ -44,6 +44,15 @@ def _reveal(s, body):
     return {"value": s.read(body.get("name"), body.get("field") or None)}
 
 
+def _export(s, body):
+    # The whole entry, dispatched as `_reveal` is: with a proof only the proofs the
+    # reveal takes; without, the plain read of the unlocked vault.
+    if any(k in body for k in PROOFS):
+        proof = {k: body[k] for k in ("cred_id", *PROOFS) if k in body}
+        return {"entry": s.export_proven(body.get("name"), proof)}
+    return {"entry": s.export_entry(body.get("name"))}
+
+
 def _generate(s, args):
     try:
         length = int(args.get("length", GENERATE_LENGTH))
@@ -69,6 +78,7 @@ _POST = {
     "rename": lambda s, b: s.rename(b.get("name"), b.get("new_name")),
     "cookies-parse": lambda s, b: s.parse_cookies(b.get("text"), b.get("url")),
     "reveal": _reveal,
+    "export": _export,
     "proof-check": lambda s, b: s.check_recovery(b.get("current")),
     "stage": lambda s, b: {"nonce": s.stage(b.get("name"), b.get("field") or None, b.get("kind"))},
     "import": lambda s, b: s.import_entries(b.get("entries")),

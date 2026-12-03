@@ -158,6 +158,12 @@ def _check_fields(fields):
     return clean
 
 
+def _exported(entry):
+    """The whole stored entry as an export answers it. `type` is always named, as the
+    list names it, so a login entry written before types reads as login."""
+    return {**entry, "type": entry.get("type", "login")}
+
+
 def _jar(text, url):
     """The cookies read from pasted `text` as the entry stores them, the origin of the URL
     a cURL or fetch copy carries, or None, and the headers that copy keeps; the cookies and
@@ -781,13 +787,35 @@ class VaultService:
         self._dek()
         name = _check_name(name)
         doc = store.load(store.vault_path())
-        if isinstance(proof, dict) and "code" in proof:
-            dek = self._code_dek(doc, proof["code"])
-        else:
-            dek = store.open_data_key(doc, self._proven_root(doc, proof, reveal=True))
-        value = self._find(store.read_entries(doc, dek), name).get("password", "")
+        value = self._find(store.read_entries(doc, self._proven_dek(doc, proof)),
+                           name).get("password", "")
         self._mark_used(name)
         return value
+
+    def _proven_dek(self, doc, proof):
+        """The data key a proof sent with a request gives: a code through the held data
+        key; any root-bearing proof opens the file's data key itself."""
+        if isinstance(proof, dict) and "code" in proof:
+            return self._code_dek(doc, proof["code"])
+        return store.open_data_key(doc, self._proven_root(doc, proof, reveal=True))
+
+    def export_entry(self, name):
+        """The whole stored entry, secret values included, on an unlocked vault: the
+        panel's Copy in the reveal window its tab's unlock or proof started."""
+        name = _check_name(name)
+        entry = self._find(self._entries(), name)
+        self._mark_used(name)
+        return _exported(entry)
+
+    def export_proven(self, name, proof):
+        """The whole stored entry, secret values included, read with the data key the
+        proof gives, as `reveal_proven` reads a password."""
+        self._dek()
+        name = _check_name(name)
+        doc = store.load(store.vault_path())
+        entry = self._find(store.read_entries(doc, self._proven_dek(doc, proof)), name)
+        self._mark_used(name)
+        return _exported(entry)
 
     def stage(self, name, field, kind):
         """Put a value in a one-shot relay for the existing copy or show flow."""

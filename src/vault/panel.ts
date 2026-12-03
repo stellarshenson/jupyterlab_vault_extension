@@ -2,16 +2,25 @@ import { Notification } from '@jupyterlab/apputils';
 
 import {
   addIcon,
+  copyIcon,
+  deleteIcon,
+  editIcon,
   filterIcon,
+  folderIcon,
   lockIcon,
   refreshIcon,
   settingsIcon,
-  LabIcon
+  LabIcon,
+  MenuSvg
 } from '@jupyterlab/ui-components';
+
+import { CommandRegistry } from '@lumino/commands';
 
 import { Message } from '@lumino/messaging';
 
 import { Widget } from '@lumino/widgets';
+
+import { writeClipboard } from '../copy';
 
 import { askSecret } from '../passphrase';
 
@@ -33,6 +42,7 @@ import {
   ADD_MFA,
   askNewPassword,
   askProof,
+  askRevealProof,
   askUnlockCode,
   chooseEntryType,
   chooseFirstMethod,
@@ -417,6 +427,14 @@ export class VaultPanel extends Widget {
       // With no fold and no pull, the frame that runs is a glide's.
       if (!this._folding && this._pull.from === -1) {
         this._stopSpring();
+      }
+    });
+    this._contextMenu = this._rowMenu();
+    // A closing menu removes its focused item from the page: the row that opened it
+    // takes focus back, as the category menu returns focus to its toggle.
+    this._contextMenu.aboutToClose.connect(() => {
+      if (this._menuEntryName !== null) {
+        this._restoreFocus(`row:${this._menuEntryName}`);
       }
     });
     this._render();
@@ -1021,6 +1039,29 @@ export class VaultPanel extends Widget {
     });
   }
 
+  /**
+   * Copy the whole entry as indented JSON, under the eye's proof rules: none in
+   * this tab's reveal window, otherwise a passkey and then a typed proof. A
+   * cancelled proof copies nothing. A refused clipboard write leaves its own
+   * recovery notification and resolves false, so no success toast contradicts it.
+   */
+  private _copy(entry: IEntry): Promise<void> {
+    return this._act(async () => {
+      // Only the unlocked view offers the menu, and it renders from a status read.
+      const proof = await askRevealProof(
+        this._api,
+        this._status as IStatus,
+        this._host,
+        'Copy JSON'
+      );
+      if (proof === null) {
+        return false;
+      }
+      const data = await this._api.exportEntry(entry.name, proof);
+      return writeClipboard(JSON.stringify(data, null, 2), entry.name);
+    }, `Copied ${entry.name}`);
+  }
+
   /** The entry's popup, then the Edit or Delete chosen there. */
   private async _open(entry: IEntry): Promise<void> {
     // The popup opens only in the unlocked view, which renders from a status read.
@@ -1161,6 +1202,8 @@ export class VaultPanel extends Widget {
   // -- rendering ------------------------------------------------------------
 
   private _render(): void {
+    // Before the focus is read: a redraw rebuilds the rows the open menu acts on.
+    this._contextMenu.close();
     const focus = this._focusKey();
     // The body and the list are kept; the sections are replaced, so their positions
     // are read before the redraw and put back after it.
@@ -2087,6 +2130,28 @@ export class VaultPanel extends Widget {
       this.node.classList.toggle('jp-mod-mouseOpened', event.detail > 0);
       void this._open(e);
     });
+    line.addEventListener('contextmenu', event => {
+      // The row menu stands in for the browser's popup, which would cover it.
+      event.preventDefault();
+      if (this._busy) {
+        return;
+      }
+      this._openRowMenu(e.name, event.clientX, event.clientY);
+    });
+    line.addEventListener('keydown', event => {
+      // The two keyboard routes to the row menu, anchored at the row's bottom edge.
+      if (
+        event.key === 'ContextMenu' ||
+        (event.shiftKey && event.key === 'F10')
+      ) {
+        event.preventDefault();
+        if (this._busy) {
+          return;
+        }
+        const rect = line.getBoundingClientRect();
+        this._openRowMenu(e.name, rect.left, rect.bottom);
+      }
+    });
     this._paintAge(e, line);
     return line;
   }
@@ -2138,6 +2203,84 @@ export class VaultPanel extends Widget {
       !!e.cookies?.length &&
       e.cookies.every(c => cookieExpired(c))
     );
+  }
+
+  // -- row context menu -----------------------------------------------------
+
+  /** Open the row menu at `x`, `y`; a running action owns the panel. */
+  private _openRowMenu(name: string, x: number, y: number): void {
+    if (this._busy) {
+      return;
+    }
+    this._menuEntryName = name;
+    this._contextMenu.open(x, y);
+  }
+
+  /**
+   * The entry a row-menu command acts on: the row that opened the menu, looked up
+   * by name in the list last read - a redraw or a rename meanwhile leaves nothing
+   * to act on - and only while the vault is unlocked.
+   */
+  private _menuTarget(): IEntry | undefined {
+    return this._status?.unlocked
+      ? this._entries.find(e => e.name === this._menuEntryName)
+      : undefined;
+  }
+
+  /**
+   * The rows' context menu, on the panel's own command registry: Open and Edit are
+   * the popup's actions, Copy JSON exports the entry and Delete, alone in its group
+   * under a separator, asks the popup's confirmation. A menu item whose entry is
+   * gone acts on nothing.
+   */
+  private _rowMenu(): MenuSvg {
+    const commands = new CommandRegistry();
+    const add = (
+      id: string,
+      label: string,
+      icon: LabIcon,
+      run: (entry: IEntry) => void,
+      className?: string
+    ): void => {
+      commands.addCommand(id, {
+        label,
+        icon,
+        className,
+        describedBy: { args: {} },
+        execute: () => {
+          const entry = this._menuTarget();
+          if (entry) {
+            run(entry);
+          }
+        }
+      });
+    };
+    add('passkey-vault:row-open', 'Open', folderIcon, entry => {
+      void this._open(entry);
+    });
+    add('passkey-vault:row-edit', 'Edit', editIcon, entry => {
+      void this._edit(entry);
+    });
+    add('passkey-vault:row-copy', 'Copy JSON', copyIcon, entry => {
+      void this._copy(entry);
+    });
+    add(
+      'passkey-vault:row-delete',
+      'Delete',
+      deleteIcon,
+      entry => {
+        void this._delete(entry);
+      },
+      'jp-PasskeyVaultContextMenu-danger'
+    );
+    const menu = new MenuSvg({ commands });
+    menu.addClass('jp-PasskeyVaultContextMenu');
+    menu.addItem({ command: 'passkey-vault:row-open' });
+    menu.addItem({ command: 'passkey-vault:row-edit' });
+    menu.addItem({ command: 'passkey-vault:row-copy' });
+    menu.addItem({ type: 'separator' });
+    menu.addItem({ command: 'passkey-vault:row-delete' });
+    return menu;
   }
 
   /** The cookie form's preview: the server reads the paste and writes nothing. */
@@ -2436,9 +2579,12 @@ export class VaultPanel extends Widget {
   private readonly _gutterProbe: HTMLDivElement;
   private readonly _filter: HTMLInputElement;
   private readonly _list: HTMLDivElement;
+  private readonly _contextMenu: MenuSvg;
   private _status: IStatus | null = null;
   private _readAt = 0;
   private _entries: IEntry[] = [];
+  /** The entry name the open row menu acts on, as last read. */
+  private _menuEntryName: string | null = null;
   private _view: 'main' | 'settings' = 'main';
   private _filterShown = false;
   /** The category open at rest; a filter change keeps it while it has matches. */

@@ -50,10 +50,22 @@ jest.mock('@jupyterlab/ui-components', () => {
   const icon = { element: () => document.createElement('span') };
   return {
     addIcon: icon,
+    copyIcon: icon,
+    deleteIcon: icon,
+    editIcon: icon,
     filterIcon: icon,
+    folderIcon: icon,
     lockIcon: icon,
     refreshIcon: icon,
     settingsIcon: icon,
+    MenuSvg: class {
+      readonly aboutToClose = { connect: () => undefined };
+      constructor(_options: any) {}
+      addClass(): void {}
+      addItem(): void {}
+      open(): void {}
+      close(): void {}
+    },
     LabIcon: class {
       element() {
         return document.createElement('span');

@@ -41,7 +41,7 @@ EXPECTED_CALL_SITES = 12
 # The number of rendered texts. A ternary branch or a helper caller contributes a
 # row of its own, so a dropped row is a text no longer checked. New notification:
 # add its row and raise this number with EXPECTED_CALL_SITES.
-EXPECTED_ROWS = 39
+EXPECTED_ROWS = 40
 
 # A visibly fake caller, so no assertion depends on the developer's directory.
 FAKE_CALLER = "example-project"
@@ -49,7 +49,7 @@ FAKE_CALLER = "example-project"
 # Substitutions a notification text may take. A label, an entry name or a display
 # prompt is user data that is meant to be shown; a secret value, a code or a
 # passphrase is not, and a new substitution outside this set fails the text test.
-ALLOWED_SUBSTITUTIONS = {"a.label", "a.name", "name", "prompt", "label"}
+ALLOWED_SUBSTITUTIONS = {"a.label", "a.name", "entry.name", "name", "prompt", "label"}
 
 
 @dataclass(frozen=True)
@@ -390,7 +390,7 @@ SITES: tuple[Site, ...] = (
         ),
     ),
     Site(
-        key=f"{COPY_TS}:144",
+        key=f"{COPY_TS}:160",
         kind="page",
         helper="",
         rows=(
@@ -399,13 +399,13 @@ SITES: tuple[Site, ...] = (
                 label="", type="warning", auto_close=False, action=False,
                 entry_name=False, verb="refused", obj="Clipboard",
                 origin="literal first argument of Notification.emit",
-                message=Source(COPY_TS, 144, "'Clipboard refused - no secret name'"),
+                message=Source(COPY_TS, 160, "'Clipboard refused - no secret name'"),
                 label_from=None,
             ),
         ),
     ),
     Site(
-        key=f"{COPY_TS}:150",
+        key=f"{COPY_TS}:166",
         kind="page",
         helper="",
         rows=(
@@ -415,8 +415,8 @@ SITES: tuple[Site, ...] = (
                 action=True, entry_name=True, verb="copy", obj="example-entry",
                 origin="template literal one line above; ${label} is the secret name; "
                        "sample example-entry",
-                message=Source(COPY_TS, 149, "`Clipboard refused - copy **${label}** again`"),
-                label_from=Source(COPY_TS, 154, "'Copy to clipboard'"),
+                message=Source(COPY_TS, 165, "`Clipboard refused - copy **${label}** again`"),
+                label_from=Source(COPY_TS, 170, "'Copy to clipboard'"),
                 samples=(("label", "example-entry"),),
             ),
         ),
@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:307",
+        key=f"{PANEL_TS}:317",
         kind="page",
         helper="",
         rows=(
@@ -463,20 +463,31 @@ SITES: tuple[Site, ...] = (
                 label_from=None,
                 caller=Source(PLUGIN_TS, 384, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 752, 722, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 845, 827,
+            _panel_row("Vault created", "created", "Vault", 770, 740, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 863, 845,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 846, 827, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 864, 845, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 873, 859, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 903, 879,
+                       "authenticator app", 891, 877, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 921, 897,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 930, 914, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2199, 2196, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 948, 932, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2342, 2339, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2221, 2218, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2242, 2239,
+                       "authenticator app", 2364, 2361, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2385, 2382,
                        "remove("),
+            Row(
+                text="Copied example-entry",
+                label="", type="success", auto_close=3000, action=False,
+                entry_name=False, verb="copied", obj="example-entry",
+                origin="template literal passed as done toward _act, which passes it "
+                       "to raiseSuccessToast",
+                message=Source(PANEL_TS, 1062, "`Copied ${entry.name}`"),
+                label_from=None,
+                samples=(("entry.name", "example-entry"),),
+                caller=Source(PANEL_TS, 1049, "this._act("),
+            ),
         ),
     ),
 )
@@ -955,7 +966,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:307")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:317")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

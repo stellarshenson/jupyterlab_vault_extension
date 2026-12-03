@@ -571,6 +571,19 @@ button.jp-PasskeyVaultPanel-rowLine:focus-visible {
   white-space: nowrap;
 }
 
+/*
+ * The row menu's Delete item, alone in its group under a separator: its label and
+ * its icon in the error colour, as the AI assistants panels mark their destructive
+ * items.
+ */
+.jp-PasskeyVaultContextMenu-danger {
+  color: var(--jp-error-color1);
+}
+
+.jp-PasskeyVaultContextMenu-danger .jp-icon3[fill] {
+  fill: var(--jp-error-color1);
+}
+
 /* Under the name of an unlock method. The line wraps between its parts: the minute
    is what tells two same-day passkeys apart. */
 .jp-PasskeyVaultPanel-methodText .jp-PasskeyVaultPanel-rowUser {

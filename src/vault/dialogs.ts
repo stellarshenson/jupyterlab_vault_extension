@@ -1352,6 +1352,143 @@ export async function askProof(
 }
 
 /**
+ * The body of the proof dialog Copy opens: one field, masked for the unlock
+ * password and the recovery passphrase, six digits for a code of the authenticator
+ * app, and a note under it when the dialog opened again after a refusal.
+ */
+class RevealProofForm extends Widget {
+  readonly value: HTMLInputElement;
+
+  constructor(kind: TypedProof, prompt: string, note?: string) {
+    super();
+    this.addClass('jp-PasskeyVaultForm');
+    this.value = input(kind === 'code' ? 'text' : 'password');
+    this.value.required = true;
+    if (kind === 'code') {
+      this.value.classList.add('jp-PasskeyVaultForm-code');
+      this.value.inputMode = 'numeric';
+      this.value.autocomplete = 'one-time-code';
+      this.value.maxLength = 7;
+      this.value.pattern = '[0-9]{3} ?[0-9]{3}';
+    } else {
+      this.value.autocomplete = 'off';
+    }
+    const help = document.createElement('div');
+    help.className = 'jp-PasskeyVaultForm-help';
+    help.textContent = note ?? '';
+    this.node.append(field(prompt, this.value, note ? help : undefined));
+  }
+
+  onAfterAttach(): void {
+    // Dialog reads validity only on `input`, and nothing has typed yet: seed the
+    // gate over the empty field, as CodeForm does.
+    void Promise.resolve().then(() => {
+      this.value.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+}
+
+/**
+ * The proof Copy asks before it reads an entry's whole content, under the eye's
+ * rules: none in this tab's reveal window. Otherwise a passkey of this hostname
+ * first - a passkey with PRF, or the passkey of Password and passkey - then a typed
+ * proof: a code of the authenticator app while the vault has one and is unlocked,
+ * the unlock password while the vault has that slot, and the recovery passphrase,
+ * which is checked as soon as it is typed. One dialog per proof, its `Use <next>`
+ * button cycling through the order; a wrong passphrase opens the same dialog again.
+ * Resolves undefined when no proof is needed, and null when the user cancels.
+ */
+export async function askRevealProof(
+  api: VaultApi,
+  status: IStatus,
+  host: string,
+  title: string
+): Promise<Proof | undefined | null> {
+  if (api.proven) {
+    return undefined;
+  }
+  let lead = '';
+  if (matchingSlots(status.slots, host).length > 0) {
+    try {
+      const { credId, prf } = await passkeyPrf(status, host);
+      return { cred_id: credId, prf };
+    } catch (e) {
+      if (mapCeremonyError(e) === 'not-allowed') {
+        lead = 'No passkey answered - ';
+      } else if (e instanceof VaultError) {
+        lead = 'This passkey cannot unlock the vault - ';
+      } else {
+        throw e;
+      }
+    }
+  } else {
+    const pair = pairSlot(status.slots);
+    if (pair) {
+      try {
+        const challenge = await api.challenge();
+        return { assertion: await passkeyAssertion(pair, challenge) };
+      } catch (e) {
+        if (mapCeremonyError(e) !== 'not-allowed') {
+          throw e;
+        }
+        lead = 'No passkey answered - ';
+      }
+    }
+  }
+  let typed: TypedProof[] = [
+    ...(status.unlocked && status.authenticator ? (['code'] as const) : []),
+    ...(status.slots.some(x => x.type === 'password')
+      ? (['password'] as const)
+      : []),
+    'passphrase'
+  ];
+  let note: string | undefined;
+  for (;;) {
+    const [kind, next] = typed;
+    const prompt = lead
+      ? `${lead}enter ${TYPED[kind].ask} instead`
+      : `Enter ${TYPED[kind].ask}`;
+    const useNext = next ? `Use ${TYPED[next].ask}` : null;
+    const body = new RevealProofForm(kind, prompt, note);
+    const { button } = await launchWithEscape(
+      new Dialog({
+        title,
+        body,
+        focusNodeSelector: 'input',
+        hasClose: false,
+        buttons: [
+          Dialog.cancelButton(),
+          ...(useNext ? [Dialog.cancelButton({ label: useNext })] : []),
+          Dialog.okButton({ label: trans.__('Submit'), accept: true })
+        ]
+      })
+    );
+    if (button.accept) {
+      const value = body.value.value;
+      if (kind !== 'passphrase') {
+        return TYPED[kind].proof(value);
+      }
+      try {
+        await api.checkRecovery(value);
+        return { current: value };
+      } catch (e) {
+        if (!(e instanceof VaultError && e.message === WRONG_PASSPHRASE)) {
+          throw e;
+        }
+        note = 'Wrong recovery passphrase';
+      }
+    } else if (useNext !== null && button.label === useNext) {
+      // The next proof in the same order; from the last, round to the first. The
+      // note explained the passphrase just refused, not this proof.
+      typed = [...typed.slice(1), typed[0]];
+      note = undefined;
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
  * The unlock methods the panel adds: a passkey, the unlock password with an
  * authenticator app (`mfa`), which open the vault only together, and an unlock
  * password with a passkey that has no PRF (`pair`), which a passkey registration

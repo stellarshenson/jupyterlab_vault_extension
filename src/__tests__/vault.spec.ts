@@ -12,6 +12,8 @@ const mockEditEntry = jest.fn();
 const mockViewEntry = jest.fn();
 const mockConfirmDelete = jest.fn();
 const mockChoose = jest.fn();
+/** Every context menu the panel built, in order: its commands, classes, items and opens. */
+const mockMenus: any[] = [];
 // Add asks the kind of entry first; a password unless a test says otherwise.
 const mockChooseType = jest.fn(async (): Promise<string | null> => 'login');
 const mockLaunch = jest.fn();
@@ -93,13 +95,54 @@ function answerDialogs(
 }
 // Only the icons are used; the real module drags in untransformed ESM React code.
 jest.mock('@jupyterlab/ui-components', () => {
-  const icon = { element: () => document.createElement('span') };
+  // One object per stock icon, so a test can tell which icon a command carries.
+  const icon = () => ({ element: () => document.createElement('span') });
   return {
-    addIcon: icon,
-    filterIcon: icon,
-    lockIcon: icon,
-    refreshIcon: icon,
-    settingsIcon: icon,
+    addIcon: icon(),
+    copyIcon: icon(),
+    deleteIcon: icon(),
+    editIcon: icon(),
+    filterIcon: icon(),
+    folderIcon: icon(),
+    lockIcon: icon(),
+    refreshIcon: icon(),
+    settingsIcon: icon(),
+    MenuSvg: class {
+      readonly commands: any;
+      readonly classes: string[] = [];
+      readonly items: any[] = [];
+      readonly opened: { x: number; y: number }[] = [];
+      /** The close handlers; the panel returns focus to the row when the menu closes. */
+      readonly aboutToClose = {
+        callbacks: [] as (() => void)[],
+        connect(callback: () => void): void {
+          this.callbacks.push(callback);
+        },
+        emit(): void {
+          for (const callback of this.callbacks) {
+            callback();
+          }
+        }
+      };
+      /** How many times the panel closed the menu. */
+      closes = 0;
+      constructor(options: any) {
+        this.commands = options.commands;
+        mockMenus.push(this);
+      }
+      addClass(name: string): void {
+        this.classes.push(name);
+      }
+      addItem(item: any): void {
+        this.items.push(item);
+      }
+      open(x: number, y: number): void {
+        this.opened.push({ x, y });
+      }
+      close(): void {
+        this.closes += 1;
+      }
+    },
     LabIcon: class {
       constructor(private readonly _options: { name: string }) {}
       element() {
@@ -113,6 +156,12 @@ jest.mock('@jupyterlab/ui-components', () => {
 
 import { ServerConnection } from '@jupyterlab/services';
 import {
+  copyIcon,
+  deleteIcon,
+  editIcon,
+  folderIcon
+} from '@jupyterlab/ui-components';
+import {
   ISlot,
   IStatus,
   NoAnswer,
@@ -122,6 +171,7 @@ import {
 } from '../vault/api';
 import {
   askProof,
+  askRevealProof,
   EntryForm,
   EntryView,
   registerMfa,
@@ -7508,6 +7558,227 @@ describe('VaultPanel', () => {
       jest.useRealTimers();
     }
   });
+
+  // -- row context menu -----------------------------------------------------
+
+  /** The row of an entry, by its focus key. */
+  function rowOf(panel: VaultPanel, name: string): HTMLElement {
+    return panel.node.querySelector(
+      `[data-focus-key="row:${name}"]`
+    ) as HTMLElement;
+  }
+
+  /** The context menu the panel built, with its commands and items. */
+  const contextMenu = (): any => mockMenus[mockMenus.length - 1];
+
+  /** Open a row's context menu with a right-click at the pointer. */
+  function rightClick(row: HTMLElement, x = 40, y = 60): void {
+    row.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y
+      })
+    );
+  }
+
+  /** Run a row-menu command, as a click on its item does. */
+  const choose = (id: string): Promise<any> =>
+    contextMenu().commands.execute(id);
+
+  const writeText = jest.fn();
+  beforeAll(() => {
+    // jsdom ships no clipboard, and a real one would be a global side effect.
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (...args: any[]) => writeText(...args) },
+      configurable: true
+    });
+  });
+  beforeEach(() => {
+    mockMenus.length = 0;
+    writeText.mockReset();
+    writeText.mockResolvedValue(undefined);
+  });
+
+  it('opens the row menu on a right-click with Open, Edit, Copy JSON, Delete, and Delete last under a separator', async () => {
+    const panel = await panelWith(fakeApi());
+    rightClick(rowOf(panel, 'nas/ugos'));
+    const menu = contextMenu();
+    expect(menu.classes).toContain('jp-PasskeyVaultContextMenu');
+    expect(menu.opened).toEqual([{ x: 40, y: 60 }]);
+    expect(menu.items.map((item: any) => item.command ?? item.type)).toEqual([
+      'passkey-vault:row-open',
+      'passkey-vault:row-edit',
+      'passkey-vault:row-copy',
+      'separator',
+      'passkey-vault:row-delete'
+    ]);
+    expect(
+      menu.items
+        .filter((item: any) => item.command)
+        .map((item: any) => menu.commands.label(item.command))
+    ).toEqual(['Open', 'Edit', 'Copy JSON', 'Delete']);
+    expect(
+      ['open', 'edit', 'copy', 'delete'].map(kind =>
+        menu.commands.icon(`passkey-vault:row-${kind}`)
+      )
+    ).toEqual([folderIcon, editIcon, copyIcon, deleteIcon]);
+    expect(menu.commands.className('passkey-vault:row-delete')).toBe(
+      'jp-PasskeyVaultContextMenu-danger'
+    );
+    // The menu stands in for the entry popup, which opens only on a click.
+    expect(mockViewEntry).not.toHaveBeenCalled();
+  });
+
+  it('opens the same menu from ContextMenu and Shift+F10, at the row bottom edge', async () => {
+    const panel = await panelWith(fakeApi());
+    const row = rowOf(panel, 'nas/ugos');
+    row.getBoundingClientRect = () => ({ left: 5, bottom: 25 }) as DOMRect;
+    for (const init of [
+      { key: 'ContextMenu' },
+      { key: 'F10', shiftKey: true }
+    ]) {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        ...init
+      });
+      row.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(contextMenu().opened).toEqual([
+      { x: 5, y: 25 },
+      { x: 5, y: 25 }
+    ]);
+  });
+
+  it('returns focus to the row that opened the menu when the menu closes', async () => {
+    const panel = await panelWith(fakeApi());
+    const row = rowOf(panel, 'nas/ugos');
+    rightClick(row);
+    contextMenu().aboutToClose.emit();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('closes the row menu on a redraw', async () => {
+    const panel = await panelWith(fakeApi());
+    rightClick(rowOf(panel, 'nas/ugos'));
+    const menu = contextMenu();
+    const closes = menu.closes;
+    await panel.refresh();
+    expect(menu.closes).toBe(closes + 1);
+  });
+
+  it('opens the popup, the edit form and the delete confirmation from the menu', async () => {
+    mockViewEntry.mockResolvedValue(null);
+    mockEditEntry.mockResolvedValue(null);
+    mockConfirmDelete.mockResolvedValue(false);
+    const api = fakeApi();
+    const panel = await panelWith(api);
+
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-open');
+    await flush();
+    expect(mockViewEntry).toHaveBeenCalledWith(ENTRIES[2], expect.any(Object));
+
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-edit');
+    await flush();
+    expect(mockEditEntry.mock.calls[0][1]).toEqual(ENTRIES[2]);
+
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-delete');
+    await flush();
+    expect(mockConfirmDelete).toHaveBeenCalledWith('nas/ugos');
+    // Cancel keeps the entry; a confirmed Delete removes it.
+    expect(api.remove).not.toHaveBeenCalled();
+    mockConfirmDelete.mockResolvedValue(true);
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-delete');
+    await flush();
+    expect(api.remove).toHaveBeenCalledWith('nas/ugos');
+  });
+
+  it('copies the whole entry as 2-space JSON from the menu in the reveal window, with the Copied toast', async () => {
+    const exported = { ...ENTRIES[2], type: 'login', password: 's3cret-value' };
+    const api = fakeApi({
+      proven: true,
+      exportEntry: jest.fn().mockResolvedValue(exported)
+    });
+    const panel = await panelWith(api);
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-copy');
+    await flush();
+    await flush();
+    expect(api.exportEntry).toHaveBeenCalledWith('nas/ugos', undefined);
+    expect(writeText).toHaveBeenCalledWith(JSON.stringify(exported, null, 2));
+    expect(successes()).toEqual(['Copied nas/ugos']);
+  });
+
+  it('raises the recovery notification, not a Copied toast, when the clipboard refuses the write', async () => {
+    jest.useFakeTimers();
+    try {
+      writeText.mockRejectedValue(new Error('Document is not focused'));
+      const api = fakeApi({
+        proven: true,
+        exportEntry: jest
+          .fn()
+          .mockResolvedValue({ ...ENTRIES[2], type: 'login', password: 'x' })
+      });
+      const panel = await panelWith(api);
+      rightClick(rowOf(panel, 'nas/ugos'));
+      await choose('passkey-vault:row-copy');
+      // Past the retries' deadline: the offer takes over and the copy resolves false.
+      await jest.advanceTimersByTimeAsync(20000);
+      const [message, type, options] = mockEmit.mock.calls[0];
+      expect(message).toBe('Clipboard refused - copy **nas/ugos** again');
+      expect(type).toBe('warning');
+      expect((options as any).autoClose).toBe(false);
+      expect(mockEmit.mock.calls.some(([, kind]) => kind === 'success')).toBe(
+        false
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('asks a passkey of this hostname outside the window and sends its proof to the export', async () => {
+    const get = fakePasskey();
+    const api = fakeApi({
+      exportEntry: jest
+        .fn()
+        .mockResolvedValue({ ...ENTRIES[2], type: 'login', password: 'x' })
+    });
+    const panel = await panelWith(api);
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-copy');
+    await flush();
+    await flush();
+    expect(get).toHaveBeenCalled();
+    expect(api.exportEntry).toHaveBeenCalledWith('nas/ugos', {
+      cred_id: 'AAEC',
+      prf: 'CQkJ'
+    });
+  });
+
+  it('copies nothing and raises no toast when the proof is cancelled', async () => {
+    answerDialogs({});
+    const api = fakeApi({
+      status: jest
+        .fn()
+        .mockResolvedValue(status({ slots: [{ type: 'recovery' }] })),
+      exportEntry: jest.fn()
+    });
+    const panel = await panelWith(api);
+    rightClick(rowOf(panel, 'nas/ugos'));
+    await choose('passkey-vault:row-copy');
+    await flush();
+    await flush();
+    expect(api.exportEntry).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(mockEmit).not.toHaveBeenCalled();
+  });
 });
 
 // --------------------------------------------------------------------------- //
@@ -8505,6 +8776,93 @@ describe('viewEntry', () => {
     } finally {
       setTranslator(null);
     }
+  });
+});
+
+describe('askRevealProof', () => {
+  /** A vault with a code, an unlock password and the passphrase, and no passkey. */
+  const typed = () =>
+    status({
+      slots: [
+        { type: 'recovery', kdf: 'argon2id' },
+        { type: 'password', kdf: 'argon2id', created: '2026-10-02T10:00:00Z' }
+      ],
+      authenticator: { created: '2026-10-02T10:00:00Z' }
+    });
+
+  it('asks the typed proofs in the order code, password, passphrase', async () => {
+    const asked: string[] = [];
+    mockLaunch.mockImplementation(async (dialog: any) => {
+      const { body, buttons } = dialog.options;
+      asked.push(body.node.textContent);
+      // The passphrase's own Use button cycles back to the code: cancel there.
+      const next =
+        asked.length < 3
+          ? buttons.find((b: any) => b.label?.startsWith('Use '))
+          : undefined;
+      return { button: next ?? { accept: false } };
+    });
+    expect(
+      await askRevealProof(fakeApi(), typed(), HOST, 'Copy JSON')
+    ).toBeNull();
+    expect(asked).toEqual([
+      'Enter a code of the authenticator app',
+      'Enter the unlock password',
+      'Enter the recovery passphrase'
+    ]);
+    expect(
+      mockLaunch.mock.calls.map(call =>
+        call[0].options.buttons.map((b: any) => b.label)
+      )
+    ).toEqual([
+      [undefined, 'Use the unlock password', 'Submit'],
+      [undefined, 'Use the recovery passphrase', 'Submit'],
+      [undefined, 'Use a code of the authenticator app', 'Submit']
+    ]);
+    expect(mockAskSecret).not.toHaveBeenCalled();
+  });
+
+  it('checks the recovery passphrase as it is typed, and asks again after a wrong one', async () => {
+    const checkRecovery = jest
+      .fn()
+      .mockRejectedValueOnce(new VaultError(403, 'wrong recovery passphrase'))
+      .mockResolvedValue(undefined);
+    const values = ['wrong words', 'right words'];
+    mockLaunch.mockImplementation(async (dialog: any) => {
+      dialog.options.body.value.value = values.shift();
+      return { button: { accept: true } };
+    });
+    const noPasskey = status({ slots: [{ type: 'recovery' }] });
+    expect(
+      await askRevealProof(
+        fakeApi({ checkRecovery }),
+        noPasskey,
+        HOST,
+        'Copy JSON'
+      )
+    ).toEqual({ current: 'right words' });
+    expect(checkRecovery.mock.calls).toEqual([
+      ['wrong words'],
+      ['right words']
+    ]);
+    expect(mockLaunch.mock.calls[1][0].options.body.node.textContent).toContain(
+      'Wrong recovery passphrase'
+    );
+    expect(mockLaunch.mock.calls[0][0].options.body.value.type).toBe(
+      'password'
+    );
+  });
+
+  it("asks no proof in this tab's reveal window", async () => {
+    expect(
+      await askRevealProof(
+        fakeApi({ proven: true }),
+        typed(),
+        HOST,
+        'Copy JSON'
+      )
+    ).toBeUndefined();
+    expect(mockLaunch).not.toHaveBeenCalled();
   });
 });
 

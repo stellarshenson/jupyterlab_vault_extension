@@ -85,6 +85,18 @@ export interface ICookieInfo {
   expires: number | null;
 }
 
+/** A stored cookie with its value, as the export returns it. */
+export interface IStoredCookie {
+  name: string;
+  value: string;
+  domain: string;
+  host_only: boolean;
+  path: string;
+  secure: boolean;
+  http_only: boolean;
+  expires: number | null;
+}
+
 export interface IEntry {
   name: string;
   username: string;
@@ -99,6 +111,17 @@ export interface IEntry {
   cookies?: ICookieInfo[];
   /** A cookie entry's kept request headers: their names, never a value. */
   headers?: string[];
+}
+
+/**
+ * The whole entry with its secret values, as `vault/export` returns it: the list's
+ * fields, a login entry's password, a cookie entry's cookies with their values and
+ * its request headers as name and value pairs.
+ */
+export interface IExportEntry extends Omit<IEntry, 'cookies' | 'headers'> {
+  password?: string;
+  cookies?: IStoredCookie[];
+  headers?: [string, string][];
 }
 
 export interface IEntryFields {
@@ -363,6 +386,19 @@ export class VaultApi {
       ...proof
     });
     return (await (proof ? this._proving(request) : request)).value;
+  }
+
+  /**
+   * The whole entry with its secret values. With a proof the server answers only for
+   * the proofs `revealPassword` takes. With none it is the plain read of an unlocked
+   * vault, which the panel asks only while `proven`.
+   */
+  async exportEntry(name: string, proof?: Proof): Promise<IExportEntry> {
+    const request = this._call<{ entry: IExportEntry }>('export', 'POST', {
+      name,
+      ...proof
+    });
+    return (await (proof ? this._proving(request) : request)).entry;
   }
 
   async generate(): Promise<string> {

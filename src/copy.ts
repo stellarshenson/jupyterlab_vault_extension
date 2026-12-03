@@ -24,18 +24,7 @@ export interface ICopyArgs {
  *
  * The fetch is a one-shot consume, so the value is gone from the server the
  * moment this resolves - from there the value must reach the clipboard or the
- * user, whatever the browser does. Three rungs, each catching what the one
- * above lets fall:
- *
- * 1. Write immediately, under the click's own user activation.
- * 2. Refused (the document was not focused - DevTools, another window): retry
- *    on every return of focus and on a short tick. This lands the quick
- *    alt-tab cases, where the activation is still alive.
- * 3. Still refused once the activation is gone (Chrome only honours a write
- *    for ~5s past the last gesture, so a longer absence can never be saved by
- *    a background retry): raise a NEW notification whose button click IS a
- *    fresh gesture, and write from memory when it comes. The value never
- *    leaves the page, and nothing is lost short of closing the tab.
+ * user, whatever the browser does (`writeClipboard`).
  *
  * The value is never logged.
  */
@@ -52,11 +41,36 @@ export async function runCopy(
     }
   );
 
+  await writeClipboard(value, args.label);
+}
+
+/**
+ * Put `value` on the clipboard, resolving true once it landed and false when the
+ * recovery notification has taken over the copy. Three rungs, each catching what
+ * the one above lets fall:
+ *
+ * 1. Write immediately, under the click's own user activation.
+ * 2. Refused (the document was not focused - DevTools, another window): retry
+ *    on every return of focus and on a short tick. This lands the quick
+ *    alt-tab cases, where the activation is still alive.
+ * 3. Still refused once the activation is gone (Chrome only honours a write
+ *    for ~5s past the last gesture, so a longer absence can never be saved by
+ *    a background retry): raise a NEW notification whose button click IS a
+ *    fresh gesture, and write from memory when it comes. The value never
+ *    leaves the page, and nothing is lost short of closing the tab.
+ *
+ * The value is never logged.
+ */
+export async function writeClipboard(
+  value: string,
+  label?: string
+): Promise<boolean> {
   // Chrome grants clipboard-write to the focused tab outright; Firefox wants
-  // transient activation, which the notification button click supplies and the
-  // local fetch above is far too quick to burn through.
+  // transient activation, which the caller's click - or the recovery
+  // notification's button click - supplies.
   try {
     await navigator.clipboard.writeText(value);
+    return true;
   } catch (reason) {
     // The refusal reason, never the value: the console is the only place a
     // debugging user can see WHY a copy did not land at once.
@@ -64,11 +78,13 @@ export async function runCopy(
     try {
       await retryWrite(value, reason);
       console.warn('[passkey:copy] retry landed the clipboard write');
+      return true;
     } catch {
       console.warn(
         '[passkey:copy] retries exhausted - offering a click to finish the copy'
       );
-      offerRecovery(value, args.label);
+      offerRecovery(value, label);
+      return false;
     }
   }
 }

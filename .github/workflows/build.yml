@@ -184,4 +184,4 @@ jobs:
           # command (docs/defects.md); the host does not exist.
           # example.com and example.org (reserved by RFC 2606) and their subdomains are the
           # sample URLs in repro and test lines of the trackers, which pm-tools writes.
-          ignore_links: "https://www.youtube.com/.* https://www.paypal.com/.* https://www.npmjs.com/package/.* https://pypi.org/project/jupyterlab-passkey-extension.* https://pepy.tech/project/jupyterlab-passkey-extension https://static.pepy.tech/badge/jupyterlab-passkey-extension http://proxy:3128 (?i)https?://([^/?#\\x5c]*@)?([\\w-]+\\.)*example\\.(com|org)(:\\d*)?([/?#]|$)"
+          ignore_links: "https://www.youtube.com/.* https://www.paypal.com/.* https://www.npmjs.com/package/.* https://pypi.org/project/jupyterlab-vault-extension.* https://pepy.tech/project/jupyterlab-vault-extension https://static.pepy.tech/badge/jupyterlab-vault-extension http://proxy:3128 (?i)https?://([^/?#\\x5c]*@)?([\\w-]+\\.)*example\\.(com|org)(:\\d*)?([/?#]|$)"

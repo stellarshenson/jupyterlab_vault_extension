@@ -3325,3 +3325,81 @@ test('vault add --cookies --in-browser asks one paste field: Submit adds the ent
   expect(refused.stderr).toContain('cancelled');
   expect((await listed(page)).map(e => e.name)).not.toContain('shop/cancelled');
 });
+
+test('a row context menu opens from the right-click and the keyboard, and Copy JSON puts the entry on the clipboard', async ({
+  page
+}) => {
+  // The menu writes through navigator.clipboard, and the test reads the bytes back.
+  await page.page
+    .context()
+    .grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openVault(page);
+  await createVault(page);
+  const SECRET = 'vault-e2e-secret-menu-7Kx';
+  await addByRest(page, 'site/menu', {
+    username: 'me',
+    password: SECRET,
+    url: 'https://site.example.com',
+    category: 'work',
+    notes: 'a note'
+  });
+
+  const menu = page.locator('.jp-PasskeyVaultContextMenu');
+  const labels = () =>
+    menu.locator('li.lm-Menu-item[data-type="command"] .lm-Menu-itemLabel');
+  const openAtRow = async () => {
+    await entryRow(page, 'site/menu').click({ button: 'right' });
+    await expect(menu).toBeVisible();
+  };
+
+  // A right-click opens Open, Edit, Copy JSON and Delete: Delete alone in the last
+  // group, under a separator, its label in the error colour.
+  await openAtRow();
+  const items = menu.locator('li.lm-Menu-item');
+  await expect(items).toHaveCount(5);
+  await expect(labels()).toHaveText(['Open', 'Edit', 'Copy JSON', 'Delete']);
+  await expect(items.nth(3)).toHaveAttribute('data-type', 'separator');
+  await expect(items.nth(4)).toHaveAttribute(
+    'data-command',
+    'passkey-vault:row-delete'
+  );
+  await expect(items.nth(4)).toHaveClass(/jp-PasskeyVaultContextMenu-danger/);
+
+  // Shift+F10 opens the same menu on the row.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await entryRow(page, 'site/menu').press('Shift+F10');
+  await expect(menu).toBeVisible();
+  await expect(labels()).toHaveText(['Open', 'Edit', 'Copy JSON', 'Delete']);
+
+  // Delete asks its confirmation first; Cancel keeps the entry.
+  await menu.locator('[data-command="passkey-vault:row-delete"]').click();
+  const dialog = page.locator('.jp-Dialog');
+  await expect(dialog).toContainText(
+    'Delete site/menu? This cannot be undone.'
+  );
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(entryRow(page, 'site/menu')).toHaveCount(1);
+
+  // Copy JSON inside the unlock's reveal window: the whole entry, 2-space indented.
+  await openAtRow();
+  await menu.locator('[data-command="passkey-vault:row-copy"]').click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain('site/menu');
+  const raw = await page.evaluate(() => navigator.clipboard.readText());
+  const copied = JSON.parse(raw);
+  expect(copied).toMatchObject({
+    name: 'site/menu',
+    username: 'me',
+    password: SECRET,
+    url: 'https://site.example.com',
+    category: 'work',
+    notes: 'a note',
+    type: 'login'
+  });
+  expect(copied.created).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  expect(copied.updated).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+  expect(raw).toBe(JSON.stringify(copied, null, 2));
+});
