@@ -1295,6 +1295,11 @@ The vault sidebar panel, its dialogs and styles
   - repro: run the Category field test locally; the third pressAdd clicks Add while the previous Save's _act holds the panel busy, the click is ignored, and the data-method click times out at vault.spec.ts:218
   - log: 2026-12-03T14:48:14Z @kj added
   - log: 2026-12-03T15:02:53Z @kj closed
+- [x] `DEF-PANEL-145-STATUS-LINE` **The status row's line uses the border colour** - MINOR; The line under the status row uses --jp-border-color3; the standard inter-section divider is --jp-layout-color3. Use the standard token so the status row's line matches every other divider.
+  - evidence: the status row uses --jp-layout-color3; the Galata separator test expects layout3 and passed in both themes; wf_4f4fdd9b-13d verifier SHIP, 2026-12-03
+  - repro: unlock or lock the vault in the dark theme; the line under the Locked/Unlocked status row is darker than every line between section bands
+  - log: 2026-12-03T16:03:47Z @kj added
+  - log: 2026-12-03T16:14:56Z @kj closed
 
 ## Lint `LINT`
 

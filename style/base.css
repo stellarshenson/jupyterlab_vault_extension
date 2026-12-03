@@ -201,7 +201,7 @@
   padding-right: calc(
     var(--jp-passkey-vault-inset) + var(--jp-passkey-vault-gutter, 0px)
   );
-  border-bottom: var(--jp-border-width) solid var(--jp-border-color3);
+  border-bottom: var(--jp-border-width) solid var(--jp-layout-color3);
 }
 
 .jp-PasskeyVaultPanel-diode {

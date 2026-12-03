@@ -98,7 +98,7 @@ async function openVault(page: any, hasPrf = true): Promise<void> {
   await expect(state(page)).toHaveText('No vault', { timeout: 20000 });
 }
 
-/** Set a Passkey Vault setting through the live registry, as the Settings Editor does. */
+/** Set a Vault Extension setting through the live registry, as the Settings Editor does. */
 async function setVaultSetting(
   page: any,
   key: string,
@@ -311,6 +311,12 @@ test('the Settings Editor shows the vault icon in the enabled colour', async ({
     .locator('svg path')
     .first();
   await expect(icon).toBeVisible({ timeout: 20000 });
+  // The list entry's name is the schema title the Settings Editor reads.
+  await expect(
+    list.locator(
+      '.jp-PluginList-entry[data-id="@stellarshenson/jupyterlab-vault-extension:vault"] .jp-PluginList-entry-label-text'
+    )
+  ).toHaveText('Vault Extension');
   const fill = await icon.evaluate(
     (path: Element) => getComputedStyle(path).fill
   );
@@ -477,8 +483,8 @@ test('a folded band draws the separator, and the open section none, in both view
   });
 
   // Each bottom line as "width style colour", beside the lines the theme's tokens
-  // draw on a temporary element: color2 the title band's rule, color3 the status
-  // row's general border, layout3 the filter box's line; `separator` is the folded
+  // draw on a temporary element: color2 the title band's rule, layout3 the status
+  // row's line, layout3 the filter box's line; `separator` is the folded
   // band's line, a 1px layout3 inset shadow on its last px; `above` is the row
   // that stands over the first section.
   const read = (above: string) =>
@@ -589,8 +595,8 @@ test('a folded band draws the separator, and the open section none, in both view
     // band separator is drawn under every folded band - between two bands, and
     // under the last band at the panel's bottom edge - so only the open first
     // section draws none. The cog view has no folded viewport, so it draws none there either.
-    expect(r.status, view).toBe(r.color3);
-    expect(r.row, view).toBe(above === `${C}-filterBox` ? r.layout3 : r.color3);
+    expect(r.status, view).toBe(r.layout3);
+    expect(r.row, view).toBe(r.layout3);
     expect(r.rowEdges, view).toEqual([0, 0, 0]);
     // The separator takes no layout space: no section draws a border.
     expect(r.sectionWidths, view).toEqual(every('0px'));

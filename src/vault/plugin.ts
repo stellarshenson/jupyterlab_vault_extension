@@ -214,7 +214,7 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
       openSettings: () =>
         void app.commands.execute('settingeditor:open', {
           // The title in schema/vault.json, which the Settings Editor searches.
-          query: 'Passkey Vault'
+          query: 'Vault Extension'
         }),
       onRead: watch
     });

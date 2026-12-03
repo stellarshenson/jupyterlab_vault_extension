@@ -1481,9 +1481,9 @@ it('opens the Settings Editor at the vault settings, searched by the schema titl
   await activate();
   mockPanel._openSettings();
   expect(mockApp.commands.execute).toHaveBeenCalledWith('settingeditor:open', {
-    query: 'Passkey Vault'
+    query: 'Vault Extension'
   });
-  expect(schema.title).toBe('Passkey Vault');
+  expect(schema.title).toBe('Vault Extension');
   // The page's settings: the sidebar, and the panel's own unlock duration.
   expect(Object.keys(schema.properties)).toEqual(['sidebar', 'unlockSeconds']);
   expect(schema.properties.unlockSeconds.default).toBe(300);

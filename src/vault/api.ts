@@ -229,7 +229,7 @@ export class VaultApi {
   constructor(private readonly _settings: ServerConnection.ISettings) {}
 
   /**
-   * The unlock duration the Passkey Vault settings choose, in seconds: the panel sends
+   * The unlock duration the Vault Extension settings choose, in seconds: the panel sends
    * it with each unlock it starts; a CLI or helper step from a notification sends
    * none, and the server uses its configured duration.
    */
