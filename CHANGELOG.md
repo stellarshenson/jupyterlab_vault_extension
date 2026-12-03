@@ -2,6 +2,17 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.18] - 2026-12-03
+
+### Added
+
+- The vault panel's secret rows have a context menu - right-click, the ContextMenu key or Shift+F10 - with Open, Edit, Copy JSON and Delete; Delete asks for confirmation, as the popup's Delete does
+- Copy JSON reads the whole entry through a new proof-gated `POST vault/export` and puts it on the clipboard as 2-space JSON: the stored entry with its secret values - a login's password, a cookie entry's cookies with every value and its request headers - under the same proof rules as the password eye: no proof in the reveal window, else a passkey, a code, the unlock password or the recovery passphrase
+
+### Changed
+
+- The README badges and the check-links ignore list name the current registries, `@stellarshenson/jupyterlab-vault-extension` and `jupyterlab-vault-extension`
+
 ## [1.2.17] - 2026-12-02
 
 ### Added
