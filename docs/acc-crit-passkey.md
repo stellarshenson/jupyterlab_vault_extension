@@ -1428,10 +1428,12 @@ The server endpoints the CLI, the Python API and the panel call
   - test-tags: UNIT
   - log: 2026-11-15T21:42:48Z @kj added
   - log: 2026-11-16T13:40:45Z @kj closed
-- [ ] `ACC-REST-438-EXPORT` **Entry export** - HIGH; POST vault/export {name} answers {entry}, the decrypted stored object with secret values, on an unlocked vault; with a proof it answers only for the proofs reveal takes; a locked vault answers 423, a missing entry 404, and the read marks the entry used
+- [x] `ACC-REST-438-EXPORT` **Entry export** - HIGH; POST vault/export {name} answers {entry}, the decrypted stored object with secret values, on an unlocked vault; with a proof it answers only for the proofs reveal takes; a locked vault answers 423, a missing entry 404, and the read marks the entry used
+  - evidence: pytest test_vault_routes.py: every reveal proof, a wrong proof 403, locked 423, missing 404, cookie values and the used stamp; 115 passed locally; Build 47123317451 on eeb9259, test_isolated green
   - test: pytest: export without proof, with each reveal proof, wrong proof 403, locked 423, missing 404, cookies carry values, used stamped
   - test-tags: INTEGRATION
   - log: 2026-12-03T11:53:04Z @kj added
+  - log: 2026-12-03T14:30:37Z @kj closed
 
 ## Vault panel `PANEL`
 
@@ -2448,28 +2450,38 @@ The vault sidebar panel in JupyterLab
   - test-tags: UNIT, E2E
   - log: 2026-12-02T00:33:28Z @kj added
   - log: 2026-12-02T02:08:25Z @kj closed
-- [ ] `ACC-PANEL-433-CONTEXT-MENU` **Row context menu** - HIGH; A right-click on an entry row, or ContextMenu or Shift+F10 on it, opens Open, Edit, Copy JSON and Delete; it opens no popup; Open, Edit and Delete run the popup's own actions (ACC-PANEL-158, ACC-PANEL-159), Delete asking its confirmation first
+- [x] `ACC-PANEL-433-CONTEXT-MENU` **Row context menu** - HIGH; A right-click on an entry row, or ContextMenu or Shift+F10 on it, opens Open, Edit, Copy JSON and Delete; it opens no popup; Open, Edit and Delete run the popup's own actions (ACC-PANEL-158, ACC-PANEL-159), Delete asking its confirmation first
+  - evidence: jest vault.spec.ts: contextmenu, ContextMenu and Shift+F10 open the four items and no dialog; Galata vault.spec.ts: right-click and Shift+F10 open it, Delete asks; Build 47123317451 on eeb9259, Integration tests 77 passed (8.7m), build and test_isolated green
   - test: jest: dispatch contextmenu, ContextMenu and Shift+F10 on a row, assert the four items and no dialog; Galata: right-click and Shift+F10 open it; Delete asks before removing
   - test-tags: UNIT, E2E
   - log: 2026-12-03T11:52:56Z @kj added
   - log: 2026-12-03T13:55:41Z @kj edited test "jest: dispatch contextmenu on a row, assert the four items and no dialog; Galata: right-click and ContextMenu key open it; Delete asks before removing" -> "jest: dispatch contextmenu, ContextMenu and Shift+F10 on a row, assert the four items and no dialog; Galata: right-click and Shift+F10 open it; Delete asks before removing"
-- [ ] `ACC-PANEL-434-COPY-JSON` **Copy JSON** - HIGH; Copy puts the whole entry as JSON text on the clipboard, 2-space indented: name, username, url, category, notes, created, updated, type, and the secret values - a login's password, a cookie entry's cookies with each value and its headers
+  - log: 2026-12-03T14:30:31Z @kj closed
+- [x] `ACC-PANEL-434-COPY-JSON` **Copy JSON** - HIGH; Copy puts the whole entry as JSON text on the clipboard, 2-space indented: name, username, url, category, notes, created, updated, type, and the secret values - a login's password, a cookie entry's cookies with each value and its headers
+  - evidence: jest vault.spec.ts: Copy writes the exact 2-space JSON to the clipboard; pytest test_vault_routes.py: export answers the password and every cookie value; Build 47123317451 on eeb9259, test_isolated green, Integration tests 77 passed (8.7m)
   - test: jest: copy with proven true, assert navigator.clipboard.writeText got the exact JSON; pytest: export answers the password and every cookie value
   - test-tags: UNIT, INTEGRATION
   - log: 2026-12-03T11:52:59Z @kj added
-- [ ] `ACC-PANEL-435-COPY-PROOF` **Copy asks the reveal rules** - CRITICAL; Copy reads the entry under the eye's rules: no proof in the 60 s reveal window after this tab unlocked or proved (ACC-PANEL-229); otherwise a passkey of this hostname, then a typed proof - code, unlock password, recovery passphrase (ACC-PANEL-200, ACC-PANEL-206); a cancelled proof copies nothing
+  - log: 2026-12-03T14:30:32Z @kj closed
+- [x] `ACC-PANEL-435-COPY-PROOF` **Copy asks the reveal rules** - CRITICAL; Copy reads the entry under the eye's rules: no proof in the 60 s reveal window after this tab unlocked or proved (ACC-PANEL-229); otherwise a passkey of this hostname, then a typed proof - code, unlock password, recovery passphrase (ACC-PANEL-200, ACC-PANEL-206); a cancelled proof copies nothing
+  - evidence: jest vault.spec.ts: the reveal window sends no proof, the passkey is asked outside it, a cancelled proof writes nothing; Galata vault.spec.ts copies in the reveal window; Build 47123317451 on eeb9259, Integration tests 77 passed (8.7m)
   - test: jest: in the window no proof is sent; outside it the passkey is asked and its proof sent; a cancelled proof writes no clipboard; Galata: Copy JSON in the reveal window writes the exact JSON
   - test-tags: UNIT, E2E
   - log: 2026-12-03T11:53:00Z @kj added
   - log: 2026-12-03T13:55:41Z @kj edited test "jest: in the window no proof is sent; outside it the passkey is asked; a cancelled proof writes no clipboard; Galata: copy after the passkey prompt" -> "jest: in the window no proof is sent; outside it the passkey is asked and its proof sent; a cancelled proof writes no clipboard; Galata: Copy JSON in the reveal window writes the exact JSON"
-- [ ] `ACC-PANEL-436-COPY-TOAST` **Copy says it worked** - MEDIUM; After the clipboard write lands, Copy raises the success toast Copied <name>; a refused write raises the existing recovery notification naming the entry (copy.ts); no secret is logged
+  - log: 2026-12-03T14:30:32Z @kj closed
+- [x] `ACC-PANEL-436-COPY-TOAST` **Copy says it worked** - MEDIUM; After the clipboard write lands, Copy raises the success toast Copied <name>; a refused write raises the existing recovery notification naming the entry (copy.ts); no secret is logged
+  - evidence: jest vault.spec.ts: the Copied <name> toast on success and the recovery notification on a refused write; Build 47123317451 on eeb9259, build job green (Jest) and Integration tests 77 passed (8.7m)
   - test: jest: the toast text on success and the recovery notification on a refused write
   - test-tags: UNIT
   - log: 2026-12-03T11:53:00Z @kj added
-- [ ] `ACC-PANEL-437-MENU-LOOK` **Menu matches the family** - MEDIUM; The menu is a Lumino Menu with MenuSvg, class jp-PasskeyVaultContextMenu, opened at the pointer or the row's bottom edge; Delete stands alone in the last group under a separator, its label and icon in --jp-error-color1 under jp-PasskeyVaultContextMenu-danger; icons folder, edit, copy, delete
+  - log: 2026-12-03T14:30:37Z @kj closed
+- [x] `ACC-PANEL-437-MENU-LOOK` **Menu matches the family** - MEDIUM; The menu is a Lumino Menu with MenuSvg, class jp-PasskeyVaultContextMenu, opened at the pointer or the row's bottom edge; Delete stands alone in the last group under a separator, its label and icon in --jp-error-color1 under jp-PasskeyVaultContextMenu-danger; icons folder, edit, copy, delete
+  - evidence: jest vault.spec.ts: item order, the separator before Delete, the danger class and the four stock icons; Galata menu test green; Build 47123317451 on eeb9259, Integration tests 77 passed (8.7m)
   - test: jest: item order, the separator before Delete, the danger class, the four stock icons
   - test-tags: UNIT
   - log: 2026-12-03T11:53:03Z @kj added
+  - log: 2026-12-03T14:30:37Z @kj closed
 
 ## Vault settings `CONFIG`
 
