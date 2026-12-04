@@ -161,16 +161,16 @@ def test_a_wait_that_shares_a_claim_over_a_failed_unlock_shares_its_raise(vault,
     # The claim keeps the failed unlock's line for the waits on that unlock. A wait that
     # shared the claim itself takes its raise for the same request, not for that end,
     # and goes on at the unlock.
+    clock = _Clock()
+    monkeypatch.setattr(client, "time", clock)
     why = "ceremony failed: the unlock was cancelled"
     client._end_unlock("failed", client.FAILED_SECONDS, why, client.UNLOCK_COMMAND)
     assert client._claim_unlock(30, client.UNLOCK_COMMAND, "a" * 16) is None
     pending = client._claim_unlock(30, client.UNLOCK_COMMAND, "b" * 16)
     assert (pending["claim"], pending["why"]) == ("a" * 16, why)
     client._raise_claim("a" * 16, 30)
-    clock = _Clock()
     # The press comes after the first round, which reads the raised claim.
     clock.sleep = lambda _: vault.unlock_recovery(PASS)
-    monkeypatch.setattr(client, "time", clock)
     assert client.Vault()._share_unlock(pending, 30, "unlocked", client.WAITING_UNLOCK,
                                         client.LOCKED, client.UNLOCK_COMMAND, "b" * 16) is None
 
@@ -308,23 +308,29 @@ def test_a_press_in_the_last_round_of_the_wait_is_no_failure(vault, monkeypatch)
 
 def test_the_refusal_lasts_ten_minutes(vault, monkeypatch):
     raised = _steps(monkeypatch)
-    start = time.time()
+    clock = _Clock()
+    monkeypatch.setattr(client, "time", clock)
     client._put_wait("unanswered", 600, "the vault is locked", client.UNLOCK_COMMAND)
-    monkeypatch.setattr(client.time, "time", lambda: start + 599)
+    clock.now = 599
     with pytest.raises(client.VaultClientError, match="the vault is locked"):
         client.Vault().list()
     assert raised == []
-    monkeypatch.setattr(client.time, "time", lambda: start + 601)
+    clock.now = 601
     with pytest.raises(client.VaultLocked):
         client.Vault().list()
     assert len(raised) == 1
 
 
-def test_a_clock_set_back_ends_a_refusal(vault, monkeypatch):
+def test_a_wall_clock_resync_does_not_end_a_refusal(vault, monkeypatch):
     raised = _steps(monkeypatch)
+    clock = _Clock()
+    monkeypatch.setattr(client, "time", clock)
     client._put_wait("unanswered", 600, "the vault is locked", client.UNLOCK_COMMAND)
-    start = time.time()
-    monkeypatch.setattr(client.time, "time", lambda: start - 3600)
+    clock.time = lambda: time.time() - 3600
+    with pytest.raises(client.VaultClientError, match="the vault is locked"):
+        client.Vault().list()
+    assert raised == []
+    clock.now = 601
     with pytest.raises(client.VaultLocked):
         client.Vault().list()
     assert len(raised) == 1
@@ -532,8 +538,8 @@ def test_a_relay_directory_that_refuses_the_end_of_an_unlock_is_one_line(vault, 
 
 def test_the_record_holds_no_secret(vault):
     assert client._claim_unlock(30, client.UNLOCK_COMMAND) is None
-    assert set(_record()) == {"at", "seconds", "state", "why", "pid", "command", "claim",
-                              "window"}
+    assert set(_record()) == {"at", "mono", "seconds", "state", "why", "pid", "command",
+                              "claim", "window"}
     assert _record()["why"] == ""
     assert _record()["pid"] == os.getpid()
     assert _record()["command"] == client.UNLOCK_COMMAND
@@ -795,8 +801,8 @@ def test_an_unusable_relay_directory_on_keyctl_raises_its_own_set_up(vault_env, 
 
 
 class _Clock:
-    """The wait's clock: a sleep moves it on at once. The wall clock stays real, because
-    the record holds a time of the wall clock."""
+    """The wait's clock and the record's clock: a sleep moves it on at once. The wall
+    clock stays real, for the record's `at`."""
 
     time = staticmethod(time.time)
 
@@ -816,10 +822,10 @@ def test_a_process_waiting_on_another_set_up_waits_the_set_up_time(vault_env, mo
     svc = handlers._service
     monkeypatch.setattr(client, "request", lambda method, action, body=None, params=None:
                         handlers._GET[action](svc, params or {}))
-    # Another process raised the set-up and nobody answers it.
-    assert client._claim_unlock(vcli.REGISTER_TIMEOUT, client.SETUP_COMMAND) is None
     clock = _Clock()
     monkeypatch.setattr(client, "time", clock)
+    # Another process raised the set-up and nobody answers it.
+    assert client._claim_unlock(vcli.REGISTER_TIMEOUT, client.SETUP_COMMAND) is None
     monkeypatch.setattr(client, "WAIT_POLL", 50)
     with pytest.raises(client.VaultClientError, match=client.NOT_SET_UP):
         vcli.setup_in_browser(client.Vault())
@@ -830,11 +836,11 @@ def test_a_raised_claim_of_a_stopped_process_holds_180_s_at_most(vault, monkeypa
     # `vault unlock --timeout inf` raised its notification and stopped. Its notification
     # may be closed by hand, so 181 s after the raise a later caller raises its own.
     claim = "c" * 16
+    clock = _Clock()
+    monkeypatch.setattr(client, "time", clock)
     assert client._claim_unlock(float("inf"), client.UNLOCK_COMMAND, claim) is None
     client._raise_claim(claim, float("inf"))
-    clock = _Clock()
-    clock.time = lambda: time.time() + 181
-    monkeypatch.setattr(client, "time", clock)
+    clock.now = 181
     # Its process lives: the claim holds, as any wait's does.
     assert client._wait_record()["claim"] == claim
     gone = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -866,14 +872,14 @@ class _Lab(_VaultHTTP):
 
     def _answer(self, status, result):
         if status == 423:
-            self.locked_reads.append(self.path)
+            self.server.locked_reads.append(self.path)
         super()._answer(status, result)
 
     def _serve(self, method):
-        self.requests.append(self.path)
+        self.server.requests.append(self.path)
         if self.path.rstrip("/").endswith("/ingest"):
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            self.notifications.append(json.loads(raw))
+            self.server.notifications.append(json.loads(raw))
             return self._answer(200, {})
         gate = _Lab.gate
         if gate is not None and "/status" in self.path:
@@ -892,10 +898,13 @@ class _LabServer(http.server.ThreadingHTTPServer):
 @contextlib.contextmanager
 def _serving(svc, tmp_path):
     _Lab.svc = svc
-    _Lab.notifications = []
-    _Lab.locked_reads = []
-    _Lab.requests = []
     httpd = _LabServer(("127.0.0.1", 0), _Lab)
+    httpd.notifications, httpd.locked_reads, httpd.requests = [], [], []
+    # The handler appends to its own server's lists; the tests read the current ones
+    # here, so a request of an older server never reaches the next test's list.
+    _Lab.notifications = httpd.notifications
+    _Lab.locked_reads = httpd.locked_reads
+    _Lab.requests = httpd.requests
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     request = tmp_path / "request"

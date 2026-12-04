@@ -239,14 +239,15 @@ export class VaultApi {
    * True for the reveal window after this tab unlocked the vault or had a proof
    * accepted: the person at the screen has just proven, so the entry popup's eye asks
    * no second proof. The window is the `reveal_seconds` setting, read from the server's
-   * status; 0 means every reveal asks for a proof. Kept by the tab, as the eye's proof
-   * is asked by the tab: the server reads a password for any request on an unlocked
-   * vault (`vault get`). A lock in this tab and a reload of the page end it. While the
-   * system clock reads earlier than that proof, it is false.
+   * status; 0 means every reveal asks for a proof. It is measured on the monotonic
+   * clock, so a system clock change neither ends nor extends it. Kept by the tab, as
+   * the eye's proof is asked by the tab: the server reads a password for any request
+   * on an unlocked vault (`vault get`). A lock in this tab and a page reload end it.
    */
   get proven(): boolean {
-    const since = Date.now() - this._provenAt;
-    return since >= 0 && since < this._revealMs;
+    const since =
+      this._provenAt === null ? null : performance.now() - this._provenAt;
+    return since !== null && since >= 0 && since < this._revealMs;
   }
 
   status(): Promise<IStatus> {
@@ -346,7 +347,7 @@ export class VaultApi {
   }
 
   lock(): Promise<void> {
-    this._provenAt = 0;
+    this._provenAt = null;
     return this._call('lock', 'POST');
   }
 
@@ -460,8 +461,8 @@ export class VaultApi {
     return this._proving(this._call('recovery', 'POST', { recovery, proof }));
   }
 
-  /** When this tab last unlocked or had a proof accepted; 0 before and after a lock. */
-  private _provenAt = 0;
+  /** When this tab last unlocked or had a proof accepted; null before and after a lock. */
+  private _provenAt: number | null = null;
 
   /** The reveal window, from the `reveal_seconds` setting; the server default until read. */
   private _revealMs = 60000;
@@ -484,7 +485,7 @@ export class VaultApi {
   /** `request`, whose success is an unlock or an accepted proof of this tab. */
   private async _proving<T>(request: Promise<T>): Promise<T> {
     const result = await request;
-    this._provenAt = Date.now();
+    this._provenAt = performance.now();
     return result;
   }
 

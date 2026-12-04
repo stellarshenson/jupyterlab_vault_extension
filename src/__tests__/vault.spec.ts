@@ -126,6 +126,8 @@ jest.mock('@jupyterlab/ui-components', () => {
       };
       /** How many times the panel closed the menu. */
       closes = 0;
+      /** Whether the menu is open; closing an open menu tells the panel. */
+      isOpen = false;
       constructor(options: any) {
         this.commands = options.commands;
         mockMenus.push(this);
@@ -138,9 +140,14 @@ jest.mock('@jupyterlab/ui-components', () => {
       }
       open(x: number, y: number): void {
         this.opened.push({ x, y });
+        this.isOpen = true;
       }
       close(): void {
         this.closes += 1;
+        if (this.isOpen) {
+          this.isOpen = false;
+          this.aboutToClose.emit();
+        }
       }
     },
     LabIcon: class {
@@ -7659,6 +7666,23 @@ describe('VaultPanel', () => {
     rightClick(row);
     contextMenu().aboutToClose.emit();
     expect(document.activeElement).toBe(row);
+  });
+
+  it('marks the row whose menu is open, and moves the mark to the next row opened', async () => {
+    const panel = await panelWith(fakeApi());
+    const first = rowOf(panel, 'nas/ugos');
+    const second = rowOf(panel, 'github/api');
+    rightClick(first);
+    expect(first.classList.contains('jp-mod-menuTarget')).toBe(true);
+    // The menu takes the pointer and the focus; the mark is what paints the row.
+    expect(second.classList.contains('jp-mod-menuTarget')).toBe(false);
+    rightClick(second);
+    expect(second.classList.contains('jp-mod-menuTarget')).toBe(true);
+    expect(first.classList.contains('jp-mod-menuTarget')).toBe(false);
+    expect(panel.node.querySelectorAll('.jp-mod-menuTarget')).toHaveLength(1);
+    contextMenu().close();
+    expect(second.classList.contains('jp-mod-menuTarget')).toBe(false);
+    expect(panel.node.querySelectorAll('.jp-mod-menuTarget')).toHaveLength(0);
   });
 
   it('closes the row menu on a redraw', async () => {

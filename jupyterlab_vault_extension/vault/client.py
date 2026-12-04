@@ -178,6 +178,12 @@ def _alive(pid):
     return True
 
 
+def _since(record):
+    """Seconds on the record's clock: the monotonic one it holds, or the wall clock of a
+    record an older version wrote."""
+    return time.monotonic() - record["mono"] if "mono" in record else time.time() - record["at"]
+
+
 def _wait_record():
     """The shared unlock's record while it holds, else None. Its state is `pending`, or
     how an unlock ended with the vault locked: `failed` or `unanswered`, with `why`. A
@@ -194,8 +200,9 @@ def _wait_record():
     except ValueError:
         return None
     try:
-        since = time.time() - record["at"]
-        # Negative: the system clock was set back, and the time on record says nothing.
+        since = _since(record)
+        # Negative: a mono ahead of this one is another boot's record, and the time on
+        # record says nothing.
         live = 0 <= since < record["seconds"] and isinstance(record["why"], str)
         if live and record["state"] == "pending":
             live = since < min(record.get("window") or 0, REGISTER_TIMEOUT) \
@@ -206,8 +213,9 @@ def _wait_record():
 
 
 def _put_wait(state, seconds, why="", command="", claim=None, window=None):
-    record = {"at": time.time(), "seconds": seconds, "state": state, "why": why,
-              "pid": os.getpid(), "command": command, "claim": claim, "window": window}
+    record = {"at": time.time(), "mono": time.monotonic(), "seconds": seconds, "state": state,
+              "why": why, "pid": os.getpid(), "command": command, "claim": claim,
+              "window": window}
     relay.write_relay("unlock-wait", relay.UNLOCK_WAIT, json.dumps(record))
 
 
@@ -440,7 +448,7 @@ class Vault:
                 raise VaultClientError((record or {}).get("why") or failure, "locked")
             if reached is not None and record != pending:
                 if record is None and pending.get("window") \
-                        and time.time() - pending["at"] >= pending["window"]:
+                        and _since(pending) >= pending["window"]:
                     # The window ended with no end on record: its process stopped first.
                     raise _unanswered(failure, pending["window"], command)
                 if record is None:

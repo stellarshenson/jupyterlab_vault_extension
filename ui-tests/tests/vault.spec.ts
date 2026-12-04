@@ -260,7 +260,9 @@ async function removeMethod(page: any, row: any) {
 
 /**
  * The reveal window after a proof ends for the page: the eye asks a proof again.
- * The panel reads the time with Date.now, which answers 61 s later from here on.
+ * The panel measures the window on the monotonic performance clock, which answers
+ * 61 s later from here on. Date.now answers 61 s later too, so the panel can read
+ * a server-written stamp back against the shifted clock.
  */
 async function endProvenMinute(page: any): Promise<void> {
   await page.evaluate(() => {
@@ -268,6 +270,12 @@ async function endProvenMinute(page: any): Promise<void> {
     // Kept so a later read of a server-written stamp can use the same clock.
     (window as any).passkeyRealNow = now;
     Date.now = () => now() + 61000;
+    const perfNow = performance.now.bind(performance);
+    const later = () => perfNow() + 61000;
+    performance.now = later;
+    if (performance.now !== later) {
+      Object.defineProperty(performance, 'now', { value: later });
+    }
   });
 }
 
@@ -2004,6 +2012,162 @@ test('the CLI renames a category to one with a slash, and the panel band follows
   await expect(band('Other (1)')).toHaveText('Other (1)');
 });
 
+test('the CLI edits an entry category, and the panel band follows', async ({
+  page
+}) => {
+  const SECRET = 'vault-e2e-secret-1Aa';
+  await openVault(page);
+  await createVault(page);
+  // Two entries in Delaval and one elsewhere, seeded in one call through the panel's
+  // own API; createVault leaves the vault unlocked, and the CLI below rides the same
+  // server, so no command asks for a proof.
+  const entries = [
+    { name: 'delaval/one', category: 'Delaval', password: SECRET },
+    {
+      name: 'delaval/two',
+      category: 'Delaval',
+      password: 'vault-e2e-secret-2Bb'
+    },
+    { name: 'other/one', category: 'Other', password: 'vault-e2e-secret-3Cc' }
+  ];
+  expect(await post(page, 'import', { entries })).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const band = (label: string) =>
+    panel(page).getByRole('button', { name: label, exact: true });
+  await expect(band('Delaval (2)')).toHaveCount(1);
+  await expect(band('Other (1)')).toHaveCount(1);
+
+  // The real command against this server's vault: only the category changes, so the
+  // password reads back unchanged.
+  const edited = await vaultCli('edit', 'delaval/one', '--category', 'Work');
+  expect(edited.code, edited.stderr).toBe(0);
+  const got = await vaultCli('get', 'delaval/one');
+  expect(got.code, got.stderr).toBe(0);
+  expect(got.stdout.trim()).toBe(SECRET);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+
+  // The moved entry lists under Work; Delaval dropped one and Other is unchanged.
+  await dismissToasts(page);
+  await expect(band('Work (1)')).toHaveCount(1);
+  await expect(band('Delaval (1)')).toHaveCount(1);
+  await expect(band('Delaval (2)')).toHaveCount(0);
+  await expect(band('Other (1)')).toHaveCount(1);
+  const work = band('Work (1)');
+  await work.click();
+  await expect(work).toHaveAttribute('aria-expanded', 'true');
+  const workSection = work.locator('..');
+  await expect(
+    workSection.locator('.jp-PasskeyVaultPanel-rowLine')
+  ).toHaveCount(1);
+  await expect(
+    workSection.locator('.jp-PasskeyVaultPanel-rowLine', {
+      hasText: 'delaval/one'
+    })
+  ).toBeVisible();
+});
+
+test('the CLI refuses a missing entry edit without a prompt', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  const missing = await vaultCli(
+    'edit',
+    'missing/entry',
+    '--password',
+    '--json'
+  );
+  expect(missing.code, missing.stderr).toBe(1);
+  expect(JSON.parse(missing.stdout)).toMatchObject({
+    ok: false,
+    command: 'vault edit',
+    code: 'entry-not-found'
+  });
+  // The refusal comes before a secret is asked, so the page holds no prompt
+  // notification carrying the Enter secret button.
+  await expect(
+    page.locator('.jp-toast-button', { hasText: 'Enter secret' })
+  ).toHaveCount(0);
+});
+
+test('the CLI removes an entry, and the panel drops it', async ({ page }) => {
+  await openVault(page);
+  await createVault(page);
+  expect(
+    await post(page, 'import', {
+      entries: [
+        {
+          name: 'gone/one',
+          category: 'Work',
+          password: 'vault-e2e-secret-5Xy'
+        },
+        {
+          name: 'stays/one',
+          category: 'Other',
+          password: 'vault-e2e-secret-5Xy'
+        }
+      ]
+    })
+  ).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const band = (label: string) =>
+    panel(page).getByRole('button', { name: label, exact: true });
+  await expect(band('Work (1)')).toHaveCount(1);
+  await expect(band('Other (1)')).toHaveCount(1);
+
+  const removed = await vaultCli('rm', 'gone/one');
+  expect(removed.code, removed.stderr).toBe(0);
+  // Status goes to stderr; stdout carries only the result.
+  expect(removed.stderr).toContain('removed gone/one');
+  expect(removed.stdout.trim()).toBe('');
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+
+  // The row and its band are gone; the other category is unchanged.
+  await expect(entryRow(page, 'gone/one')).toHaveCount(0);
+  await expect(band('Work (1)')).toHaveCount(0);
+  await expect(band('Other (1)')).toHaveCount(1);
+});
+
+test('the CLI rm --json reports the removed name and a second rm is entry-not-found', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  expect(
+    await post(page, 'import', {
+      entries: [
+        {
+          name: 'json/one',
+          category: 'Work',
+          password: 'vault-e2e-secret-6Zz'
+        }
+      ]
+    })
+  ).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  await expect(entryRow(page, 'json/one')).toHaveCount(1);
+
+  const removed = await vaultCli('rm', 'json/one', '--json');
+  expect(removed.code, removed.stderr).toBe(0);
+  // One line on stdout: the object, and nothing else.
+  const one = removed.stdout.trim();
+  expect(one.includes('\n')).toBe(false);
+  expect(JSON.parse(one)).toEqual({
+    ok: true,
+    command: 'vault rm',
+    result: { removed: 'json/one' }
+  });
+
+  // A second removal answers the not-found refusal, with its stable code.
+  const again = await vaultCli('rm', 'json/one', '--json');
+  expect(again.code, again.stderr).toBe(1);
+  expect(JSON.parse(again.stdout)).toMatchObject({
+    ok: false,
+    command: 'vault rm',
+    code: 'entry-not-found'
+  });
+});
+
 test('a poll that redraws the list keeps its scroll and the visible row', async ({
   page
 }) => {
@@ -3361,6 +3525,21 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
     await entryRow(page, 'site/menu').click({ button: 'right' });
     await expect(menu).toBeVisible();
   };
+  // The fill the open menu's row must keep: the hover fill, computed as the panel's
+  // hover test does.
+  const hoverFill = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color =
+      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    document.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  const rowFill = () =>
+    entryRow(page, 'site/menu').evaluate(
+      (node: HTMLElement) => getComputedStyle(node).backgroundColor
+    );
 
   // A right-click opens Open, Edit, Copy JSON and Delete: Delete alone in the last
   // group, under a separator, its label in the error colour.
@@ -3375,15 +3554,27 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
   );
   await expect(items.nth(4)).toHaveClass(/jp-PasskeyVaultContextMenu-danger/);
 
-  // Shift+F10 opens the same menu on the row.
+  // The menu takes the pointer and the focus, so the row's :hover fill is gone; the
+  // mark keeps the same fill painted while the menu names its target.
+  await menu.hover();
+  expect(await rowFill()).toBe(hoverFill);
+
+  // Shift+F10 opens the same menu on the row, with the pointer away from it.
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  expect(await rowFill()).toBe('rgba(0, 0, 0, 0)');
   await entryRow(page, 'site/menu').press('Shift+F10');
   await expect(menu).toBeVisible();
   await expect(labels()).toHaveText(['Open', 'Edit', 'Copy JSON', 'Delete']);
+  await menu.hover();
+  expect(await rowFill()).toBe(hoverFill);
 
   // Delete asks its confirmation first; Cancel keeps the entry.
   await menu.locator('[data-command="passkey-vault:row-delete"]').click();
+  await expect(menu).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  expect(await rowFill()).toBe('rgba(0, 0, 0, 0)');
   const dialog = page.locator('.jp-Dialog');
   await expect(dialog).toContainText(
     'Delete site/menu? This cannot be undone.'
@@ -3412,4 +3603,121 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
   expect(copied.created).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   expect(copied.updated).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   expect(raw).toBe(JSON.stringify(copied, null, 2));
+});
+
+test('the row menu keeps its row highlighted, by the mouse', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  expect(
+    await post(page, 'import', {
+      entries: [
+        {
+          name: 'site/one',
+          category: 'work',
+          password: 'vault-e2e-secret-1Aa'
+        },
+        {
+          name: 'site/two',
+          category: 'work',
+          password: 'vault-e2e-secret-2Bb'
+        }
+      ]
+    })
+  ).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const menu = page.locator('.jp-PasskeyVaultContextMenu');
+  const fill = (name: string) =>
+    entryRow(page, name).evaluate(
+      (node: HTMLElement) => getComputedStyle(node).backgroundColor
+    );
+  const marked = (name: string) =>
+    entryRow(page, name).evaluate((node: HTMLElement) =>
+      node.classList.contains('jp-mod-menuTarget')
+    );
+  // The fill the open menu's row must keep: the hover fill, computed as the panel's
+  // hover test does.
+  const hoverFill = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color =
+      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    document.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+
+  // A right-click opens the menu and marks its row. The pointer moves onto the menu,
+  // so the row's :hover fill is gone; the mark keeps the same fill painted while
+  // the menu names its target.
+  await entryRow(page, 'site/one').click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  await menu.hover();
+  expect(await fill('site/one')).toBe(hoverFill);
+  expect(await marked('site/one')).toBe(true);
+  expect(await marked('site/two')).toBe(false);
+
+  // Escape closes the menu; with the pointer away the fill leaves with it.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  expect(await fill('site/one')).toBe('rgba(0, 0, 0, 0)');
+  expect(await marked('site/one')).toBe(false);
+
+  // A second row's menu carries the mark and the fill alone; the first row has
+  // neither.
+  await entryRow(page, 'site/two').click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  await menu.hover();
+  expect(await fill('site/two')).toBe(hoverFill);
+  expect(await marked('site/two')).toBe(true);
+  expect(await fill('site/one')).toBe('rgba(0, 0, 0, 0)');
+  expect(await marked('site/one')).toBe(false);
+});
+
+test('the row menu keeps its row highlighted, by the keyboard', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  expect(
+    await post(page, 'import', {
+      entries: [
+        {
+          name: 'site/one',
+          category: 'work',
+          password: 'vault-e2e-secret-1Aa'
+        }
+      ]
+    })
+  ).toBe(200);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  const menu = page.locator('.jp-PasskeyVaultContextMenu');
+  const fill = () =>
+    entryRow(page, 'site/one').evaluate(
+      (node: HTMLElement) => getComputedStyle(node).backgroundColor
+    );
+  const hoverFill = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color =
+      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    document.body.appendChild(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+
+  // Shift+F10 opens the menu on the focused row; the menu takes the focus, so the
+  // row shows no focus outline and, with the pointer away, no :hover - only the
+  // mark paints the fill while the menu is open.
+  await page.mouse.move(0, 0);
+  await entryRow(page, 'site/one').focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(menu).toBeVisible();
+  expect(await fill()).toBe(hoverFill);
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  expect(await fill()).toBe('rgba(0, 0, 0, 0)');
 });

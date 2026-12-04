@@ -321,23 +321,36 @@ describe('the reveal window after an unlock or a proof', () => {
     mockMakeRequest.mockResolvedValueOnce(status(120));
     await api.status();
     mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));
-    const start = Date.now();
-    const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+    const start = performance.now();
+    const now = jest.spyOn(performance, 'now').mockReturnValue(start);
     await api.revealPassword('nas', PROOF);
     now.mockReturnValue(start + 120000 - 1);
     expect(api.proven).toBe(true);
     now.mockReturnValue(start + 120000);
     expect(api.proven).toBe(false);
-    // A system clock set back does not keep the window open until it catches up.
-    now.mockReturnValue(start - 1);
+  });
+
+  it('keeps the window across a wall-clock resync and ends it on the monotonic clock', async () => {
+    const api = vault();
+    mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));
+    const start = performance.now();
+    const monotonic = jest.spyOn(performance, 'now').mockReturnValue(start);
+    const wall = jest.spyOn(Date, 'now').mockReturnValue(1000000);
+    await api.revealPassword('nas', PROOF);
+    // A system clock change neither ends the window nor extends it.
+    wall.mockReturnValue(1000000 + 3600000);
+    expect(api.proven).toBe(true);
+    wall.mockReturnValue(1000000 - 3600000);
+    expect(api.proven).toBe(true);
+    monotonic.mockReturnValue(start + 60000);
     expect(api.proven).toBe(false);
   });
 
   it('takes the window from the status an unlock answers', async () => {
     const api = vault();
     mockMakeRequest.mockResolvedValue(status(5));
-    const start = Date.now();
-    const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+    const start = performance.now();
+    const now = jest.spyOn(performance, 'now').mockReturnValue(start);
     await api.unlockRecovery('the passphrase');
     mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));
     await api.revealPassword('nas', PROOF);

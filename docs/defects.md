@@ -702,6 +702,19 @@ The vault server side, CLI and Python API
   - test-tags: UNIT
   - log: 2026-12-02T00:47:47Z @kj added
   - log: 2026-12-02T01:45:06Z @kj closed
+- [x] `DEF-VAULT-147-UNLOCK-NOTIFY` **the unlock test sees a notification from an earlier test** - MINOR; a full pytest run left two unlock notifications in test_nobody_pressing_gives_one_wait_then_failures_at_once, the older raised 18.5 s earlier; likely cause the handler appends to the class-level _Lab.notifications, so an in-flight request from an earlier test lands after the next test resets the list; fix bind the list to the server instance; `jupyterlab_vault_extension/tests/test_vault_unlock.py`
+  - evidence: test_vault_unlock.py 83 passed 1 skipped; leak probe: the old class-attribute code appended an in-flight ingest into the next server list, the fixed code kept it in its own server list
+  - repro: full pytest; test_vault_unlock.py:1054 sees len(_Lab.notifications) 2 where 1 is expected
+  - test-tags: UNIT
+  - log: 2026-12-03T21:08:42Z @kj added
+  - log: 2026-12-03T22:11:35Z @kj closed: fixed: notifications, locked_reads and requests bound per server instance
+- [x] `DEF-VAULT-148-CLOCK-RESYNC` **a host clock resync breaks the shared unlock wait** - MEDIUM; a WSL2 wall-clock resync of tens of seconds makes the shared unlock record read dead: waiters re-claim, or an ended wait runs to its timeout, cancelled-unlock test taking 59 s against 15 s; cause elapsed time uses time.time, so a set-back reads dead; fix measure the window on time.monotonic; `jupyterlab_vault_extension/vault/client.py`
+  - evidence: full pytest 1411 passed, 44 skipped; test_vault_unlock.py 83 passed 1 skipped twice; test_a_wall_clock_resync_does_not_end_a_refusal passes on the monotonic record and fails on the old wall-clock since (independent plugin probe)
+  - repro: full pytest on WSL2; test_a_cancelled_unlock_ends_all_eight_waits_at_once runs 59 s against its 15 s bound
+  - test-tags: UNIT
+  - root-cause: 2026-12-03T22:11:35Z @kj the record stores at as time.time and computes since from it, so a wall-clock set-back reads the record dead and a forward jump expires it, re-deciding claims and ends mid-wait
+  - log: 2026-12-03T22:11:35Z @kj added
+  - log: 2026-12-03T22:34:06Z @kj closed: fixed: the record stores time.monotonic and measures its window on it, keeping the wall at for display and old records
 
 ## Vault panel `PANEL`
 
@@ -1300,6 +1313,20 @@ The vault sidebar panel, its dialogs and styles
   - repro: unlock or lock the vault in the dark theme; the line under the Locked/Unlocked status row is darker than every line between section bands
   - log: 2026-12-03T16:03:47Z @kj added
   - log: 2026-12-03T16:14:56Z @kj closed
+- [x] `DEF-PANEL-146-MENU-HIGHLIGHT` **row highlight leaves when the context menu opens** - MINOR; right-click a row: its menu opens and the row highlight leaves, so the menu names no target; cause the cues are the hover fill and the keyboard focus outline, which the menu takes away; fix paint the target row until the menu closes; `src/vault/panel.ts`, `style/base.css`
+  - evidence: Galata 83 passed including the mouse and keyboard row-highlight scenarios; Jest 691 passed; the Jest mark test fails on the pre-fix panel.ts; lint 0 errors
+  - repro: right-click a row in the vault panel; the highlight leaves while the menu is open
+  - test-tags: UNIT, FUNCTIONAL
+  - root-cause: 2026-12-03T20:32:21Z @kj the row only shows the hover fill; the menu opens under the pointer, so the row stops matching :hover while the menu is open; the keyboard route loses its focus outline when the menu takes focus
+  - log: 2026-12-03T20:32:21Z @kj added
+  - log: 2026-12-03T22:34:06Z @kj closed: fixed: the target row keeps the hover fill through jp-mod-menuTarget until the menu closes
+- [x] `DEF-PANEL-149-REVEAL-CLOCK` **a host clock resync asks a second proof at the eye** - MEDIUM; the eye asked a second passkey proof right after an unlock when the host wall clock moved; the tab reveal window subtracts Date.now, so a forward jump past reveal_seconds expires it and a set-back ends it; fix measure the window on performance.now; `src/vault/api.ts`
+  - evidence: final gates 2026-12-04: Jest 692 passed, full pytest 1411 passed 44 skipped, Galata 83 passed 0 failed including the eye after an unlock; the resync test fails on the old Date.now getter
+  - repro: full Galata: one unlock asks for the passkey once, on a double click and at the eye after it; passkey get calls 2, expected 1
+  - test-tags: UNIT, FUNCTIONAL
+  - root-cause: 2026-12-03T23:15:16Z @kj the tab stores the proof time with Date.now and the proven getter subtracts Date.now, so a wall-clock resync re-decides the reveal_seconds window
+  - log: 2026-12-03T23:15:16Z @kj added
+  - log: 2026-12-03T23:54:11Z @kj closed: fixed: the tab reveal window is stored and measured with performance.now and a null sentinel, and the Galata helper ends it on the same clock
 
 ## Lint `LINT`
 

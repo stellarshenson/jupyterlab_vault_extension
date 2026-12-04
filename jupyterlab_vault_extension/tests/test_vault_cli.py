@@ -411,8 +411,16 @@ def test_edit_changes_only_given_fields(ready, monkeypatch):
         run(monkeypatch, "vault", "edit", "github/api")
 
 
-def test_rm_and_missing_names(ready, monkeypatch):
+def test_edit_category_moves_the_entry(ready, monkeypatch):
+    run(monkeypatch, "vault", "edit", "github/api", "--category", "Work")
+    assert ready.read("github/api", "category") == "Work"
+    assert ready.read("github/api") == SECRET
+
+
+def test_rm_and_missing_names(ready, monkeypatch, capsys):
     run(monkeypatch, "vault", "rm", "github/api")
+    # Status goes to stderr; stdout carries results.
+    assert "removed github/api" in capsys.readouterr().err
     with pytest.raises(SystemExit, match="no entry named"):
         run(monkeypatch, "vault", "get", "github/api")
 

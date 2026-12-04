@@ -470,7 +470,10 @@ button.jp-PasskeyVaultPanel-rowLine {
   );
 }
 
-.jp-PasskeyVaultPanel-rowLine:hover {
+/* The menu takes the pointer and the focus, so the row it acts on keeps the hover
+   fill through `jp-mod-menuTarget` until the menu closes. */
+.jp-PasskeyVaultPanel-rowLine:hover,
+.jp-PasskeyVaultPanel-rowLine.jp-mod-menuTarget {
   background: color-mix(
     in srgb,
     var(--jp-layout-color2) 75%,

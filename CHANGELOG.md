@@ -2,6 +2,14 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.20] - 2026-12-04
+
+### Fixed
+
+- The row context menu keeps its target row highlighted while it is open, by right-click or keyboard, in place of losing the highlight when the menu takes the pointer and the focus
+- A system clock change no longer ends or extends a shared unlock wait: the record's window is measured on the monotonic clock, so a resync cannot re-decide a claim or run a cancelled wait to its timeout
+- A system clock change no longer asks a second proof at the eye: the tab's reveal window is measured on the monotonic clock, so a resync cannot expire it early
+
 ## [1.2.19] - 2026-12-03
 
 ### Changed

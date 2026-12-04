@@ -433,6 +433,7 @@ export class VaultPanel extends Widget {
     // A closing menu removes its focused item from the page: the row that opened it
     // takes focus back, as the category menu returns focus to its toggle.
     this._contextMenu.aboutToClose.connect(() => {
+      this._clearMenuTarget();
       if (this._menuEntryName !== null) {
         this._restoreFocus(`row:${this._menuEntryName}`);
       }
@@ -1204,6 +1205,7 @@ export class VaultPanel extends Widget {
   private _render(): void {
     // Before the focus is read: a redraw rebuilds the rows the open menu acts on.
     this._contextMenu.close();
+    this._clearMenuTarget();
     const focus = this._focusKey();
     // The body and the list are kept; the sections are replaced, so their positions
     // are read before the redraw and put back after it.
@@ -2212,8 +2214,24 @@ export class VaultPanel extends Widget {
     if (this._busy) {
       return;
     }
+    // The menu takes the pointer and the focus, so the row keeps its hover fill
+    // through the mark until the menu closes; only one row carries it.
+    this._clearMenuTarget();
+    const row = Array.from(
+      this.node.querySelectorAll<HTMLElement>('[data-focus-key]')
+    ).find(node => node.dataset.focusKey === `row:${name}`);
+    if (row) {
+      row.classList.add('jp-mod-menuTarget');
+      this._menuRow = row;
+    }
     this._menuEntryName = name;
     this._contextMenu.open(x, y);
+  }
+
+  /** Remove the mark from the row whose menu was open. */
+  private _clearMenuTarget(): void {
+    this._menuRow?.classList.remove('jp-mod-menuTarget');
+    this._menuRow = null;
   }
 
   /**
@@ -2585,6 +2603,8 @@ export class VaultPanel extends Widget {
   private _entries: IEntry[] = [];
   /** The entry name the open row menu acts on, as last read. */
   private _menuEntryName: string | null = null;
+  /** The row marked while its menu is open, so its hover fill stays painted. */
+  private _menuRow: HTMLElement | null = null;
   private _view: 'main' | 'settings' = 'main';
   private _filterShown = false;
   /** The category open at rest; a filter change keeps it while it has matches. */

@@ -1295,6 +1295,22 @@ The `jupyterlab-passkey vault` subcommands
   - log: 2026-12-02T00:23:55Z @kj amended text "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW, prints the count, and lists the names under --json; nothing found changes nothing and says so; an empty name is refused; the panel bands follow the new name" -> "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band"
   - log: 2026-12-02T00:23:55Z @kj edited test-tags "UNIT, INTEGRATION" -> "UNIT, INTEGRATION, E2E"
   - log: 2026-12-02T02:08:25Z @kj closed
+- [x] `ACC-VAULT-439-EDIT-FIELDS` **vault edit changes only the given fields** - HIGH; `vault edit` changes only the fields given; `--category` moves the entry, and the panel shows it in its new category after Refresh; a missing entry is refused before a secret is asked
+  - evidence: Galata 83 passed including the CLI edit category scenario (band follows, password kept via vault get) and the missing-entry refusal scenario; full pytest 1411 passed, 44 skipped
+  - test: seed entries through the panel API, run the real jupyterlab-vault vault edit NAME --category Work against the test server, Refresh, assert the row moved to the Work band and the password is kept; a missing name with --password refuses before the prompt
+  - test-tags: FUNCTIONAL, UNIT
+  - log: 2026-12-03T20:34:12Z @kj added
+  - log: 2026-12-03T20:44:34Z @kj amended text "`vault edit` changes only the fields given; `--category` moves the entry to that category; a missing entry is refused before a secret is asked" -> "`vault edit` changes only the fields given; `--category` moves the entry, and the panel shows it in its new category after Refresh; a missing entry is refused before a secret is asked"
+  - log: 2026-12-03T20:44:35Z @kj edited test "edit github/api --url, assert only url changed; edit --category Work, assert category Work and the password kept; edit a missing name with --password, assert no secret prompt" -> "seed entries through the panel API, run the real jupyterlab-vault vault edit NAME --category Work against the test server, Refresh, assert the row moved to the Work band and the password is kept; a missing name with --password refuses before the prompt"; test-tags "UNIT" -> "FUNCTIONAL, UNIT"
+  - log: 2026-12-03T22:34:07Z @kj closed: verified by the Galata scenarios and the pytest layer
+- [x] `ACC-VAULT-440-RM-ENTRY` **vault rm removes the entry** - HIGH; `vault rm NAME` removes the entry and reports `removed NAME` on stderr; `--json` prints `{"removed": NAME}`; a missing name answers the not-found refusal; the panel drops the row after Refresh
+  - evidence: Galata 83 passed including the CLI rm scenario (removed on stderr, row and band count drop after Refresh) and the rm --json plus second-rm refusal scenario; full pytest 1411 passed, 44 skipped
+  - test: seed entries through the panel API, run the real jupyterlab-vault vault rm NAME against the test server, assert removed NAME on stderr and the row gone after Refresh; a missing name --json refuses with entry-not-found
+  - test-tags: FUNCTIONAL, UNIT
+  - log: 2026-12-03T20:34:13Z @kj added
+  - log: 2026-12-03T20:44:35Z @kj amended text "`vault rm NAME` removes the entry and prints `removed NAME`; `--json` prints `{"removed": NAME}`; a missing name answers the not-found refusal" -> "`vault rm NAME` removes the entry and reports `removed NAME` on stderr; `--json` prints `{"removed": NAME}`; a missing name answers the not-found refusal; the panel drops the row after Refresh"
+  - log: 2026-12-03T20:44:36Z @kj edited test "rm github/api, assert stdout removed github/api and a later get refuses; rm a missing name --json, assert code entry-not-found" -> "seed entries through the panel API, run the real jupyterlab-vault vault rm NAME against the test server, assert removed NAME on stderr and the row gone after Refresh; a missing name --json refuses with entry-not-found"; test-tags "UNIT" -> "FUNCTIONAL, UNIT"
+  - log: 2026-12-03T22:34:07Z @kj closed: verified by the Galata scenarios and the pytest layer
 
 ## Vault Python API `PYAPI`
 
