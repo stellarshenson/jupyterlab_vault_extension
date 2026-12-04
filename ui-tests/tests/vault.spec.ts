@@ -3525,12 +3525,11 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
     await entryRow(page, 'site/menu').click({ button: 'right' });
     await expect(menu).toBeVisible();
   };
-  // The fill the open menu's row must keep: the hover fill, computed as the panel's
-  // hover test does.
-  const hoverFill = await page.evaluate(() => {
+  // The fill the open menu's row must paint: the AI assistants panel's active-row
+  // highlight, --jp-layout-color3, resolved as the panel's hover test resolves one.
+  const activeFill = await page.evaluate(() => {
     const probe = document.createElement('span');
-    probe.style.color =
-      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    probe.style.color = 'var(--jp-layout-color3)';
     document.body.appendChild(probe);
     const colour = getComputedStyle(probe).color;
     probe.remove();
@@ -3555,9 +3554,9 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
   await expect(items.nth(4)).toHaveClass(/jp-PasskeyVaultContextMenu-danger/);
 
   // The menu takes the pointer and the focus, so the row's :hover fill is gone; the
-  // mark keeps the same fill painted while the menu names its target.
+  // mark paints the active-row highlight while the menu names its target.
   await menu.hover();
-  expect(await rowFill()).toBe(hoverFill);
+  expect(await rowFill()).toBe(activeFill);
 
   // Shift+F10 opens the same menu on the row, with the pointer away from it.
   await page.keyboard.press('Escape');
@@ -3568,7 +3567,7 @@ test('a row context menu opens from the right-click and the keyboard, and Copy J
   await expect(menu).toBeVisible();
   await expect(labels()).toHaveText(['Open', 'Edit', 'Copy JSON', 'Delete']);
   await menu.hover();
-  expect(await rowFill()).toBe(hoverFill);
+  expect(await rowFill()).toBe(activeFill);
 
   // Delete asks its confirmation first; Cancel keeps the entry.
   await menu.locator('[data-command="passkey-vault:row-delete"]').click();
@@ -3636,12 +3635,11 @@ test('the row menu keeps its row highlighted, by the mouse', async ({
     entryRow(page, name).evaluate((node: HTMLElement) =>
       node.classList.contains('jp-mod-menuTarget')
     );
-  // The fill the open menu's row must keep: the hover fill, computed as the panel's
-  // hover test does.
-  const hoverFill = await page.evaluate(() => {
+  // The fill the open menu's row must paint: the AI assistants panel's active-row
+  // highlight, --jp-layout-color3, resolved as the panel's hover test resolves one.
+  const activeFill = await page.evaluate(() => {
     const probe = document.createElement('span');
-    probe.style.color =
-      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    probe.style.color = 'var(--jp-layout-color3)';
     document.body.appendChild(probe);
     const colour = getComputedStyle(probe).color;
     probe.remove();
@@ -3649,12 +3647,12 @@ test('the row menu keeps its row highlighted, by the mouse', async ({
   });
 
   // A right-click opens the menu and marks its row. The pointer moves onto the menu,
-  // so the row's :hover fill is gone; the mark keeps the same fill painted while
+  // so the row's :hover fill is gone; the mark paints the active-row highlight while
   // the menu names its target.
   await entryRow(page, 'site/one').click({ button: 'right' });
   await expect(menu).toBeVisible();
   await menu.hover();
-  expect(await fill('site/one')).toBe(hoverFill);
+  expect(await fill('site/one')).toBe(activeFill);
   expect(await marked('site/one')).toBe(true);
   expect(await marked('site/two')).toBe(false);
 
@@ -3670,7 +3668,7 @@ test('the row menu keeps its row highlighted, by the mouse', async ({
   await entryRow(page, 'site/two').click({ button: 'right' });
   await expect(menu).toBeVisible();
   await menu.hover();
-  expect(await fill('site/two')).toBe(hoverFill);
+  expect(await fill('site/two')).toBe(activeFill);
   expect(await marked('site/two')).toBe(true);
   expect(await fill('site/one')).toBe('rgba(0, 0, 0, 0)');
   expect(await marked('site/one')).toBe(false);
@@ -3698,10 +3696,9 @@ test('the row menu keeps its row highlighted, by the keyboard', async ({
     entryRow(page, 'site/one').evaluate(
       (node: HTMLElement) => getComputedStyle(node).backgroundColor
     );
-  const hoverFill = await page.evaluate(() => {
+  const activeFill = await page.evaluate(() => {
     const probe = document.createElement('span');
-    probe.style.color =
-      'color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1))';
+    probe.style.color = 'var(--jp-layout-color3)';
     document.body.appendChild(probe);
     const colour = getComputedStyle(probe).color;
     probe.remove();
@@ -3710,12 +3707,12 @@ test('the row menu keeps its row highlighted, by the keyboard', async ({
 
   // Shift+F10 opens the menu on the focused row; the menu takes the focus, so the
   // row shows no focus outline and, with the pointer away, no :hover - only the
-  // mark paints the fill while the menu is open.
+  // mark paints the active-row highlight while the menu is open.
   await page.mouse.move(0, 0);
   await entryRow(page, 'site/one').focus();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
-  expect(await fill()).toBe(hoverFill);
+  expect(await fill()).toBe(activeFill);
 
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);

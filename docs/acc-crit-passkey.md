@@ -2498,6 +2498,12 @@ The vault sidebar panel in JupyterLab
   - test-tags: UNIT
   - log: 2026-12-03T11:53:03Z @kj added
   - log: 2026-12-03T14:30:37Z @kj closed
+- [x] `ACC-PANEL-441-MENU-ACTIVE` **the row menu's target uses the AI panel's active-row highlight** - MEDIUM; the row whose context menu is open paints var(--jp-layout-color3), the active-row highlight of the AI assistants panel, in place of the hover fill; the right-click and the keyboard route alike; closing the menu restores the row
+  - evidence: full Galata 83 passed including the four menu and highlight scenarios; the row background equals var(--jp-layout-color3) while the menu is open and is transparent after close; Jest 692 passed
+  - test: right-click a vault row; assert its computed background equals var(--jp-layout-color3) while the menu is open and transparent after Escape; Shift+F10 the same
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-04T01:42:38Z @kj added
+  - log: 2026-12-04T02:01:32Z @kj closed: verified by the Galata scenarios against the AI panel active-row style
 
 ## Vault settings `CONFIG`
 

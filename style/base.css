@@ -470,15 +470,19 @@ button.jp-PasskeyVaultPanel-rowLine {
   );
 }
 
-/* The menu takes the pointer and the focus, so the row it acts on keeps the hover
-   fill through `jp-mod-menuTarget` until the menu closes. */
-.jp-PasskeyVaultPanel-rowLine:hover,
-.jp-PasskeyVaultPanel-rowLine.jp-mod-menuTarget {
+/* The menu takes the pointer and the focus, so the row it acts on keeps a fill
+   through `jp-mod-menuTarget` until the menu closes; as in the AI assistants
+   panel's active row, that fill is `--jp-layout-color3`, the step above hover. */
+.jp-PasskeyVaultPanel-rowLine:hover {
   background: color-mix(
     in srgb,
     var(--jp-layout-color2) 75%,
     var(--jp-layout-color1)
   );
+}
+
+.jp-PasskeyVaultPanel-rowLine.jp-mod-menuTarget {
+  background: var(--jp-layout-color3);
 }
 
 /* `button.` ties `.jp-ThemedContainer button:focus-visible` (0,2,1), which loads first, so

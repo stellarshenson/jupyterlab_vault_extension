@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.21] - 2026-12-04
+
+### Changed
+
+- The row whose context menu is open paints the AI assistants panel's active-row highlight, `--jp-layout-color3`, in place of the vault's hover fill; hovering a row keeps its own fill
+
 ## [1.2.20] - 2026-12-04
 
 ### Fixed
