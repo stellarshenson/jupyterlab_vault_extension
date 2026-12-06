@@ -270,7 +270,8 @@ describe('the reveal window after an unlock or a proof', () => {
     expect((at(1)[0] as string).endsWith('/vault/unlock')).toBe(true);
     expect(JSON.parse(at(1)[1].body)).toEqual({
       password: 'a password',
-      assertion: ASSERTION
+      assertion: ASSERTION,
+      caller: 'panel'
     });
     mockMakeRequest.mockResolvedValueOnce({
       ok: true,
@@ -291,22 +292,70 @@ describe('the reveal window after an unlock or a proof', () => {
     const api = vault();
     // A CLI or helper step sends no duration: the server uses unlock_minutes.
     await api.unlockPasskey('AAEC', 'CQkJ');
-    expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ' });
+    expect(lastSent()).toEqual({
+      cred_id: 'AAEC',
+      prf: 'CQkJ',
+      caller: 'panel'
+    });
     await api.unlockRecovery('the passphrase', 30);
-    expect(lastSent()).toEqual({ recovery: 'the passphrase', seconds: 30 });
+    expect(lastSent()).toEqual({
+      recovery: 'the passphrase',
+      caller: 'panel',
+      seconds: 30
+    });
     await api.unlockPassword('a password', '123456', 30);
     expect(lastSent()).toEqual({
       password: 'a password',
       code: '123456',
+      caller: 'panel',
       seconds: 30
     });
     await api.unlockPasskey('AAEC', 'CQkJ', 30);
-    expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ', seconds: 30 });
+    expect(lastSent()).toEqual({
+      cred_id: 'AAEC',
+      prf: 'CQkJ',
+      caller: 'panel',
+      seconds: 30
+    });
     await api.unlockPair('a password', ASSERTION, 30);
     expect(lastSent()).toEqual({
       password: 'a password',
       assertion: ASSERTION,
+      caller: 'panel',
       seconds: 30
+    });
+  });
+
+  it('names the unlock caller, or panel when an unlock starts in the panel', async () => {
+    const lastSent = () => {
+      const calls = mockMakeRequest.mock.calls;
+      return JSON.parse(calls[calls.length - 1][1].body);
+    };
+    mockMakeRequest.mockResolvedValue(status(60));
+    const api = vault();
+    // A notification press forwards the caller label the CLI put in its args.
+    await api.unlockPasskey('AAEC', 'CQkJ', null, 'aws');
+    expect(lastSent()).toEqual({ cred_id: 'AAEC', prf: 'CQkJ', caller: 'aws' });
+    await api.unlockRecovery('the passphrase', null, 'aws');
+    expect(lastSent()).toEqual({ recovery: 'the passphrase', caller: 'aws' });
+    await api.unlockPassword('a password', '123456', null, 'aws');
+    expect(lastSent()).toEqual({
+      password: 'a password',
+      code: '123456',
+      caller: 'aws'
+    });
+    await api.unlockPair('a password', ASSERTION, null, 'aws');
+    expect(lastSent()).toEqual({
+      password: 'a password',
+      assertion: ASSERTION,
+      caller: 'aws'
+    });
+    // An unlock with no label of its own still names its caller.
+    await api.unlockPasskey('AAEC', 'CQkJ');
+    expect(lastSent()).toEqual({
+      cred_id: 'AAEC',
+      prf: 'CQkJ',
+      caller: 'panel'
     });
   });
 
@@ -321,7 +370,8 @@ describe('the reveal window after an unlock or a proof', () => {
     mockMakeRequest.mockResolvedValueOnce(status(120));
     await api.status();
     mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));
-    const start = performance.now();
+    // An integer start, so start + W - start is exactly W in floating point.
+    const start = 1000000;
     const now = jest.spyOn(performance, 'now').mockReturnValue(start);
     await api.revealPassword('nas', PROOF);
     now.mockReturnValue(start + 120000 - 1);
@@ -333,7 +383,8 @@ describe('the reveal window after an unlock or a proof', () => {
   it('keeps the window across a wall-clock resync and ends it on the monotonic clock', async () => {
     const api = vault();
     mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));
-    const start = performance.now();
+    // An integer start, so start + W - start is exactly W in floating point.
+    const start = 1000000;
     const monotonic = jest.spyOn(performance, 'now').mockReturnValue(start);
     const wall = jest.spyOn(Date, 'now').mockReturnValue(1000000);
     await api.revealPassword('nas', PROOF);
@@ -349,7 +400,8 @@ describe('the reveal window after an unlock or a proof', () => {
   it('takes the window from the status an unlock answers', async () => {
     const api = vault();
     mockMakeRequest.mockResolvedValue(status(5));
-    const start = performance.now();
+    // An integer start, so start + W - start is exactly W in floating point.
+    const start = 1000000;
     const now = jest.spyOn(performance, 'now').mockReturnValue(start);
     await api.unlockRecovery('the passphrase');
     mockMakeRequest.mockResolvedValue(answer(200, { value: 's3cret' }));

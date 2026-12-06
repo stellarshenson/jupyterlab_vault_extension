@@ -504,6 +504,76 @@ async def test_passkey_register_and_unlock(jp_fetch, vault_env):
     assert slot["prf_salt"] == "c2FsdA"
 
 
+# --------------------------------------------------------------------------- #
+# the unlock caller in the key log (ACC-UNLOCK-442-CALLER)
+# --------------------------------------------------------------------------- #
+
+
+def _unlocked_lines(caplog):
+    return [r.getMessage() for r in caplog.records
+            if r.getMessage().startswith("vault key: unlocked")]
+
+
+async def _passkey_vault(jp_fetch):
+    await init(jp_fetch)
+    await call(jp_fetch, "passkeys", {
+        "cred_id": "cred-1", "rp_id": "lab.example", "prf_salt": "c2FsdA",
+        "prf": PRF, "label": "laptop", "proof": {"current": PASS}})
+    await call(jp_fetch, "lock")
+
+
+async def test_the_key_log_names_the_unlock_caller(jp_fetch, vault_env, caplog):
+    await _passkey_vault(jp_fetch)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    await call(jp_fetch, "unlock", {"cred_id": "cred-1", "prf": PRF, "caller": "aws"})
+    assert _unlocked_lines(caplog) == ["vault key: unlocked method=passkey caller=aws"]
+
+    await call(jp_fetch, "lock")
+    caplog.clear()
+    await call(jp_fetch, "unlock", {"recovery": PASS, "caller": "panel"})
+    assert _unlocked_lines(caplog) == ["vault key: unlocked method=recovery caller=panel"]
+
+    # No label, or an empty one: the line still names a caller.
+    await call(jp_fetch, "lock")
+    caplog.clear()
+    await call(jp_fetch, "unlock", {"recovery": PASS})
+    assert _unlocked_lines(caplog) == ["vault key: unlocked method=recovery caller=unknown"]
+    await call(jp_fetch, "lock")
+    caplog.clear()
+    await call(jp_fetch, "unlock", {"recovery": PASS, "caller": "  "})
+    assert _unlocked_lines(caplog) == ["vault key: unlocked method=recovery caller=unknown"]
+
+
+async def test_a_hostile_unlock_caller_is_made_one_printable_line(jp_fetch, vault_env, caplog):
+    await init(jp_fetch)
+    await call(jp_fetch, "lock")
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    await call(jp_fetch, "unlock",
+               {"recovery": PASS, "caller": "  Bad\n\x1b[31m" + "x" * 100})
+    line, = _unlocked_lines(caplog)
+    label = line.split("caller=", 1)[1]
+    assert label == ("Bad [31m" + "x" * 100)[:80]
+    assert len(label) == 80
+    assert all(c.isprintable() for c in line)
+
+
+@pytest.mark.parametrize("body", [
+    {"password": "not the password"},
+    {"cred_id": "cred-1", "prf": PRF},
+], ids=["password", "passkey"])
+async def test_an_unlock_request_on_an_open_vault_is_ignored(jp_fetch, vault_env, caplog, body):
+    await init(jp_fetch)
+    before = await call(jp_fetch, "status", method="GET")
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    s = await call(jp_fetch, "unlock", body)
+    assert s["unlocked"] is True
+    assert s["remaining_seconds"] <= before["remaining_seconds"]
+    assert _unlocked_lines(caplog) == []
+
+
 async def test_a_passkey_reveal_answers_the_password_only_for_a_prf_that_opens_a_slot(
         jp_fetch, vault_env, caplog):
     caplog.set_level(logging.DEBUG)
@@ -781,8 +851,11 @@ async def test_the_password_and_the_app_are_added_together_with_a_right_code_and
         assert await fails(jp_fetch, "mfa", {**right, **bad}) == refusal
         assert vault_file(vault_env) == before
     assert (await call(jp_fetch, "status", method="GET"))["authenticator"] is None
+    # A locked vault with no password slot refuses the unlock; an open one ignores it.
+    await call(jp_fetch, "lock")
     assert await fails(jp_fetch, "unlock", {"password": UNLOCK, "code": clock.code()}) == (
         400, "the vault has no unlock password")
+    await call(jp_fetch, "unlock", {"recovery": PASS})
     await call(jp_fetch, "mfa", right)
     # One write adds both. The password slot is built as the recovery slot is.
     doc = json.loads(vault_file(vault_env))
@@ -1009,9 +1082,12 @@ async def test_recovery_replacement_needs_a_proof_in_the_same_request(jp_fetch, 
 
 async def test_the_vault_locks_itself_at_expiry(jp_fetch, vault_env, monkeypatch):
     svc = handlers._service
-    monkeypatch.setattr(svc, "_hold",
-                        lambda root, dek, seconds=None:
-                        svc.holder().put(svc._vault_id(), root + dek, 1))
+
+    def hold(root, dek, seconds=None):
+        svc._write_owner(svc._vault_id())
+        svc.holder().put(svc._vault_id(), root + dek, 1)
+
+    monkeypatch.setattr(svc, "_hold", hold)
     await init(jp_fetch)
     assert (await call(jp_fetch, "status", method="GET"))["unlocked"]
     time.sleep(1.5)
@@ -1386,8 +1462,11 @@ async def test_no_secret_is_logged(jp_fetch, vault_env, caplog, clock):
     await call(jp_fetch, "reveal", {"name": "github/api", "code": codes[1]})
     errors = [await fails(jp_fetch, "reveal", {"name": "github/api", "code": codes[2]}),
               await fails(jp_fetch, "mfa", {"password": UNLOCK, "secret": APP_KEY, "code": codes[2],
-                                            "proof": {"current": PASS}}),
-              await fails(jp_fetch, "unlock", {"password": UNLOCK, "code": codes[2]})]
+                                            "proof": {"current": PASS}})]
+    # An open vault ignores an unlock request; the wrong code is refused on a locked one.
+    await call(jp_fetch, "lock")
+    errors.append(await fails(jp_fetch, "unlock", {"password": UNLOCK, "code": codes[2]}))
+    await call(jp_fetch, "unlock", {"recovery": PASS})
     await call(jp_fetch, "mfa-remove")
     for told in [UNLOCK, APP_KEY, *(f'"{c}"' for c in codes)]:
         assert told not in caplog.text

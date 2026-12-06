@@ -2,6 +2,26 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.22] - 2026-12-06
+
+### Added
+
+- A Jupyter server restart locks the vault for every holder: the server records the process identity with the held key and refuses a key a previous server process held, so the next use raises the unlock notification; the `Locks on server restart` capability reads yes for every holder
+- Every unlock logs its caller in the vault key line (`caller=`): the notification label, the CLI's own label, `panel`, `git` or `aws`
+
+### Changed
+
+- The panel's Unlock methods title a passkey `Passkey` instead of the label stored at registration; the pair row carries no label, and the passkey chooser no longer names a fingerprint
+
+### Fixed
+
+- An unlock request on an open vault prompts nothing and changes nothing
+- The vault-unlocked toast appears on every real unlock in the visible tab, and never on an ignored request
+- A Lock click during a busy action runs when the action ends
+- `vault git install` and the first-call migration write the helper's absolute path, so git finds it without conda on `PATH`
+- A command refused after an unanswered unlock names `vault unlock` as the re-raise, the ten-minute hold and the unused `--timeout`
+- The notification-text line pins and the shipped and my-* guidance skills were re-anchored and updated
+
 ## [1.2.21] - 2026-12-04
 
 ### Changed

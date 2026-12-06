@@ -42,6 +42,10 @@ WAITING_UNLOCK = "the vault is locked - waiting for the notification in your Jup
 WAITING_SETUP = "no vault yet - waiting for the set-up notification in your JupyterLab tab"
 # After a notification nobody answered, a later process fails at once for this long.
 UNANSWERED_SECONDS = 600
+# The way out of that refusal: how to raise a new notification, how long the refusal
+# holds, and why the refused command's own --timeout did nothing.
+WAY_OUT = (" to raise a new notification; the refusal holds for "
+           f"{UNANSWERED_SECONDS // 60} minutes and this command's --timeout was not used")
 # A failed unlock stays on record this long, so each wait reads it on a coming round.
 FAILED_SECONDS = 5
 # A raised claim whose process stopped holds this long after the raise at most, the
@@ -297,7 +301,7 @@ def _refuse_after_no_answer(command):
     record = _wait_record()
     if record is not None and record["state"] == "unanswered" \
             and record.get("command") == command:
-        raise VaultClientError(record["why"], "locked")
+        raise VaultClientError(record["why"] + WAY_OUT, "locked")
 
 
 def _entry_fields(password, generate, length, username, url, category, notes, cookies):
@@ -345,9 +349,9 @@ class Vault:
         With no secret given, an unlocked vault returns at once, and an unlock already
         pending for this user is shared with no notification."""
         if recovery is not None:
-            return request("POST", "unlock", {"recovery": recovery})
+            return request("POST", "unlock", {"recovery": recovery, "caller": _cli._caller()})
         if password is not None:
-            return request("POST", "unlock", {"password": password, "code": code})
+            return request("POST", "unlock", {"password": password, "code": code, "caller": _cli._caller()})
         s = self.status()
         if not s["initialized"]:
             raise VaultClientError(no_vault(s["path"]), "no-vault")
@@ -355,9 +359,9 @@ class Vault:
             return s
         if any(slot["type"] == "passkey" for slot in s["slots"]):
             # The page falls back to its chooser when no passkey matches its hostname.
-            args, message = {}, "Unlock the vault with your passkey"
+            args, message = {"caller": _cli._caller()}, "Unlock the vault with your passkey"
         else:
-            args, message = {"method": "choose"}, "Choose how to unlock the vault"
+            args, message = {"method": "choose", "caller": _cli._caller()}, "Choose how to unlock the vault"
         self._one_notification(UNLOCK_COMMAND, args, "Unlock vault", message, self.timeout,
                                "unlocked", WAITING_UNLOCK, LOCKED)
         return self.status()

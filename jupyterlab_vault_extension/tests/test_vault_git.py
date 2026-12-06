@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -28,10 +29,12 @@ from jupyterlab_vault_extension.vault import cli as vcli
 from jupyterlab_vault_extension.vault.store import VaultError
 
 PASS = "correct horse battery staple"
+CALLER = "the tests"
 PRF = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
 SECRET = "s3cret-MUST-NOT-LEAK"
 OLDER = "2026-01-01T10:00:00Z"
 NEWER = "2026-06-01T10:00:00Z"
+HELPER_PATH = os.path.abspath(shutil.which("git-credential-jupyterlab-vault"))
 
 
 class FakeStdin:
@@ -95,6 +98,10 @@ def git_config(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
+    # The helper states its own caller label; no variable here or from the developer's
+    # environment may decide it.
+    for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
+        monkeypatch.delenv(name, raising=False)
     return path
 
 
@@ -470,7 +477,9 @@ def _record_steps(monkeypatch, step=None):
     return raised
 
 
-METHODS = [("recovery", {"method": "choose"}), ("pair", {"method": "choose"}), ("passkey", {})]
+METHODS = [("recovery", {"method": "choose", "caller": "git"}),
+           ("pair", {"method": "choose", "caller": "git"}),
+           ("passkey", {"caller": "git"})]
 
 
 @pytest.mark.parametrize("method, args", METHODS, ids=[row[0] for row in METHODS])
@@ -491,6 +500,38 @@ def test_an_unlocked_vault_answers_with_no_notification_with_any_method(server, 
     raised = _record_steps(monkeypatch)
     assert fill(monkeypatch, capsys, GITHUB) == ANSWER
     assert raised == []
+
+
+def test_a_callers_own_label_wins_over_the_helpers(server, git_config, monkeypatch, capsys):
+    monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", CALLER)
+    _vault_with(monkeypatch, capsys, server, "passkey")
+    server.lock()
+    raised = _record_steps(monkeypatch, lambda: server.unlock_recovery(PASS))
+    assert fill(monkeypatch, capsys, GITHUB) == ANSWER
+    assert raised == [(client.UNLOCK_COMMAND, {"caller": CALLER})]
+
+
+def test_the_helpers_label_reaches_the_unlock_body(server, git_config, monkeypatch, capsys):
+    _vault_with(monkeypatch, capsys, server, "passkey")
+    server.lock()
+    steps, bodies = [], []
+    route = client.request
+
+    def request(method, action, body=None, params=None):
+        if action == "unlock":
+            bodies.append(dict(body or {}))
+        return route(method, action, body, params)
+
+    def press(command, args, label, message, timeout, poll=None):
+        steps.append((command, args))
+        # What the page does with the args of the notification it was handed.
+        client.request("POST", "unlock", {**args, "cred_id": "cred-1", "prf": PRF})
+
+    monkeypatch.setattr(client, "request", request)
+    monkeypatch.setattr(client, "browser_step", press)
+    assert fill(monkeypatch, capsys, GITHUB) == ANSWER
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "git"})]
+    assert bodies == [{"caller": "git", "cred_id": "cred-1", "prf": PRF}]
 
 
 CANCELLED = ("ceremony failed: recovery passphrase step was cancelled - rerun the command "
@@ -564,13 +605,26 @@ def test_a_vault_made_during_the_wait_is_no_failure(server, git_config, monkeypa
 
 def test_install_and_uninstall_are_idempotent(git_config, monkeypatch, capsys):
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert git_config.read_text().count("helper = jupyterlab-vault") == 1
+    assert git_config.read_text().count(f"helper = {HELPER_PATH}") == 1
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert git_config.read_text().count("helper = jupyterlab-vault") == 1
+    assert git_config.read_text().count(f"helper = {HELPER_PATH}") == 1
     assert run_vault(monkeypatch, "vault", "git", "uninstall") == 0
     assert "jupyterlab-vault" not in git_config.read_text()
     assert run_vault(monkeypatch, "vault", "git", "uninstall") == 0
     assert "not set" in capsys.readouterr().err
+
+
+def test_install_writes_the_helpers_absolute_path(git_config, monkeypatch):
+    assert run_vault(monkeypatch, "vault", "git", "install") == 0
+    value = _helpers(git_config)[0]
+    assert value == HELPER_PATH
+    assert os.path.isabs(value) and os.access(value, os.X_OK)
+
+
+def test_install_names_the_reinstall_without_the_helper(git_config, monkeypatch):
+    monkeypatch.setattr(vcli.shutil, "which", lambda name: None)
+    with pytest.raises(SystemExit, match="make install"):
+        run_vault(monkeypatch, "vault", "git", "install")
 
 
 def _helpers(git_config):
@@ -582,18 +636,18 @@ def test_install_keeps_the_other_helpers_behind_ours(git_config, monkeypatch):
     git_config.write_text("[credential]\n\thelper = cache --timeout=60\n\thelper = manager\n")
     for _ in range(2):
         assert run_vault(monkeypatch, "vault", "git", "install") == 0
-        assert _helpers(git_config) == ["jupyterlab-vault", "cache --timeout=60", "manager"]
+        assert _helpers(git_config) == [HELPER_PATH, "cache --timeout=60", "manager"]
 
 
 def test_install_goes_after_the_last_empty_helper(git_config, monkeypatch):
     # An empty value resets git's helper list: everything before it is discarded.
     git_config.write_text("[credential]\n\thelper =\n\thelper = cache\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert _helpers(git_config) == ["", "jupyterlab-vault", "cache"]
+    assert _helpers(git_config) == ["", HELPER_PATH, "cache"]
 
 
 def test_uninstall_removes_every_one_of_ours_and_leaves_the_others(git_config, monkeypatch):
-    git_config.write_text("[credential]\n\thelper = store\n\thelper = jupyterlab-vault\n"
+    git_config.write_text(f"[credential]\n\thelper = store\n\thelper = {HELPER_PATH}\n"
                           "\thelper = jupyterlab-vault\n\thelper = cache\n")
     assert run_vault(monkeypatch, "vault", "git", "uninstall") == 0
     assert _helpers(git_config) == ["store", "cache"]
@@ -602,7 +656,13 @@ def test_uninstall_removes_every_one_of_ours_and_leaves_the_others(git_config, m
 def test_install_replaces_an_old_name_copy_and_keeps_the_others(git_config, monkeypatch):
     git_config.write_text("[credential]\n\thelper = jupyterlab-passkey\n\thelper = cache\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert _helpers(git_config) == ["jupyterlab-vault", "cache"]
+    assert _helpers(git_config) == [HELPER_PATH, "cache"]
+
+
+def test_install_replaces_the_bare_name_with_the_absolute_path(git_config, monkeypatch):
+    git_config.write_text("[credential]\n\thelper = jupyterlab-vault\n\thelper = cache\n")
+    assert run_vault(monkeypatch, "vault", "git", "install") == 0
+    assert _helpers(git_config) == [HELPER_PATH, "cache"]
 
 
 def test_uninstall_removes_the_old_and_the_new_name(git_config, monkeypatch):
@@ -1033,7 +1093,7 @@ def test_install_after_an_empty_helper_reaches_git(ready, git_config, vault_http
     add(monkeypatch, capsys, "github/api", "https://github.com", password="pw-one")
     git_config.write_text("[credential]\n\thelper =\n\thelper = store\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert _helpers(git_config) == ["", "jupyterlab-vault"]
+    assert _helpers(git_config) == ["", HELPER_PATH]
     done = _git_fill(_git_env(tmp_path, vault_http))
     assert done.returncode == 0, done.stderr
     assert "password=pw-one" in done.stdout
@@ -1302,7 +1362,7 @@ def test_remove_source_runs_after_a_plain_migrate(ready, git_config, tmp_path, m
     err = capsys.readouterr().err
     assert "added 1 entry" in err and f"rm {source}" in err
     assert source.exists()
-    assert _helpers(git_config) == ["jupyterlab-vault"]
+    assert _helpers(git_config) == [HELPER_PATH]
 
     at_a_terminal(monkeypatch)
     assert run_vault(monkeypatch, "vault", "git", "migrate", "--remove-source") == 0
@@ -1663,7 +1723,7 @@ def test_install_removes_every_store_helper_and_says_so(ready, git_config, vault
                           f"\thelper = store --file {store_file}\n"
                           "[credential \"https://other.example.test\"]\n\thelper = !true\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert values() == [("credential.helper", "jupyterlab-vault"),
+    assert values() == [("credential.helper", HELPER_PATH),
                         ("credential.helper", "!true"),
                         ("credential.https://other.example.test.helper", "!true")]
     err = capsys.readouterr().err
@@ -1719,7 +1779,7 @@ def test_install_names_a_store_file_no_helper_points_at_any_more(ready, git_conf
     assert run_vault(monkeypatch, "vault", "git", "migrate", "--remove-source") == 0
     assert ready.read("git/alice@git.example.test") == "tok-one"
     assert not source.exists()
-    assert _helpers(git_config) == ["jupyterlab-vault"]
+    assert _helpers(git_config) == [HELPER_PATH]
 
 
 @pytest.mark.parametrize("spelling, where", [("--file $HOME/creds", "creds"),
@@ -1824,7 +1884,7 @@ def test_install_prints_a_store_value_it_cannot_read_and_the_command_that_restor
     # The command the line prints puts the value back as it was written.
     subprocess.run(err.partition("to read it again, run `")[2].partition("`")[0], shell=True,
                    check=True)
-    assert values() == [("credential.helper", "jupyterlab-vault"), ("credential.helper", value)]
+    assert values() == [("credential.helper", HELPER_PATH), ("credential.helper", value)]
 
 
 @pytest.mark.parametrize("flags", [(), ("--remove-source",), ("--remove-source", "--no-install")])
@@ -1999,7 +2059,7 @@ def test_uninstall_reaches_the_helper_install_left_in_the_xdg_file(both_files, t
     assert f"first in {xdg}" in capsys.readouterr().err
     home.write_text("")
     assert run_vault(monkeypatch, "vault", "git", "uninstall") == 0
-    assert f"removed credential.helper = jupyterlab-vault from {xdg}" in capsys.readouterr().err
+    assert f"removed credential.helper = {HELPER_PATH} from {xdg}" in capsys.readouterr().err
     assert values() == []
 
 
@@ -2019,7 +2079,7 @@ def test_install_goes_before_a_helper_in_the_xdg_file(both_files, monkeypatch, c
     home.write_text("[credential]\n\thelper = manager\n")
     for _ in range(2):
         assert run_vault(monkeypatch, "vault", "git", "install") == 0
-        assert values() == [("credential.helper", "jupyterlab-vault"),
+        assert values() == [("credential.helper", HELPER_PATH),
                             ("credential.helper", "cache"), ("credential.helper", "manager")]
         assert f"first in {xdg}" in capsys.readouterr().err
 
@@ -2030,7 +2090,7 @@ def test_install_goes_after_an_empty_value_in_the_later_file(both_files, monkeyp
     home.write_text("[credential]\n\thelper =\n\thelper = manager\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
     assert values() == [("credential.helper", "cache"), ("credential.helper", ""),
-                        ("credential.helper", "jupyterlab-vault"),
+                        ("credential.helper", HELPER_PATH),
                         ("credential.helper", "manager")]
     assert f"first in {home}" in capsys.readouterr().err
 
@@ -2040,7 +2100,7 @@ def test_install_moves_a_copy_of_ours_to_the_one_that_runs_first(both_files, mon
     xdg.write_text("[credential]\n\thelper = cache\n")
     home.write_text("[credential]\n\thelper = jupyterlab-vault\n")
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert values() == [("credential.helper", "jupyterlab-vault"),
+    assert values() == [("credential.helper", HELPER_PATH),
                         ("credential.helper", "cache")]
 
 
@@ -2152,7 +2212,7 @@ def test_an_unclosed_quote_in_a_store_value_is_one_error_naming_the_config(git_c
 def test_an_unclosed_quote_in_another_helper_stops_nothing(git_config, monkeypatch):
     git_config.write_text('[credential]\n\thelper = "!echo \\"x"\n')
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert _helpers(git_config)[0] == "jupyterlab-vault"
+    assert _helpers(git_config)[0] == HELPER_PATH
 
 
 def _in_a_process(env, *args):
@@ -2182,7 +2242,7 @@ def test_a_store_file_whose_name_is_not_utf8_is_read_and_its_helper_removed(git_
     done = _in_a_process(env, "install")
     assert done.returncode == 0, done.stderr
     assert b"stays at" in done.stderr
-    assert b"store" not in git_config.read_bytes()
+    assert b"helper = store" not in git_config.read_bytes()
 
 
 def test_the_printed_command_restores_a_store_file_name_that_is_not_utf8(git_config, tmp_path):
@@ -2252,7 +2312,7 @@ def test_a_store_helper_by_its_full_path_or_through_git_is_retired(
     assert f"removed credential.helper = {value} from {git_config}" in err
     assert "removed git's plaintext store" in err
     assert ready.read("git/alice@git.example.test") == "tok-one"
-    assert values() == [("credential.helper", "jupyterlab-vault")]
+    assert values() == [("credential.helper", HELPER_PATH)]
     # The next credential git accepts writes no plaintext file back.
     done = subprocess.run(["git", "credential", "approve"], env=_git_env(tmp_path, vault_http),
                           text=True, timeout=60, capture_output=True,
@@ -2264,7 +2324,7 @@ def test_a_store_helper_by_its_full_path_or_through_git_is_retired(
 def test_a_helper_whose_name_starts_with_store_is_not_a_store(git_config, monkeypatch):
     git_config.write_text('[credential]\n\thelper = "storekeeper \\"x"\n')
     assert run_vault(monkeypatch, "vault", "git", "install") == 0
-    assert values() == [("credential.helper", "jupyterlab-vault"),
+    assert values() == [("credential.helper", HELPER_PATH),
                         ("credential.helper", 'storekeeper "x')]
 
 

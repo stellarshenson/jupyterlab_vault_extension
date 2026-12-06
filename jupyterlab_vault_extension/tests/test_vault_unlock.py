@@ -52,6 +52,9 @@ from jupyterlab_vault_extension import cli
 sys.argv = ["jupyterlab-vault", "vault", "get", "github/api"]
 sys.exit(cli.main())
 """
+# The same read with a long click wait: the refusal must outrank it, at once.
+GET_WITH_TIMEOUT = GET.replace('"vault", "get", "github/api"',
+                               '"vault", "get", "github/api", "--timeout", "600"')
 # The helper with no vault: the set-up has its own wait, shortened the same way.
 SETTING_UP = CHILD.replace("cli.CLICK_TIMEOUT = float(sys.argv[1])",
                            "from jupyterlab_vault_extension.vault import cli as vcli\n"
@@ -107,6 +110,24 @@ def test_a_locked_vault_raises_one(vault, monkeypatch):
     raised = _steps(monkeypatch, lambda _: vault.unlock_recovery(PASS))
     assert client.Vault().unlock()["unlocked"] is True
     assert len(raised) == 1
+
+
+def test_a_direct_unlock_sends_the_caller_label(monkeypatch):
+    """A CLI unlock by its own flags carries the caller label in the request body."""
+    monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", "aws")
+    sent = []
+    monkeypatch.setattr(client, "request",
+                        lambda method, action, body=None, params=None: sent.append(body))
+    client.Vault().unlock(recovery=PASS)
+    assert sent == [{"recovery": PASS, "caller": "aws"}]
+
+
+def test_the_unlock_notification_carries_the_caller_label(vault, monkeypatch):
+    """A notification press forwards the caller label into the unlock body."""
+    monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", "aws")
+    raised = _steps(monkeypatch, lambda _: vault.unlock_recovery(PASS))
+    assert client.Vault().unlock()["unlocked"] is True
+    assert raised == [{"caller": "aws"}]
 
 
 def test_the_wait_for_the_notification_ends_when_status_reports_unlocked(vault, monkeypatch):
@@ -198,7 +219,7 @@ def test_a_wait_on_a_process_that_stops_raises_its_own_notification(vault, monke
     finally:
         first.kill()
         first.wait()
-    assert raised == [{}]
+    assert raised == [{"caller": cli._caller()}]
     # The seconds left of its own wait: no process waits past its deadline.
     assert 0 < waits[0] < 30
 
@@ -289,9 +310,14 @@ def test_an_unanswered_unlock_fails_later_reads_at_once_and_names_the_command(
     with pytest.raises(client.VaultClientError) as later:
         reader.get("github/api")
     assert len(raised) == 1
-    for line in (str(first.value), str(later.value)):
-        assert line.startswith("the vault is locked")
-        assert "`jupyterlab-vault vault unlock`" in line
+    # The first process waited, so its --timeout was used; the later one fails at once.
+    assert str(first.value).startswith("the vault is locked")
+    assert "`jupyterlab-vault vault unlock`" in str(first.value)
+    line = str(later.value)
+    assert line.startswith("the vault is locked")
+    assert "`jupyterlab-vault vault unlock` to raise a new notification" in line
+    assert "the refusal holds for 10 minutes" in line
+    assert "this command's --timeout was not used" in line
     record = _record()
     assert (record["state"], record["seconds"]) == ("unanswered", 600)
 
@@ -1067,10 +1093,22 @@ def test_nobody_pressing_gives_one_wait_then_failures_at_once(vault, lab):
     for (out, err), code in later:
         assert (code, out) == (1, "")
         assert "the vault is locked" in err
-        assert "`jupyterlab-vault vault unlock`" in err
+        assert "`jupyterlab-vault vault unlock` to raise a new notification" in err
+        assert "the refusal holds for 10 minutes" in err
         assert "waiting for the notification" not in err
         # Measured in the process: starting 8 interpreters is not part of the wait.
         assert float(err.rsplit("took ", 1)[1]) < wait
+
+    # A data command with --timeout 600 is refused at once, and its line says why.
+    start = time.monotonic()
+    ((out, err), code), = _finish(_spawn(lab, 600, 1, GET_WITH_TIMEOUT))
+    assert (code, out) == (1, "")
+    assert "nobody answered within 6s" in err
+    assert "`jupyterlab-vault vault unlock` to raise a new notification" in err
+    assert "the refusal holds for 10 minutes" in err
+    assert "this command's --timeout was not used" in err
+    assert time.monotonic() - start < 30  # not the 600 s the flag asked for
+    assert len(_Lab.notifications) == 1
 
     # The command the line names does not stop at the refusal, and it clears it.
     explicit = _spawn(lab, 30, 1, EXPLICIT)

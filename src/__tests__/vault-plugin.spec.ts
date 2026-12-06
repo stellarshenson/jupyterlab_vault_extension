@@ -182,7 +182,8 @@ it('labels its commands and the panel through the lab translator, and describes 
   expect(register.label).toBe('<Add Vault Passkey>');
   expect(Object.keys(unlock.describedBy.args.properties)).toEqual([
     'nonce',
-    'method'
+    'method',
+    'caller'
   ]);
   expect(Object.keys(register.describedBy.args.properties)).toEqual([
     'nonce',
@@ -501,7 +502,11 @@ it('runs the chooser for method choose, and the passkey with no method', async (
     .get('passkey:vault-unlock')
     .execute({ nonce: 'n7', method: 'choose' });
   expect(mockAskSecret.mock.calls[0][1]).toBe(1);
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith(
+    'recovery words',
+    null,
+    undefined
+  );
   expect(posted()).toEqual([]);
 
   // No method: a passkey for this hostname is asked for directly.
@@ -519,7 +524,50 @@ it('runs the chooser for method choose, and the passkey with no method', async (
   });
   await commands.get('passkey:vault-unlock').execute({ nonce: 'n8' });
   // A notification unlock sends no duration: the server uses unlock_minutes.
-  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ');
+  expect(mockApi.unlockPasskey).toHaveBeenCalledWith(
+    'AAEC',
+    'AQ',
+    null,
+    undefined
+  );
+  expect(posted()).toEqual([]);
+});
+
+it('forwards the caller label the notification carries into the unlock', async () => {
+  const commands = await activate();
+  mockApi.unlockPasskey = jest.fn().mockResolvedValue(vaultStatus());
+  Object.defineProperty(navigator, 'credentials', {
+    value: {
+      get: jest.fn().mockResolvedValue({
+        rawId: new Uint8Array([0, 1, 2]).buffer,
+        getClientExtensionResults: () => ({
+          prf: { results: { first: new Uint8Array([1]).buffer } }
+        })
+      })
+    },
+    configurable: true
+  });
+  await commands
+    .get('passkey:vault-unlock')
+    .execute({ nonce: 'n8', caller: 'aws' });
+  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ', null, 'aws');
+  expect(posted()).toEqual([]);
+
+  // Every method of the chooser forwards the same label.
+  mockApi.unlockRecovery = jest.fn().mockResolvedValue(vaultStatus());
+  mockAskSecret.mockResolvedValue({ accepted: true, value: 'recovery words' });
+  mockLaunch.mockImplementation(async (dialog: any) => {
+    dialog.options.body.chosen = 'recovery';
+    return { button: { accept: false } };
+  });
+  await commands
+    .get('passkey:vault-unlock')
+    .execute({ nonce: 'n9', method: 'choose', caller: 'aws' });
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith(
+    'recovery words',
+    null,
+    'aws'
+  );
   expect(posted()).toEqual([]);
 });
 
@@ -568,7 +616,8 @@ it('posts the refusal of a Password and passkey unlock whose challenge expired w
   expect(mockApi.unlockPair).toHaveBeenCalledWith(
     'pw',
     expect.any(Object),
-    null
+    null,
+    undefined
   );
   // The CLI prints the refusal, which names the way forward.
   expect(posted()).toEqual([{ nonce: 'n9', ok: false, error: refusal }]);
@@ -635,7 +684,11 @@ it('opens a vault with the recovery slot alone from the Recovery passphrase butt
     ['Password and authenticator app', 'No unlock password was set.', true],
     ['Recovery passphrase', 'The passphrase you stored offline.', false]
   ]);
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith(
+    'recovery words',
+    null,
+    undefined
+  );
   expect(posted()).toEqual([]);
 });
 
@@ -657,7 +710,11 @@ it('offers the chooser when the passkey for this hostname does not answer', asyn
     return { button: { accept: false } };
   });
   await commands.get('passkey:vault-unlock').execute({ nonce: 'n9' });
-  expect(mockApi.unlockRecovery).toHaveBeenCalledWith('recovery words', null);
+  expect(mockApi.unlockRecovery).toHaveBeenCalledWith(
+    'recovery words',
+    null,
+    undefined
+  );
   expect(posted()).toEqual([]);
 });
 
@@ -942,7 +999,10 @@ describe('a vault notification nothing waits for', () => {
   });
 
   it('reads nothing while no vault notification is in the tab', async () => {
-    await activate();
+    const starting = activate();
+    // No vault: only a notification that names a wait starts the timer.
+    mockApi.status.mockResolvedValue(NEW_VAULT());
+    await starting;
     await settled();
     // A copy row names no wait: cli.py writes no data for it.
     notice(undefined);
@@ -974,10 +1034,10 @@ describe('a vault notification nothing waits for', () => {
     expect(mockLaunch).not.toHaveBeenCalled();
     expect(posted()).toEqual([]);
 
-    // The poll stops with the last one gone.
+    // The vault exists, so the timer keeps reading whatever notifications are up.
     const reads = mockApi.status.mock.calls.length;
     await jest.advanceTimersByTimeAsync(3 * REFRESH_MS);
-    expect(mockApi.status).toHaveBeenCalledTimes(reads);
+    expect(mockApi.status.mock.calls.length).toBeGreaterThan(reads);
   });
 
   it('keeps it while the vault stays locked, until the wait of its CLI has run out', async () => {
@@ -1060,7 +1120,10 @@ describe('a vault notification nothing waits for', () => {
   });
 
   it('stops reading once the last one is dismissed in the notification list', async () => {
-    await activate();
+    const starting = activate();
+    // No vault: the dismissed notification was the timer's only reason to read.
+    mockApi.status.mockResolvedValue(NEW_VAULT());
+    await starting;
     await settled();
     const n = notice({ command: UNLOCK, seconds: 600 });
     await jest.advanceTimersByTimeAsync(REFRESH_MS);
@@ -1235,7 +1298,12 @@ it('unlocks from the chooser with the passkey', async () => {
   await commands
     .get('passkey:vault-unlock')
     .execute({ nonce: 'n10', method: 'choose' });
-  expect(mockApi.unlockPasskey).toHaveBeenCalledWith('AAEC', 'AQ', null);
+  expect(mockApi.unlockPasskey).toHaveBeenCalledWith(
+    'AAEC',
+    'AQ',
+    null,
+    undefined
+  );
   expect(posted()).toEqual([]);
 });
 
@@ -1265,7 +1333,8 @@ it('unlocks from the chooser with the unlock password and a code', async () => {
   expect(mockApi.unlockPassword).toHaveBeenCalledWith(
     'everyday',
     '123456',
-    null
+    null,
+    undefined
   );
   expect(posted()).toEqual([]);
 });
@@ -1490,6 +1559,49 @@ it('opens the Settings Editor at the vault settings, searched by the schema titl
   expect(
     schema.properties.unlockSeconds.oneOf.map(choice => choice.const)
   ).toEqual([30, 60, 300, 900, 1800]);
+});
+
+describe('the status read timer while a vault exists', () => {
+  // The panel is never shown: only the plugin's timer reads.
+  beforeEach(() => {
+    mockNotices.length = 0;
+    mockChanged.length = 0;
+    mockApi.entries = jest.fn().mockResolvedValue([]);
+    jest.useFakeTimers();
+  });
+
+  afterEach(async () => {
+    // A read that finds no vault stops the timer; then the fake timers can go.
+    mockApi.status.mockResolvedValue(NEW_VAULT());
+    await jest.advanceTimersByTimeAsync(REFRESH_MS);
+    jest.useRealTimers();
+  });
+
+  it('runs on a read of a locked vault with no notification up and raises one toast when it opens', async () => {
+    await activate();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockNotices).toEqual([]);
+    const reads = mockApi.status.mock.calls.length;
+    // The start-up read found the vault locked; no notification names a wait.
+    mockApi.status.mockResolvedValue(open());
+    await jest.advanceTimersByTimeAsync(REFRESH_MS - 1);
+    expect(mockApi.status).toHaveBeenCalledTimes(reads);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(toasts()).toEqual(['Vault unlocked']);
+    // Later reads of the open vault add none.
+    await jest.advanceTimersByTimeAsync(3 * REFRESH_MS);
+    expect(toasts()).toEqual(['Vault unlocked']);
+  });
+
+  it('stops on a read that reports no vault', async () => {
+    await activate();
+    await jest.advanceTimersByTimeAsync(0);
+    mockApi.status.mockResolvedValue(NEW_VAULT());
+    await jest.advanceTimersByTimeAsync(REFRESH_MS);
+    const reads = mockApi.status.mock.calls.length;
+    await jest.advanceTimersByTimeAsync(3 * REFRESH_MS);
+    expect(mockApi.status).toHaveBeenCalledTimes(reads);
+  });
 });
 
 describe('one success notification per unlock', () => {

@@ -74,10 +74,10 @@ GIT_EXPECTED = """# kept comment
 [user]
 \tname = A
 [credential]
-\thelper = jupyterlab-vault
+\thelper = {helper}
 \thelper = cache --timeout=60
 [Credential "https://example.com"]
-\thelper = "jupyterlab-vault" # scoped
+\thelper = "{helper}" # scoped
 [credential "https://other.example.com"]
 \thelper = store
 """
@@ -92,8 +92,9 @@ def test_git_helpers_are_rewritten_plain_and_url_scoped(home, helpers):
 
     upgrade.migrate()
 
-    assert path.read_text() == GIT_EXPECTED
-    assert xdg.read_text() == "[credential]\nhelper=jupyterlab-vault\n"
+    new = helpers["git-credential-jupyterlab-vault"]
+    assert path.read_text() == GIT_EXPECTED.format(helper=new)
+    assert xdg.read_text() == f"[credential]\nhelper={new}\n"
     assert _marker().is_file()
 
 
@@ -381,7 +382,8 @@ def test_a_missing_new_binary_leaves_the_config_and_writes_no_marker(home, monke
              "aws-credential-jupyterlab-vault": "/opt/bin/aws-credential-jupyterlab-vault"}
     monkeypatch.setattr(upgrade.shutil, "which", found.get)
     upgrade.migrate()
-    assert git.read_text() == "[credential]\n\thelper = jupyterlab-vault\n"
+    assert git.read_text() == (
+        "[credential]\n\thelper = /opt/bin/git-credential-jupyterlab-vault\n")
     assert aws.read_text() == (
         'credential_process = "/opt/bin/aws-credential-jupyterlab-vault" work\n')
     assert _marker().is_file()

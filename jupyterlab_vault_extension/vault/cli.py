@@ -234,7 +234,8 @@ def cmd_unlock(a, vault):
     if not s["initialized"]:
         # Before `--recovery` asks for a passphrase there is nothing to open with.
         raise _cli.Fail(no_vault(s["path"]), "no-vault")
-    s = _unlock_method(a, vault, s)
+    if not s["unlocked"]:
+        s = _unlock_method(a, vault, s)
     _cli._say(f"vault {_say_status(s)}")
     _cli._emit(a, "vault unlock", s)
     return 0
@@ -761,16 +762,30 @@ def _remove_helpers(local, removed):
 
 
 def _ours(helpers):
-    """Every plain credential.helper value of ours, the old name included, so install
-    replaces an old copy and uninstall removes either name."""
+    """Every plain credential.helper value of ours, the old name included, bare or the
+    absolute path install writes, so install replaces an old copy and uninstall removes
+    either form."""
+    names = ("git-credential-" + GIT_HELPER, "git-credential-" + LEGACY_GIT_HELPER)
+
+    def ours(value):
+        name = os.path.basename(value)
+        name = name[:-4] if name.lower().endswith(".exe") else name
+        return value in (GIT_HELPER, LEGACY_GIT_HELPER) or name in names
+
     return [helper for helper in helpers
-            if helper.key == HELPER_KEY and helper.value in (GIT_HELPER, LEGACY_GIT_HELPER)]
+            if helper.key == HELPER_KEY and ours(helper.value)]
 
 
 def _install_helper(local):
     """Put ours first in the scope and remove the store values there, which would write
     every credential git accepts back in plaintext. Returns the store values removed."""
     helpers = _in_scope(local)
+    helper = shutil.which("git-credential-" + GIT_HELPER)
+    if not helper:
+        raise SystemExit(f"git-credential-{GIT_HELPER} is not on PATH - "
+                         "reinstall the package (make install)")
+    # The line runs the absolute path, so git needs no PATH of ours at its time.
+    value = os.path.abspath(helper)
     stores = [helper for helper in helpers if helper.store_files]
     ours = _ours(helpers)
     others = [helper for helper in helpers if helper.key == HELPER_KEY
@@ -785,12 +800,12 @@ def _install_helper(local):
     values = [helper.value for helper in others if helper.file == file]
     before = sum(helper.file == file for helper in others[:after])
     try:
-        _set_helpers(_target(local, file), [*values[:before], GIT_HELPER, *values[before:]])
+        _set_helpers(_target(local, file), [*values[:before], value, *values[before:]])
     except SystemExit:
         _say_restore(local, stores)
         raise
     where = _ours(_in_scope(local))[0].file
-    _cli._say(f"set {HELPER_KEY} = {GIT_HELPER} first in {where}")
+    _cli._say(f"set {HELPER_KEY} = {value} first in {where}")
     return stores
 
 
@@ -1786,7 +1801,7 @@ environment:
     p = add_git(
         "install", "point git's credential.helper at this helper", cmd_git_install, instant,
         """
-put credential.helper = jupyterlab-vault first in the global git config, so git runs
+put the helper's absolute path first in the global git config, so git runs
 git-credential-jupyterlab-vault for every credential request; every old
 jupyterlab-passkey copy is removed first; the other helper values
 stay behind it in their order. A store helper there - store, a full path to
@@ -1808,8 +1823,8 @@ credential.<url>.helper stays available for per-host scoping. Never waits.
     p = add_git(
         "uninstall", "remove that line from the global git config", cmd_git_uninstall, instant,
         """
-remove every credential.helper = jupyterlab-vault and every old
-credential.helper = jupyterlab-passkey from the global git config, in
+remove every credential.helper of ours - the helper's absolute path, the bare name, or
+the old jupyterlab-passkey name - from the global git config, in
 ~/.gitconfig and in the XDG file, and keep the other helper values in their order. When
 neither name is there the command succeeds and says so. --local acts on the repository
 config instead. Never waits.

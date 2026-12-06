@@ -91,6 +91,66 @@ def test_a_locked_vault_raises_one_unlock_notification_then_answers(server, caps
     assert server.calls == [client.UNLOCK_COMMAND]
 
 
+def _no_caller(monkeypatch):
+    for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_the_helper_names_aws_as_the_caller(server, monkeypatch, capsys):
+    _no_caller(monkeypatch)
+    ready_vault(server)
+    server.lock()
+    steps = []
+
+    def browser_step(command, args, label, message, timeout, poll=None):
+        steps.append((command, args))
+        server.unlock_passkey("cred-1", PRF)
+
+    monkeypatch.setattr(client, "browser_step", browser_step)
+    assert awscred.main(["work"]) == 0
+    capsys.readouterr()
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "aws"})]
+
+
+def test_a_callers_own_label_wins_over_aws(server, monkeypatch, capsys):
+    monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", "other")
+    ready_vault(server)
+    server.lock()
+    steps = []
+
+    def browser_step(command, args, label, message, timeout, poll=None):
+        steps.append((command, args))
+        server.unlock_passkey("cred-1", PRF)
+
+    monkeypatch.setattr(client, "browser_step", browser_step)
+    assert awscred.main(["work"]) == 0
+    capsys.readouterr()
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "other"})]
+
+
+def test_the_helpers_label_reaches_the_unlock_body(server, monkeypatch, capsys):
+    _no_caller(monkeypatch)
+    ready_vault(server)
+    server.lock()
+    bodies = []
+    route = client.request
+
+    def request(method, action, body=None, params=None):
+        if action == "unlock":
+            bodies.append(dict(body or {}))
+        return route(method, action, body, params)
+
+    def browser_step(command, args, label, message, timeout, poll=None):
+        # What the page does with the args of the notification it was handed.
+        client.request("POST", "unlock", {**args, "cred_id": "cred-1", "prf": PRF})
+
+    monkeypatch.setattr(client, "request", request)
+    monkeypatch.setattr(client, "browser_step", browser_step)
+    assert awscred.main(["work"]) == 0
+    capsys.readouterr()
+    assert bodies == [{"caller": "aws", "cred_id": "cred-1", "prf": PRF}]
+
+
 def test_a_missing_entry_exits_one_naming_the_entry_and_the_add(server, capsys):
     ready_vault(server)
     assert awscred.main(["absent"]) == 1

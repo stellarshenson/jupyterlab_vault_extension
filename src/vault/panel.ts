@@ -352,7 +352,7 @@ export class VaultPanel extends Widget {
     const header = el('div', `${C}-header`);
     header.appendChild(el('span', `${C}-headerTitle`, 'Vault'));
     this._lockButton = this._iconButton(lockIcon, 'Lock the vault', () =>
-      this._act(() => this._api.lock())
+      this._lock()
     );
     this._addButton = this._iconButton(addIcon, 'Add an entry', () =>
       this._add()
@@ -678,17 +678,46 @@ export class VaultPanel extends Widget {
    * vault did not take and for a dismissed passkey prompt (the user's choice), red
    * otherwise. `unconfirmed` is its text when the request may have landed. One at a
    * time: a second click while one runs is ignored - a second WebAuthn request would
-   * fail and report an error over the first one's success.
+   * fail and report an error over the first one's success. The Lock is the exception:
+   * `_lock` holds a Lock press until the running action ends.
    */
-  private async _act(
+  private _act(
     action: () => Promise<unknown>,
     done?: string | ((result: unknown) => string),
     unconfirmed = NOT_CONFIRMED
   ): Promise<void> {
     if (this._busy) {
-      return;
+      return Promise.resolve();
     }
     this._busy = true;
+    this._running = this._run(action, done, unconfirmed);
+    return this._running;
+  }
+
+  /**
+   * Lock now, or after the action already running: a Lock press is never dropped. A
+   * second press while a lock runs is ignored, as any action's second press is.
+   */
+  private async _lock(): Promise<void> {
+    while (this._busy) {
+      if (this._locking) {
+        return;
+      }
+      await this._running;
+    }
+    this._locking = true;
+    try {
+      await this._act(() => this._api.lock());
+    } finally {
+      this._locking = false;
+    }
+  }
+
+  private async _run(
+    action: () => Promise<unknown>,
+    done?: string | ((result: unknown) => string),
+    unconfirmed = NOT_CONFIRMED
+  ): Promise<void> {
     this.node.classList.add('jp-mod-busy');
     this.node.setAttribute('aria-busy', 'true');
     this._message = null;
@@ -776,11 +805,16 @@ export class VaultPanel extends Widget {
 
   private _unlockPasskey(): Promise<void> {
     return this._act(async () => {
-      // Only the locked view offers this, and it renders from a status already read.
+      // A stale locked view: the vault opened since it rendered, so the press reads
+      // the state and asks nothing. The fresh status drives the passkey.
+      const status = await this._api.status();
+      if (status.unlocked) {
+        return;
+      }
       await shareUnlock(() =>
         unlockWithPasskey(
           this._api,
-          this._status as IStatus,
+          status,
           this._host,
           this._api.unlockSeconds
         )
@@ -793,8 +827,12 @@ export class VaultPanel extends Widget {
    * one unlock method. The code is asked last, because it stays right for less than
    * a minute.
    */
-  private _unlockPassword(s: IStatus): Promise<void> {
+  private _unlockPassword(): Promise<void> {
     return this._act(async () => {
+      const status = await this._api.status();
+      if (status.unlocked) {
+        return;
+      }
       const { accepted, value } = await askSecret(
         'Enter the unlock password',
         1,
@@ -804,7 +842,7 @@ export class VaultPanel extends Widget {
         return;
       }
       // A vault written by 1.1.28 to 1.1.31 can hold a password and no app.
-      const code = s.authenticator ? await askUnlockCode() : undefined;
+      const code = status.authenticator ? await askUnlockCode() : undefined;
       if (code !== null) {
         await this._api.unlockPassword(value, code, this._api.unlockSeconds);
       }
@@ -813,9 +851,17 @@ export class VaultPanel extends Widget {
 
   /** Unlock with Password and passkey: the password, then the passkey. */
   private _unlockPair(slot: ISlot): Promise<void> {
-    return this._act(() =>
-      unlockWithPair(this._api, slot, this._api.unlockSeconds)
-    );
+    return this._act(async () => {
+      const status = await this._api.status();
+      if (status.unlocked) {
+        return;
+      }
+      await unlockWithPair(
+        this._api,
+        pairSlot(status.slots) ?? slot,
+        this._api.unlockSeconds
+      );
+    });
   }
 
   /**
@@ -953,6 +999,10 @@ export class VaultPanel extends Widget {
 
   private _unlockRecovery(): Promise<void> {
     return this._act(async () => {
+      const status = await this._api.status();
+      if (status.unlocked) {
+        return;
+      }
       const { accepted, value } = await askSecret(
         'Enter the recovery passphrase',
         1,
@@ -1476,7 +1526,7 @@ export class VaultPanel extends Widget {
       section.appendChild(
         this._button(
           'Unlock with password',
-          () => this._unlockPassword(s),
+          () => this._unlockPassword(),
           // The way in where this hostname has no passkey.
           !usable
         )
@@ -2346,11 +2396,11 @@ export class VaultPanel extends Widget {
           ? this._twoStep(key, 'Remove', () => this._act(request, done))
           : undefined;
       for (const slot of s.slots.filter(x => x.type === 'passkey')) {
-        const detail = ['Passkey, added', ...dayAndMinute(slot.created)];
+        const detail = ['Added', ...dayAndMinute(slot.created)];
         methods.appendChild(
           this._method(
             'passkey',
-            slot.label ?? '',
+            'Passkey',
             slot.rp_id === this._host
               ? detail
               : [...detail, `on ${slot.rp_id}`],
@@ -2388,7 +2438,7 @@ export class VaultPanel extends Widget {
         const detail = [
           'Added',
           ...dayAndMinute(slot.created),
-          slot.label ?? ''
+          '' // The label can name the authenticator, so the panel shows none.
         ];
         methods.appendChild(
           this._method(
@@ -2645,6 +2695,10 @@ export class VaultPanel extends Widget {
   private _armedAt = 0;
   private _armTimer: number | null = null;
   private _busy = false;
+  /** The action that runs now, so a Lock pressed meanwhile can wait for it. */
+  private _running: Promise<void> | null = null;
+  /** A lock action runs now; a second Lock press is dropped as any second press is. */
+  private _locking = false;
   /** A read ran during a gesture; its redraw waits for the gesture to stop. */
   private _redrawPending = false;
   private _message: Message_ = null;

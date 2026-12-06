@@ -562,7 +562,7 @@ def test_describe_explains_every_capability_in_order():
 @needs_keyctl
 def test_keyctl_capabilities():
     caps = holders.KeyctlHolder.capabilities
-    assert (caps.locked_memory, caps.no_core_dump, caps.holder_ttl, not caps.locks_on_restart) == (
+    assert (caps.locked_memory, caps.no_core_dump, caps.holder_ttl, caps.locks_on_restart) == (
         True, True, True, True)
     # The kernel keyring is per uid and user namespace, not per container.
     assert caps.container_isolated is False
@@ -577,7 +577,7 @@ def test_gpg_agent_capabilities_are_measured_from_the_agent(gnupg_state, monkeyp
     assert seen and isinstance(seen[0], int)
     assert h.capabilities.locked_memory is False
     assert h.capabilities.no_core_dump is True
-    assert h.capabilities.holder_ttl and not h.capabilities.locks_on_restart
+    assert h.capabilities.holder_ttl and h.capabilities.locks_on_restart
 
 
 @needs_gpg

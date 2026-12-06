@@ -560,11 +560,23 @@ test('vault git install writes the new helper name and the new helper answers', 
       { env, encoding: 'utf8' }
     );
     expect(value.status, `${value.error ?? ''}${value.stderr ?? ''}`).toBe(0);
-    expect(value.stdout.trim()).toBe('jupyterlab-vault');
 
-    // The binary git now runs resolves on PATH and answers, asked to leave the vault
-    // alone so no server or browser is needed.
-    const helper = spawnSync('git-credential-jupyterlab-vault', ['get'], {
+    // Install writes the helper's absolute path, so git needs no PATH of ours at its
+    // time. Resolve it from the same environment rather than pinning an install prefix.
+    const found = spawnSync('which', ['git-credential-jupyterlab-vault'], {
+      env,
+      encoding: 'utf8'
+    });
+    expect(found.status, `${found.error ?? ''}${found.stderr ?? ''}`).toBe(0);
+    const helperPath = value.stdout.trim();
+    expect(helperPath).toBe(found.stdout.trim());
+    expect(path.isAbsolute(helperPath)).toBe(true);
+    expect(path.basename(helperPath)).toBe('git-credential-jupyterlab-vault');
+    expect(fs.existsSync(helperPath)).toBe(true);
+
+    // The absolute path git now runs answers, asked to leave the vault alone so no
+    // server or browser is needed.
+    const helper = spawnSync(helperPath, ['get'], {
       env: { ...env, JUPYTERLAB_PASSKEY_GIT_IGNORE_VAULT: '1' },
       input: '',
       encoding: 'utf8'
@@ -604,9 +616,17 @@ test('the first call of an entry point migrates old git and AWS configuration', 
     expect(done.status, `${done.error ?? ''}${done.stderr ?? ''}`).toBe(0);
 
     // The old name is gone from both files, the new one is there, and every other
-    // line - comments, another section, another helper - is untouched.
+    // line - comments, another section, another helper - is untouched. The git
+    // helper becomes the absolute path found on PATH, as install writes it.
+    const found = spawnSync('which', ['git-credential-jupyterlab-vault'], {
+      env,
+      encoding: 'utf8'
+    });
+    expect(found.status, `${found.error ?? ''}${found.stderr ?? ''}`).toBe(0);
     expect(fs.readFileSync(gitConfig, 'utf8')).toBe(
-      '# kept\n[user]\n\tname = A\n[credential]\n\thelper = jupyterlab-vault\n'
+      '# kept\n[user]\n\tname = A\n[credential]\n\thelper = ' +
+        found.stdout.trim() +
+        '\n'
     );
     const aws = fs.readFileSync(awsConfig, 'utf8');
     expect(aws).toContain('# kept\n');

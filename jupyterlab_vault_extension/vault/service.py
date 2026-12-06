@@ -27,9 +27,16 @@ log = logging.getLogger(__name__)
 
 def _key_log(event, **fields):
     """One vault key lifecycle line under the stable prefix: the event, then the named
-    fields. No field ever carries a secret, an entry name or a caller."""
+    fields. No field ever carries a secret or an entry name; `caller` is the sanitised
+    label the request carries."""
     log.info("%s: %s%s", holders.KEY_LOG, event,
              "".join(f" {name}={value}" for name, value in fields.items()))
+
+
+def _unlocked(method, caller):
+    """The unlock line: the method, then the sanitised caller label, `unknown` when the
+    request carries none, so no unlock line lacks the field."""
+    _key_log("unlocked", method=method, caller=caller or "unknown")
 
 
 DEFAULT_UNLOCK_MINUTES = 5
@@ -47,8 +54,8 @@ DEFAULT_ROTATE_DAYS = 365
 ROTATE_DAYS_RANGE = (0, 3650)
 # What a lock cannot reach, said when it finds no vault file, or a damaged one.
 _RESTART_CLAUSE = (
-    "on keyctl or gpg-agent a key unlocked before a server restart can stay held until its "
-    "unlock duration ends"
+    "the vault locks on a server restart; on keyctl or gpg-agent a key unlocked before a "
+    "server restart can stay held until its unlock duration ends"
 )
 MAX_UNLOCK_MINUTES = holders.MAX_TTL // 60
 GENERATE_LENGTH = 24
@@ -119,6 +126,25 @@ class Expired(VaultError):
 
 def _config_path():
     return os.path.join(holders._state_dir(), "vault-config.json")
+
+
+def _owner_path(vault_id):
+    """The marker saying which process holds the vault's key."""
+    return os.path.join(holders._state_dir(), f"vault-owner-{vault_id}.json")
+
+
+def _process_identity():
+    """`pid:start:boot` for this process, recomputed on every check: a new server differs
+    by pid or start time, and a reused pid after a reboot differs by boot id. A soft
+    reload of this module keeps the same value, because it comes from /proc."""
+    try:
+        with open("/proc/self/stat") as f:
+            start = f.read().rsplit(")", 1)[1].split()[19]
+        with open("/proc/sys/kernel/random/boot_id") as f:
+            boot = f.read().strip()
+    except (OSError, IndexError):
+        return str(os.getpid())
+    return f"{os.getpid()}:{start}:{boot}"
 
 
 def _shown(path):
@@ -215,9 +241,9 @@ def generate(length=GENERATE_LENGTH, symbols=True):
 
 class VaultService:
     def __init__(self):
-        # The id of the vault whose key this server put in the holder, or saw the holder
-        # keep across a restart, so `lock` can clear it even when the file has since
-        # moved or been damaged, and a later expiry is reported.
+        # The id of the vault whose key this server put in the holder, so `lock` can
+        # clear it even when the file has since moved or been damaged, and a later
+        # expiry is reported.
         self._held = None
         # Whether that key has already been reported as expired, so a status read and
         # every read after it log the loss once.
@@ -265,12 +291,16 @@ class VaultService:
 
     def _held_key(self):
         vault_id = self._vault_id()
+        if not self._owner_is_me(vault_id):
+            # Held before this process started, or by another server: refuse it, and
+            # clear the copy so no later call reads it.
+            self.holder().clear(vault_id)
+            raise Locked("the vault is locked")
         key = self.holder().get(vault_id)
         if key is None:
             self._note_expiry(vault_id)
             raise Locked("the vault is locked")
-        # The holder has it, whether this server put it there or a restart left it:
-        # either way its later loss is an expiry to report.
+        # This process put it there, so its later loss is an expiry to report.
         self._held = vault_id
         self._expired = False
         return key
@@ -302,8 +332,27 @@ class VaultService:
             return seconds
         return self.unlock_minutes() * 60
 
+    def _write_owner(self, vault_id):
+        """Record that this process holds the vault's key. Written before the put, so a
+        server killed at any later point leaves a marker the next process reads as
+        another process's."""
+        os.makedirs(holders._state_dir(), mode=0o700, exist_ok=True)
+        holders._write_private(_owner_path(vault_id), json.dumps({"process": _process_identity()}))
+
+    def _owner_is_me(self, vault_id):
+        """Whether this process wrote the vault's owner marker. A missing, unreadable or
+        malformed marker is false: a vault written before the marker reads locked, never
+        as an error."""
+        try:
+            with open(_owner_path(vault_id)) as f:
+                marker = json.load(f)
+        except (OSError, ValueError):
+            return False
+        return isinstance(marker, dict) and marker.get("process") == _process_identity()
+
     def _hold(self, root, dek, seconds=None):
         vault_id = self._vault_id()
+        self._write_owner(vault_id)
         self.holder().put(vault_id, root + dek, self._hold_seconds(seconds))
         self._held = vault_id
         self._expired = False
@@ -398,9 +447,13 @@ class VaultService:
             remaining = holder.remaining(doc["id"])
             if remaining is None:
                 self._note_expiry(doc["id"])
+            elif not self._owner_is_me(doc["id"]):
+                # A key this process did not put there was held before a restart: report
+                # locked, and leave the copy for the first key-needing call to clear.
+                self._held = None
+                remaining = None
             else:
-                # Held now, though a restart since the unlock means this server never
-                # put it there; the expiry that follows is still this key's loss.
+                # Held by this process: the expiry that follows is this key's loss.
                 self._held = doc["id"]
                 self._expired = False
             result["unlocked"] = remaining is not None
@@ -416,7 +469,7 @@ class VaultService:
         # be written while the vault is open.
         self._hold(store.unwrap_recovery(store.load(path), recovery), dek)
 
-    def unlock_passkey(self, cred_id, prf, seconds=None):
+    def unlock_passkey(self, cred_id, prf, seconds=None, caller=None):
         if not isinstance(cred_id, str) or not isinstance(prf, str):
             raise VaultError("a passkey unlock needs cred_id and prf")
         try:
@@ -427,9 +480,9 @@ class VaultService:
         doc = store.load(path)
         root = store.unwrap_passkey(doc, cred_id, prf_bytes)
         self._hold(*self._finish_unlock(path, doc, root, None, None), seconds)
-        _key_log("unlocked", method="passkey")
+        _unlocked("passkey", caller)
 
-    def unlock_recovery(self, passphrase, seconds=None):
+    def unlock_recovery(self, passphrase, seconds=None, caller=None):
         if not isinstance(passphrase, str) or not passphrase:
             raise VaultError("a recovery unlock needs the passphrase")
         path = store.vault_path()
@@ -443,9 +496,9 @@ class VaultService:
             # request stays 400.
             raise Denied(str(e)) from None
         self._hold(*self._finish_unlock(path, doc, root, "recovery", passphrase), seconds)
-        _key_log("unlocked", method="recovery")
+        _unlocked("recovery", caller)
 
-    def unlock_password(self, password, code=None, seconds=None):
+    def unlock_password(self, password, code=None, seconds=None, caller=None):
         """Unlock with the unlock password and a code of the authenticator app: the two
         are one unlock method. The password decrypts the root key and the data key is
         opened with it; the key is put in the holder only for a right code. A vault
@@ -461,9 +514,9 @@ class VaultService:
                 raise Denied("a password unlock needs a code of the authenticator app")
             self._check_code(doc, store.open_data_key(doc, root), code)
         self._hold(*self._finish_unlock(path, doc, root, "password", password), seconds)
-        _key_log("unlocked", method="password")
+        _unlocked("password", caller)
 
-    def unlock_pair(self, password, assertion, seconds=None):
+    def unlock_pair(self, password, assertion, seconds=None, caller=None):
         """Unlock with Password and passkey: the password decrypts the root key, and
         the key is put in the holder only for a verified signature of the passkey over
         the live challenge. The challenge is used up first, so a request with none
@@ -476,7 +529,7 @@ class VaultService:
         root = store.unwrap_pair(doc, password)
         self._check_assertion(doc, store.open_data_key(doc, root), assertion, challenge)
         self._hold(*self._finish_unlock(path, doc, root, None, None), seconds)
-        _key_log("unlocked", method="pair")
+        _unlocked("pair", caller)
 
     def challenge(self):
         """A new passkey challenge, which replaces the last one."""

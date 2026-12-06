@@ -19,19 +19,38 @@ from .service import (GENERATE_LENGTH, PROOFS, Conflict, Denied, Expired, Locked
 
 _service = VaultService()
 
+# The longest caller label the key log keeps. The body is untrusted, so the label is
+# made one line of printable characters, trimmed and capped before it is logged.
+CALLER_MAX = 80
+
+
+def _caller_label(body):
+    """The caller label of an unlock, `unknown` when the body carries none."""
+    value = body.get("caller")
+    if not isinstance(value, str):
+        return "unknown"
+    label = " ".join("".join(c if c.isprintable() else " " for c in value).split())
+    return label[:CALLER_MAX] or "unknown"
+
 
 def _unlock(s, body):
+    # An unlock request on an open vault returns the status and reads nothing else:
+    # no body field, no ceremony, no key log line.
+    status = s.status()
+    if status["unlocked"]:
+        return status
     # The optional duration of this unlock, in seconds; the service takes it when in
     # range and the configured duration otherwise.
     seconds = body.get("seconds")
+    caller = _caller_label(body)
     if "recovery" in body:
-        s.unlock_recovery(body.get("recovery"), seconds)
+        s.unlock_recovery(body.get("recovery"), seconds, caller)
     elif "assertion" in body:
-        s.unlock_pair(body.get("password"), body.get("assertion"), seconds)
+        s.unlock_pair(body.get("password"), body.get("assertion"), seconds, caller)
     elif "password" in body:
-        s.unlock_password(body.get("password"), body.get("code"), seconds)
+        s.unlock_password(body.get("password"), body.get("code"), seconds, caller)
     else:
-        s.unlock_passkey(body.get("cred_id"), body.get("prf"), seconds)
+        s.unlock_passkey(body.get("cred_id"), body.get("prf"), seconds, caller)
     return s.status()
 
 

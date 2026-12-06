@@ -9,13 +9,19 @@ assumed. Callers never branch on which holder they have; `vault status` and the 
 show the capabilities to the user.
 
     keyctl     the kernel keyring (@u, one per uid and user namespace): kernel memory,
-               kernel-enforced expiry, kept across a server restart in the same user
-               namespace - but shared by every container of that uid in it
+               kernel-enforced expiry, may keep its copy until that expiry across a
+               server restart in the same user namespace - but shared by every container
+               of that uid in it
     gpg-agent  a dedicated gpg-agent with its own GnuPG home: expiry enforced by the
-               agent (max-cache-ttl), kept across a server restart that leaves the
-               agent running (a restart of the server's container ends it)
+               agent (max-cache-ttl), may keep its copy until that expiry across a
+               server restart that leaves the agent running (a restart of the server's
+               container ends it)
     memory     this process's own memory: memfd_secret, else an mlock'd mapping
                excluded from core dumps, else plain memory
+
+A server restart refuses a key held before it, whichever holder keeps the copy: the
+service writes an owner marker before a key goes into the holder and checks it before
+every read. keyctl and gpg-agent may keep the physical copy until its expiry.
 
 Every call names the vault (its random `id`), and the holder keeps each vault's key
 under that name, so two vaults under one user never read each other's key.
@@ -62,7 +68,7 @@ class Capabilities:
     locked_memory: bool  # the holder's copy of the key is never written to swap
     no_core_dump: bool  # the holder's copy of the key is left out of core dumps
     holder_ttl: bool  # expiry is enforced by the holder, not by a timer in this process
-    locks_on_restart: bool  # a Jupyter server restart locks the vault: the key dies with it
+    locks_on_restart: bool  # a Jupyter server restart locks the vault: a key held before it is refused
     container_isolated: bool  # another container running as the same uid cannot read it
 
     @property
@@ -142,7 +148,7 @@ class KeyctlHolder(Holder):
     about = "the kernel keyring"
     capabilities = Capabilities(
         locked_memory=True, no_core_dump=True, holder_ttl=True,
-        locks_on_restart=False, container_isolated=False,
+        locks_on_restart=True, container_isolated=False,
     )
 
     @classmethod
@@ -279,7 +285,7 @@ class GpgAgentHolder(Holder):
             locked_memory=_proc_locks_memory(pid),
             no_core_dump=_proc_core_disabled(pid),
             holder_ttl=True,
-            locks_on_restart=False,
+            locks_on_restart=True,
             container_isolated=not socket.startswith(os.path.realpath(_state_dir()) + os.sep),
         )
 
@@ -644,7 +650,7 @@ CAPABILITY_TEXT = {
         "a timer in the Jupyter server deletes the key at expiry"),
     "locks_on_restart": (
         "Locks on server restart",
-        "a Jupyter server restart deletes the key, so the vault must be unlocked again",
+        "a Jupyter server restart locks the vault, so it must be unlocked again",
         "the key can outlive a Jupyter server restart, so the vault can stay unlocked until "
         "the unlock duration ends"),
     "container_isolated": (

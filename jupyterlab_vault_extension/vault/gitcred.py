@@ -11,7 +11,7 @@ import os
 import sys
 import urllib.parse
 
-from .. import cli as _cli
+from .. import cli as _cli, env
 from . import cli as _vcli
 from . import upgrade
 from .client import Vault, VaultClientError
@@ -160,6 +160,8 @@ def main(argv=None):
     if argv[0] != "get":
         # The vault is the only writer: git must never make it store or erase.
         return 1
+    if env.get("CALLER") is None:
+        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = "git"
     try:
         found = _lookup(attrs)
     except (VaultClientError, SystemExit) as e:

@@ -179,14 +179,18 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
     const api = new VaultApi(app.serviceManager.serverSettings);
     // Schema default until the settings load; it is read again on every change.
     api.unlockSeconds = DEFAULT_UNLOCK_SECONDS;
-    // While a vault notification that names a wait is in this tab, the state is read
-    // every REFRESH_MS, with the panel hidden too, so the row goes once that wait has
-    // run out, whatever command it names. A hidden tab reads when it is shown again, as
-    // the panel's own poll does.
+    // While a vault exists, or a vault notification that names a wait is in this tab,
+    // the state is read every REFRESH_MS, with the panel hidden too: a row goes once
+    // its wait has run out, whatever command it names, and an unlock by any route
+    // raises its toast. A hidden tab reads when it is shown again, as the panel's own
+    // poll does.
     let timer: number | null = null;
     // The unlocked value of the last read, from the panel's poll or the timer's: the
     // two share it, so one locked -> unlocked change gives one toast.
     let wasUnlocked: boolean | null = null;
+    // Whether the last read found a vault, which keeps the timer reading as long as
+    // one exists.
+    let hasVault = false;
     const watch = (status: IStatus | null = null, since = 0): void => {
       if (status) {
         if (wasUnlocked === false && status.unlocked) {
@@ -197,12 +201,13 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
         // notification, so Create, in the panel or from the set-up notification,
         // raises one, 'Vault created'.
         wasUnlocked = status.initialized ? status.unlocked : null;
+        hasVault = status.initialized;
       }
       const left = dismissStale(status, since);
-      if (left && timer === null) {
+      if ((left || hasVault) && timer === null) {
         timer = window.setInterval(read, REFRESH_MS);
         document.addEventListener('visibilitychange', read);
-      } else if (!left && timer !== null) {
+      } else if (!left && !hasVault && timer !== null) {
         window.clearInterval(timer);
         timer = null;
         document.removeEventListener('visibilitychange', read);
@@ -258,6 +263,11 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
               enum: ['passkey', 'choose'],
               description:
                 "'passkey' (default), or 'choose' for every unlock method"
+            },
+            caller: {
+              type: 'string',
+              description:
+                'The project that raised the notification; the log names it'
             }
           }
         }
@@ -282,7 +292,14 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
                 isIpAddress(host) ||
                 matchingSlots(status.slots, host).length === 0
               ) {
-                return unlockWithChoice(api, status, host, fail);
+                return unlockWithChoice(
+                  api,
+                  status,
+                  host,
+                  fail,
+                  null,
+                  args.caller as string | undefined
+                );
               }
               let passkey: { credId: string; prf: string };
               try {
@@ -295,11 +312,23 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
                 }
                 // The slot matches, but its passkey is on another machine or was
                 // deleted: offer every way in instead of failing the unlock.
-                return unlockWithChoice(api, status, host, fail);
+                return unlockWithChoice(
+                  api,
+                  status,
+                  host,
+                  fail,
+                  null,
+                  args.caller as string | undefined
+                );
               }
               // Outside the try for the same reason: the passkey has answered, so a
               // refusal reaches the CLI as its one line.
-              return api.unlockPasskey(passkey.credId, passkey.prf);
+              return api.unlockPasskey(
+                passkey.credId,
+                passkey.prf,
+                null,
+                args.caller as string | undefined
+              );
             }),
           panel,
           true

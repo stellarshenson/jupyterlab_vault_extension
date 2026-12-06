@@ -666,7 +666,7 @@ test('create vault sets the recovery passphrase, adds a passkey and unlocks', as
   expect(await fill(tabIcon)).toBe(await fill(other));
   await openCog(page);
   await expect(method(page, 'passkey')).toHaveCount(1);
-  await expect(panel(page)).toContainText('localhost');
+  await expect(method(page, 'passkey')).toContainText('Passkey');
 });
 
 test('set-up offers the methods after the passphrase, says why a step stopped, and Later leaves the vault open', async ({
@@ -1330,9 +1330,7 @@ test('a passkey is added with a passkey as the proof, or the recovery passphrase
   await expect(kinds).toHaveCount(2);
   const first = dialog.getByRole('button', { name: 'Passkey', exact: true });
   await expect(first).toBeFocused();
-  await expect(first).toHaveAccessibleDescription(
-    'Fingerprint, face, PIN or security key.'
-  );
+  await expect(first).toHaveAccessibleDescription('Face, PIN or security key.');
   await expect(
     dialog.getByRole('button', {
       name: 'Password and authenticator app',
@@ -1382,7 +1380,8 @@ test('a passkey is added with a passkey as the proof, or the recovery passphrase
   await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
   await nameAndConfirmPasskey(page, 'Work laptop');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText('Work laptop');
+  await expect(rows.nth(1)).toContainText('Passkey');
+  await expect(rows.nth(1)).not.toContainText('Work laptop');
   const removeBox = await rows
     .nth(1)
     .getByRole('button', { name: 'Remove' })
@@ -1843,17 +1842,32 @@ const DISCOVERY_ENV = [
   'JUPYTERHUB_SERVICE_PREFIX'
 ];
 
+/** The result of one `jupyterlab-vault` run: its exit code and both streams. */
+interface IVaultResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
 /**
  * Run the vault CLI against this suite's server, the way an agent reads a key: no
  * browser, no panel. The suite's runtime dir is already pinned by playwright.config.js,
  * so the only server `jupyter server list` shows is the test one; the lab's own
  * discovery variables must go, or the CLI would post to the developer's real lab.
  */
-function vaultCli(...args: string[]): Promise<{
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}> {
+function vaultCli(...args: string[]): Promise<IVaultResult> {
+  return vaultProcess(args);
+}
+
+/** Run the vault CLI with `input` written to its stdin, as a pipe supplies a secret. */
+function vaultCliWithInput(
+  input: string,
+  ...args: string[]
+): Promise<IVaultResult> {
+  return vaultProcess(args, input);
+}
+
+function vaultProcess(args: string[], input?: string): Promise<IVaultResult> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     // The first-call migration reads and rewrites these paths as cli.spec.ts's
@@ -1878,6 +1892,9 @@ function vaultCli(...args: string[]): Promise<{
     delete env[variable];
   }
   const child = spawn('jupyterlab-vault', ['vault', ...args], { env });
+  if (input !== undefined) {
+    child.stdin.end(input);
+  }
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (data: Buffer) => (stdout += data.toString()));
@@ -2266,6 +2283,56 @@ test('one unlock asks for the passkey once, on a double click and at the eye aft
   expect((await calls()).get).toBe(1);
 });
 
+test('a request to unlock an open vault is ignored', async ({ page }) => {
+  await openVault(page);
+  await createVault(page);
+  // The panel's own press opens the vault: lock it, then Unlock with passkey.
+  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await expect(state(page)).toHaveText('Locked');
+  await panel(page)
+    .getByRole('button', { name: 'Unlock with passkey' })
+    .click();
+  await expect(state(page)).toContainText('Unlocked', { timeout: 20000 });
+
+  // This wrong password would be refused on a locked vault. The open vault ignores
+  // the request: the command exits 0, reports the state, and asks nothing at the pipe.
+  const ignored = await vaultCliWithInput(
+    'not the password\n',
+    'unlock',
+    '--password'
+  );
+  expect(ignored.code, ignored.stderr).toBe(0);
+  expect(ignored.stdout + ignored.stderr).toContain('vault unlocked');
+  // The unlock notification never appears.
+  await expect(
+    page.locator('.jp-toast-button', { hasText: 'Unlock vault' })
+  ).toHaveCount(0, { timeout: 15000 });
+});
+
+test('an unlock notification carries its caller into the unlock request', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await expect(state(page)).toHaveText('Locked');
+
+  const CALLER = 'the caller-body test';
+  const unlock = vaultCli('unlock', '--caller', CALLER);
+  const toast = page.locator('.Toastify__toast', { hasText: CALLER });
+  await expect(toast).toHaveCount(1, { timeout: 45000 });
+  const [request] = await Promise.all([
+    page.waitForRequest(/\/vault\/unlock(\?|$)/),
+    toast.locator('.jp-toast-button', { hasText: 'Unlock vault' }).click()
+  ]);
+  // The CLI's label travels in the notification's args, and the press sends it as the
+  // body's caller, which the server writes to the vault key line.
+  expect(request.postDataJSON().caller).toBe(CALLER);
+  const done = await unlock;
+  expect(done.code, done.stderr).toBe(0);
+  await expect(state(page)).toContainText('Unlocked', { timeout: 20000 });
+});
+
 test('an unlock notification leaves the tab once the vault is opened another way, and a press then asks nothing', async ({
   page
 }) => {
@@ -2438,6 +2505,29 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
   await expect(
     page.locator('.jp-Notification-List-Item', { hasText: 'Vault unlocked' })
   ).toHaveCount(0);
+});
+
+test('the unlock toast appears with the panel hidden', async ({ page }) => {
+  await openVault(page);
+  await createVault(page);
+  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await expect(state(page)).toHaveText('Locked');
+  // A hidden panel reads nothing of its own: the plugin's timer keeps reading while
+  // a vault exists, so the locked -> unlocked edge still raises its toast.
+  await page.sidebar.close('right');
+
+  // Opened by the CLI with the recovery passphrase on stdin: no notification is
+  // raised, so only the timer's own read can show the toast.
+  const unlock = await vaultCliWithInput(
+    `${RECOVERY}\n`,
+    'unlock',
+    '--recovery'
+  );
+  expect(unlock.code, unlock.stderr).toBe(0);
+  // One REFRESH_MS of 15 s, plus the read and the toast's render.
+  await expect(
+    page.locator('.Toastify__toast', { hasText: 'Vault unlocked' })
+  ).toHaveCount(1, { timeout: 30000 });
 });
 
 /**
@@ -2649,9 +2739,12 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
   // settings offer, chosen here or left at the default.
   expect(Object.keys(sent).sort()).toEqual([
     'assertion',
+    'caller',
     'password',
     'seconds'
   ]);
+  // The panel starts this unlock itself, so its body names the panel as the caller.
+  expect(sent.caller).toBe('panel');
   expect([30, 60, 300, 900, 1800]).toContain(sent.seconds);
   expect(Object.keys(sent.assertion).sort()).toEqual([
     'authenticator_data',

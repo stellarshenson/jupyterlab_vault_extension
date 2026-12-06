@@ -1512,7 +1512,7 @@ interface IChoice {
 const METHODS: Record<MethodChoice, IChoice> = {
   passkey: {
     label: trans.__('Passkey'),
-    about: 'Fingerprint, face, PIN or security key.'
+    about: 'Face, PIN or security key.'
   },
   mfa: {
     label: trans.__('Password and authenticator app'),
@@ -1693,7 +1693,8 @@ async function choose<K extends string>(
 export async function unlockWithPair(
   api: VaultApi,
   slot: ISlot,
-  seconds: number | null = null
+  seconds: number | null = null,
+  caller?: string
 ): Promise<boolean> {
   const challenge = await api.challenge();
   const { accepted, value } = await askSecret(
@@ -1704,7 +1705,12 @@ export async function unlockWithPair(
   if (!accepted || value === null) {
     return false;
   }
-  await api.unlockPair(value, await passkeyAssertion(slot, challenge), seconds);
+  await api.unlockPair(
+    value,
+    await passkeyAssertion(slot, challenge),
+    seconds,
+    caller
+  );
   return true;
 }
 
@@ -1719,7 +1725,8 @@ export async function unlockWithChoice(
   status: IStatus,
   host: string = location.hostname,
   fail?: (text: string) => void,
-  seconds: number | null = null
+  seconds: number | null = null,
+  caller?: string
 ): Promise<void> {
   const kind = await chooseUnlockMethod(
     {
@@ -1743,7 +1750,7 @@ export async function unlockWithChoice(
     trans.__('Unlock vault')
   );
   if (kind === 'passkey') {
-    await unlockWithPasskey(api, status, host, seconds);
+    await unlockWithPasskey(api, status, host, seconds, caller);
   } else if (kind === 'mfa') {
     const { accepted, value } = await askSecret(
       'Enter the unlock password',
@@ -1757,12 +1764,13 @@ export async function unlockWithChoice(
     if (code === null) {
       throw new VaultError(0, 'the unlock was cancelled');
     }
-    await api.unlockPassword(value, code, seconds);
+    await api.unlockPassword(value, code, seconds, caller);
   } else if (kind === 'pair') {
     const unlocked = await unlockWithPair(
       api,
       pairSlot(status.slots) as ISlot,
-      seconds
+      seconds,
+      caller
     ).catch(e => {
       // The page says the server's refusal too: a challenge lives 600 s and the CLI
       // waits 120 s by default, so the refusal of one that expired reaches no CLI.
@@ -1784,7 +1792,7 @@ export async function unlockWithChoice(
     if (!accepted || value === null) {
       throw new VaultError(0, 'the unlock was cancelled');
     }
-    await api.unlockRecovery(value, seconds);
+    await api.unlockRecovery(value, seconds, caller);
   } else {
     throw new VaultError(0, 'the unlock was cancelled');
   }

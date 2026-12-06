@@ -59,7 +59,7 @@ def test_unlocked_with_a_passkey(vault_env, caplog):
     svc.lock()
     caplog.clear()
     svc.unlock_passkey("cred-1", PRF)
-    _one(caplog, "unlocked method=passkey")
+    _one(caplog, "unlocked method=passkey caller=unknown")
 
 
 def test_unlocked_with_the_recovery_passphrase(vault_env, caplog):
@@ -68,7 +68,7 @@ def test_unlocked_with_the_recovery_passphrase(vault_env, caplog):
     svc.lock()
     caplog.clear()
     svc.unlock_recovery(PASS)
-    _one(caplog, "unlocked method=recovery")
+    _one(caplog, "unlocked method=recovery caller=unknown")
 
 
 def test_unlocked_with_the_password_and_a_code(vault_env, caplog):
@@ -80,7 +80,7 @@ def test_unlocked_with_the_password_and_a_code(vault_env, caplog):
     svc.lock()
     caplog.clear()
     svc.unlock_password(UNLOCK, totp.code(APP, step + 1))
-    _one(caplog, "unlocked method=password")
+    _one(caplog, "unlocked method=password caller=unknown")
     assert SECRET not in caplog.text
     assert PASS not in caplog.text
 
@@ -92,7 +92,7 @@ def test_unlocked_with_password_and_passkey(vault_env, caplog):
     svc.lock()
     caplog.clear()
     unlock_pair(svc, authenticator)
-    _one(caplog, "unlocked method=pair")
+    _one(caplog, "unlocked method=pair caller=unknown")
 
 
 def test_locked(vault_env, caplog):
@@ -134,10 +134,10 @@ def test_key_expired_is_reported_once(vault_env, caplog):
     _one(caplog, "key expired")
 
 
-def test_key_expired_after_a_server_restart_is_reported_once(vault_env, caplog):
+def test_key_expired_after_a_fresh_service_is_reported_once(vault_env, caplog):
     handlers._service.init(PASS)
-    # A fresh service is a restarted server: the holder kept the key, and the service
-    # has no memory of putting it there.
+    # A fresh service in the same process: the owner marker still matches, and the
+    # service has no memory of putting the key there.
     restarted = service.VaultService()
     assert restarted.status()["unlocked"] is True
     holders._selected._expiry = time.monotonic() - 1
@@ -147,7 +147,7 @@ def test_key_expired_after_a_server_restart_is_reported_once(vault_env, caplog):
     _one(caplog, "key expired")
 
 
-def test_key_expired_after_a_restart_read_is_reported_once(vault_env, caplog):
+def test_key_expired_after_a_fresh_service_read_is_reported_once(vault_env, caplog):
     svc = handlers._service
     svc.init(PASS)
     svc.add("github/api", {"password": SECRET})

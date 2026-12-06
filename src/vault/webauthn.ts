@@ -283,10 +283,11 @@ export async function unlockWithPasskey(
   api: VaultApi,
   status: IStatus,
   host: string = location.hostname,
-  seconds: number | null = null
+  seconds: number | null = null,
+  caller?: string
 ): Promise<IStatus> {
   const { credId, prf } = await passkeyPrf(status, host);
-  return api.unlockPasskey(credId, prf, seconds);
+  return api.unlockPasskey(credId, prf, seconds, caller);
 }
 
 /**

@@ -715,6 +715,20 @@ The vault server side, CLI and Python API
   - root-cause: 2026-12-03T22:11:35Z @kj the record stores at as time.time and computes since from it, so a wall-clock set-back reads the record dead and a forward jump expires it, re-deciding claims and ends mid-wait
   - log: 2026-12-03T22:11:35Z @kj added
   - log: 2026-12-03T22:34:06Z @kj closed: fixed: the record stores time.monotonic and measures its window on it, keeping the wall at for display and old records
+- [x] `DEF-VAULT-151-ABSOLUTE-PATH` **git helper not found when conda is off PATH** - MAJOR; the global credential.helper names jupyterlab-vault, so git finds the helper through PATH; in an environment without /opt/conda/bin git reports git: 'credential-jupyterlab-vault' is not a git command. git install and the migration must write the helper's absolute path, as the AWS install does.
+  - evidence: fixed: git install writes the absolute path of git-credential-jupyterlab-vault (like aws install), so git resolves it without /opt/conda/bin on PATH; the UI scenario pins the absolute path; Galata 84 passed, pytest 1423 passed 44 skipped, Jest 696 passed
+  - repro: PATH=/usr/bin:/bin git credential fill for a host the vault has no entry for: trace shows /opt/conda/bin/git-credential-jupyterlab-vault runs, then the bare name fails as not a git command
+  - test-tags: UNIT, FUNCTIONAL
+  - root-cause: 2026-12-04T04:59:47Z @kj confirmed by GIT_TRACE at 05:59:30: the system config's absolute helper runs, then ~/.gitconfig's bare jupyterlab-vault is resolved through PATH and not found without /opt/conda/bin; the image's own gitconfig rule uses an absolute path for exactly this case
+  - log: 2026-12-04T04:59:47Z @kj added
+  - log: 2026-12-04T08:22:17Z @kj closed
+- [x] `DEF-VAULT-155-BARE-HELPER` **Migration writes the bare git helper name** - MINOR; the first-call migration rewrites a bare jupyterlab-passkey helper to the bare jupyterlab-vault, which git finds only through PATH; DEF-VAULT-151 asks install and the migration to write the absolute path, and only install does
+  - evidence: fixed: the first-call migration writes the helper's absolute path; test_vault_upgrade pins updated; the migration Galata test passed; final gate 2026-12-06 wf_5dcd1b0d-d91: Jest 699/699, pytest 1438 passed 50 skipped, Galata 86/86 with one run in the checkout; tmp/workflows/vault-final-gate/verify.json
+  - repro: helper = jupyterlab-passkey in a scratch gitconfig, run the migration, read credential.helper
+  - test-tags: UNIT
+  - root-cause: 2026-12-05T20:19:05Z @kj _rewrite_git (upgrade.py:121-124) writes NEW_GIT for a bare old name instead of the helper's absolute path
+  - log: 2026-12-05T20:19:05Z @kj added
+  - log: 2026-12-06T12:21:44Z @kj closed
 
 ## Vault panel `PANEL`
 
@@ -1327,6 +1341,38 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-12-03T23:15:16Z @kj the tab stores the proof time with Date.now and the proven getter subtracts Date.now, so a wall-clock resync re-decides the reveal_seconds window
   - log: 2026-12-03T23:15:16Z @kj added
   - log: 2026-12-03T23:54:11Z @kj closed: fixed: the tab reveal window is stored and measured with performance.now and a null sentinel, and the Galata helper ends it on the same clock
+- [x] `DEF-PANEL-150-LOCK-BUSY` **A lock click is lost while the panel is busy** - MAJOR; clicking Lock while the panel runs an action is dropped: no lock request, the vault stays unlocked and the view still says Unlocked. The click must reach the vault when the running action ends.
+  - evidence: fixed: a Lock click during a busy action locks when it ends; Jest lock test passed, the flaky Galata scenario three runs in a row; gate 2026-12-04: Jest 696 passed, pytest 1415 passed 44 skipped, Galata 84 passed; one test pin re-anchored and re-gated
+  - repro: unlock, click Lock while an action runs (the double-click unlock scenario): no lock request in the server log, the state stays Unlocked
+  - test-tags: UNIT, FUNCTIONAL
+  - root-cause: 2026-12-04T04:42:47Z @kj confirmed from the verifier's Galata rerun and panel.ts:688: _act returns while _busy, and the Lock button runs _act(() => api.lock()), so a click during another action is dropped silently
+  - log: 2026-12-04T04:42:47Z @kj added
+  - log: 2026-12-04T05:57:18Z @kj closed
+- [x] `DEF-PANEL-152-TIMER-GATE` **Galata page starts stall when the server event loop blocks on a presence fsync** - MAJOR; page starts stall when a disk stall blocks the server event loop in jupyterlab_workspace_manager_extension's presence handler os.fsync during a full pip --force-reinstall; the presence record is ephemeral, so its save no longer fsyncs and the durable records keep theirs
+  - evidence: fixed in jupyterlab_workspace_manager_extension: the presence save passes durable=False, so a 2 s fsync leaves the POST at 1.57 ms; 181 pytest, 269 Jest, auth pass; tmp/workflows/presence-fsync/verify.json
+  - root-cause: 2026-12-06T11:27:33Z @kj page starts stall during make install's full pip --force-reinstall: a journal stall blocks the server event loop in the workspace-manager presence handler's os.fsync, and the page waits on the translations request; 2 of 300 starts, 0 without the install loop
+  - root-cause: 2026-12-05T19:35:17Z @kj not the timer change: the 8 scenarios passed 48/48 per tree with and without it; the page-start stall reproduced once in 82 page starts (48 s, blank page, waitForAppStarted) while a make install force-reinstalled 63 packages, jupyter_server and tornado among them, into the shared /opt/conda; whether file rewrite or the install's IO load stalls it is not separated; tmp/workflows/vault-timer-gate/probe.json
+  - repro: full Galata on the current tree twice: run 1 failed unlock-open-ignored, panel-success-one-tab, cookie-form, contrast, row-menu-keyboard; run 2 failed copy-re-offer, create-vault, fold-glide-long-task; logs tmp/workflows/vault-unlock-toast/galata-full.log, galata-clean.log
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-05T15:05:17Z @kj added; reason: the body records two runs with their counts and the before/after contrast that points at the change
+  - log: 2026-12-05T19:35:17Z @kj root-cause recorded; reason: names the refuted cause, the reproduced trigger and what stays unseparated
+  - log: 2026-12-06T11:27:34Z @kj owner rejected the --no-deps Makefile candidate; the standard install stays; a better solution is sought in the workspace-manager fsync
+  - log: 2026-12-06T12:28:35Z @kj amended title "Galata fails on the always-on status timer tree" -> "Galata page starts stall when the server event loop blocks on a presence fsync"; text "both full Galata runs on the tree with the always-on status timer (ACC-VAULT-444-TOAST-ALWAYS) failed: 5 scenarios beside a peer suite, then 3 with no other suite in 17.2 min against 10.5; every full run before that change passed; the 3 passed alone. Cause unknown; reproduce first." -> "page starts stall when a disk stall blocks the server event loop in jupyterlab_workspace_manager_extension's presence handler os.fsync during a full pip --force-reinstall; the presence record is ephemeral, so its save no longer fsyncs and the durable records keep theirs"
+  - log: 2026-12-06T12:28:36Z @kj closed
+- [x] `DEF-PANEL-153-FLOAT-WINDOW` **Jest reveal-window tests fail on float arithmetic** - MEDIUM; vault-api.spec.ts:409 fails 9.80 % of runs: it mocks performance.now() at start+5000 with start the real, non-integer performance.now(), and (start+5000)-start can come out below 5000, so proven stays true; :368 (12.42 %) and :381 (12.71 %) carry the same exposure
+  - evidence: fixed: the three reveal-window tests start the mocked clock at 1000000; vault-api.spec.ts 20 runs in a row 42/42, also at the forced starts that failed before; full Jest 699/699; lint:check exit 0; tmp/workflows/vault-timer-gate/float-verify.json
+  - repro: node: s=15669.470082636393; (s+5000)-s prints 4999.999999999998; gate Jest run 2026-12-05 failed :409
+  - test-tags: UNIT
+  - root-cause: 2026-12-05T19:00:49Z @kj test arithmetic on a non-integer start; the product window is not at fault
+  - log: 2026-12-05T19:00:49Z @kj added
+  - log: 2026-12-05T19:35:17Z @kj closed
+- [x] `DEF-PANEL-154-RECOVERY-OPEN` **Recovery link asks for the passphrase on an open vault** - MAJOR; the locked view's 'Use recovery passphrase' link opens the passphrase dialog without reading status; when another tab or the CLI opened the vault after the view was drawn, it asks for the recovery passphrase for an unlock the server ignores; the other three unlock buttons read status first
+  - evidence: fixed: the recovery link reads status before asking; the stale-view Jest test presses it and asserts no dialog; final gate 2026-12-06 wf_5dcd1b0d-d91: Jest 699/699, pytest 1438 passed 50 skipped, Galata 86/86 with one run in the checkout; tmp/workflows/vault-final-gate/verify.json
+  - repro: open the vault from a terminal, then within 15 s press 'Use recovery passphrase' on a tab still showing the locked view
+  - test-tags: UNIT
+  - root-cause: 2026-12-05T20:18:59Z @kj _unlockRecovery (panel.ts:1000) calls askSecret first; the status read ACC-UNLOCK-443 added to _unlockPasskey, _unlockPassword and _unlockPair was not added here
+  - log: 2026-12-05T20:18:59Z @kj added
+  - log: 2026-12-06T12:21:44Z @kj closed
 
 ## Lint `LINT`
 
@@ -1366,6 +1412,13 @@ Notifications this extension raises in the JupyterLab tab: their text, their cen
   - log: 2026-11-17T21:12:58Z @kj added
   - log: 2026-11-17T21:33:55Z @kj edited text "with N JupyterLab tabs open, one unlock shows N 'Vault unlocked' toasts in each tab, against ACC-VAULT-291 (one notification); each tab's watch posts its own toast to the notifications ingest, and the ingest pushes every post to every open tab" -> "with N JupyterLab tabs open, one unlock shows N 'Vault unlocked' toasts in each tab, against ACC-VAULT-291-UNLOCK-TOAST (one notification); each tab's watch posts its own toast to the notifications ingest, and the ingest pushes every post to every open tab"
   - log: 2026-11-17T22:38:39Z @kj closed
+- [x] `DEF-NOTIFY-157-STALE-ANCHORS` **Notification text rows point at old panel.ts lines** - MINOR; test_every_row_points_at_the_text_it_describes fails: four SITES rows in test_notification_texts.py name panel.ts lines 2406, 2428, 2449 and 1109, which moved down 4 lines
+  - evidence: fixed: the four panel.ts SITES anchors re-anchored; test_notification_texts 12/12; final gate 2026-12-06 wf_5dcd1b0d-d91: Jest 699/699, pytest 1438 passed 50 skipped, Galata 86/86 with one run in the checkout; tmp/workflows/vault-final-gate/verify.json
+  - repro: python -m pytest jupyterlab_vault_extension/tests/test_notification_texts.py -k points_at
+  - test-tags: UNIT
+  - root-cause: 2026-12-05T21:30:54Z @kj the DEF-PANEL-154 fix added 4 lines to _unlockRecovery in panel.ts; the round's verifier ran only the upgrade, git and cli pytest files
+  - log: 2026-12-05T21:30:54Z @kj added
+  - log: 2026-12-06T12:21:45Z @kj closed
 
 ## Documentation `DOCS`
 
@@ -1387,6 +1440,13 @@ README and docs claims the code does not keep
   - test-tags: UNIT
   - log: 2026-11-13T18:04:01Z @kj added
   - log: 2026-11-13T18:35:00Z @kj closed
+- [x] `DEF-DOCS-156-CALLER-LABELS` **Agent reads through my-git and my-aws state the helper labels** - MINOR; my-git and my-aws pass --caller git and --caller aws, the labels the git and AWS credential helpers state, so a notification or key log line cannot tell an agent read from a helper call; three documentation sentences still describe the bare helper name and the old status-read rule
+  - evidence: fixed: the CLI reference and design doc state the absolute helper path and callers; my-git and my-aws state my-git and my-aws; final gate 2026-12-06 wf_5dcd1b0d-d91: Jest 699/699, pytest 1438 passed 50 skipped, Galata 86/86 with one run in the checkout; tmp/workflows/vault-final-gate/verify.json
+  - repro: grep -- '--caller git\|--caller aws' in the my-git and my-aws skills; read docs/cli-reference.md:299 and docs/design-vault.md:514, :519
+  - test-tags: MANUAL
+  - root-cause: 2026-12-05T20:19:05Z @kj the ACC-VDOCS-446 audit gave each my-* skill its domain name, which for git and aws is the helper's own label; the docs were not updated with the absolute path and the always-on read
+  - log: 2026-12-05T20:19:05Z @kj added
+  - log: 2026-12-06T12:21:44Z @kj closed
 
 ## CI/CD `CICD`
 

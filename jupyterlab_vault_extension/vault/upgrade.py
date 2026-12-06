@@ -104,11 +104,13 @@ def _migrate_git(bare_ok):
 
 
 def _rewrite_git(line, bare_ok):
-    """The line with a bare `jupyterlab-passkey` - only when `bare_ok` says the new CLI
-    resolves - or an absolute path naming the old helper, with any slash style and
-    `.exe` suffix, renamed to the new helper beside it, everything else - quotes,
-    spacing, a trailing comment and the line ending - as it was. The second value says
-    an old name was left alone because its new target is not installed."""
+    """The line with a bare `jupyterlab-passkey` renamed to the absolute path of
+    `bare_ok`, the new helper found on PATH, when there is one - git then needs no PATH
+    of ours, as after `vault git install` - or an absolute path naming the old helper,
+    with any slash style and `.exe` suffix, renamed to the new helper beside it,
+    everything else - quotes, spacing, a trailing comment and the line ending - as it
+    was. The second value says an old name was left alone because its new target is
+    not installed."""
     body, ending = _ending(line)
     match = _HELPER.match(body)
     if match is None:
@@ -121,7 +123,7 @@ def _rewrite_git(line, bare_ok):
     if value == OLD_GIT:
         if not bare_ok:
             return line, True
-        new = NEW_GIT
+        new = os.path.abspath(bare_ok)
     elif os.path.isabs(value) and _aws_name(value) == "git-credential-" + OLD_GIT:
         new = _sibling(value, "git-credential-" + NEW_GIT)
         if new is None:

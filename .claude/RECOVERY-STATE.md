@@ -39,3 +39,38 @@ The brace was lifted and the FIRST ACTION executed. The stopped confirmation rou
 
 - **Journal** - no entry yet for the tooltip, the category combo and the reviews; write it through `/journal:update` (or at release)
 - **Commit or release** - awaits the Star Colonel
+
+## BRACE 2026-12-05 22:34 CET (21:34Z) - VAULT_UNLOCK_MESSAGES campaign
+
+**HORIZON: LIMIT** - `brace-horizon` printed `LIMIT 98% seven_day resets 2:00am (7405m)`. The host stays up; this session (263f99b3-d790-4e22-b549-aed771b68270) returns after the seven-day window resets. Detached processes keep running.
+
+### Stopped workflows (paused, no args - both scripts take none)
+
+| Run id | Script | Phase reached | Transcript dir |
+|---|---|---|---|
+| wf_4ba764ea-2f8 (task wvsf26ijb) | `tmp/workflows/vault-unlock-final-gates/repair.js` | Fix done (`anchors.json` status done, 4 SITES rows +4 lines, test_notification_texts.py 12 passed); Galata agent was waiting on its run | `~/.claude/projects/-home-lab-workspace-private-jupyterlab-jupyterlab-vault-extension/263f99b3-d790-4e22-b549-aed771b68270/subagents/workflows/wf_4ba764ea-2f8` |
+| wf_81e15fe9-326 (task wqxsc9tnp) | `tmp/workflows/vault-stall-diag/diag.js` | condition F2 (150 page starts from its own copy `ui-tests-iso`) | same parent dir, `wf_81e15fe9-326` |
+
+- Same session: `Workflow({scriptPath: '<script>', resumeFromRunId: '<run id>'})` replays finished agents from cache. If nothing replays, relaunch `Workflow({scriptPath})`; each agent reads its checkpoint (`anchors.json`, `galata2.json`, `verify2.json`; the diagnosis's files under `tmp/workflows/vault-stall-diag/`) and skips finished steps. Finished agent results: `<transcript dir>/journal.jsonl`
+- Tree difference from the stops: none. The 29 modified tracked files equal the list at session start; the only new change is the anchor fix in `jupyterlab_vault_extension/tests/test_notification_texts.py` (already in the list). `/tmp/brace-tree-before.txt` was overwritten by another session's brace and is not evidence
+
+### Detached processes left running (LIMIT: not at risk)
+
+- Repair Galata run: PID 1111717 (`jlpm playwright test` in `ui-tests/`), wrapper PID 1111711, test server PID 1111973; writes `tmp/workflows/vault-unlock-final-gates/galata2.log`, process log `galata2-procs.log`. When the log has its summary line, the resumed repair agent reads it
+- Stall diagnosis F2: PID 1022129 (`playwright test` in `vault-stall-diag/ui-tests-iso`), server PID 1022434 from `vault-stall-diag/venv`; logs `vault-stall-diag/F2*.log`
+
+### Valid results on disk
+
+- Adversarial review SHIP, accepted by the owner with no confirmation round: rounds 21 → 2 → 0 findings (wf_8422c5c0-030, wf_001ef484-6e3, wf_8481d787-5e5); state `tmp/workflows/vault-review-r2-fix/round3-state.json`
+- Final gates `tmp/workflows/vault-unlock-final-gates/gates.json` (wf_85d2c3a6-2c5, HOLD): `make install` BUMP=none OK 1.2.21, Jest 699/699, lint 0 errors 1 old warning, pytest 1425 passed 1 failed (DEF-NOTIFY-157) 45 skipped, Galata 68/86 - the 18 failures were caused by the stall diagnosis running Galata from the same `ui-tests/` (shared `.tmp-runtime`, `.tmp-passkey-*`); lesson added to `~/.agents/skills/jupyterlab-extension/references/lessons-board.md`
+
+### Pending decisions and work
+
+- DEF-PANEL-152-TIMER-GATE: owner chose "let the diagnosis finish, then decide"; report its result when wf_81e15fe9-326 ends
+- After repair verify2 SHIP: close DEF-PANEL-154-RECOVERY-OPEN, DEF-VAULT-155-BARE-HELPER, DEF-DOCS-156-CALLER-LABELS, DEF-NOTIFY-157-STALE-ANCHORS via `pm-tools close --author @kj` with the counts
+- Journal entry via `/journal:update` listing wf_46b3c8a8-159, wf_5ca55e8f-89b, wf_81e15fe9-326, wf_8422c5c0-030, wf_001ef484-6e3, wf_8481d787-5e5, wf_85d2c3a6-2c5, wf_4ba764ea-2f8
+- Commit of the repo and of the home-repo skill edits (my-git, my-aws, lessons board): awaits the Star Colonel
+
+### FIRST ACTION
+
+`tail -3 tmp/workflows/vault-unlock-final-gates/galata2.log`; then resume `Workflow({scriptPath: 'tmp/workflows/vault-unlock-final-gates/repair.js', resumeFromRunId: 'wf_4ba764ea-2f8'})` and report its verdict.

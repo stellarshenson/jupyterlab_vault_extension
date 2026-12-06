@@ -272,6 +272,26 @@ def test_lock_and_unlock_with_passkey_and_recovery(ready, monkeypatch, capsys):
     assert "vault unlocked" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("option", ["--password", "--recovery"])
+def test_an_unlock_on_an_open_vault_asks_nothing(ready, monkeypatch, capsys, option):
+    # The vault is open: the flag is ignored, nothing is read from stdin, and no
+    # unlock is posted. An empty pipe would fail a read, so exit 0 proves none ran.
+    assert ready.status()["unlocked"] is True
+    actions = []
+    served = client.request
+
+    def request(method, action, body=None, params=None):
+        actions.append(action)
+        return served(method, action, body, params)
+
+    monkeypatch.setattr(client, "request", request)
+    monkeypatch.setattr(vcli, "_read_secret",
+                        lambda *a, **k: pytest.fail("a secret was asked"))
+    assert run(monkeypatch, "vault", "unlock", option, stdin="") == 0
+    assert actions == ["status"]
+    assert "vault unlocked" in capsys.readouterr().err
+
+
 def test_unlock_with_the_unlock_password_and_a_code(ready, monkeypatch, capsys):
     run(monkeypatch, "vault", "status")
     assert "password and authenticator app: none" in capsys.readouterr().out
@@ -1126,7 +1146,8 @@ def test_password_and_passkey_in_status_passkey_list_rm_and_unlock(server, monke
     monkeypatch.setattr(vcli.getpass, "getpass", lambda prompt: pytest.fail("a secret was asked"))
     monkeypatch.setattr(sys, "stdin", FakeStdin(PAIR_PASSWORD + "\n", tty=True))
     run(monkeypatch, "vault", "unlock", "--password")
-    assert server.steps[-1] == {"command": client.UNLOCK_COMMAND, "method": "choose"}
+    assert server.steps[-1] == {"command": client.UNLOCK_COMMAND, "method": "choose",
+                                "caller": cli._caller()}
     assert sys.stdin.read() == PAIR_PASSWORD + "\n"
     run(monkeypatch, "vault", "passkey", "rm", "--cred-id", slot["cred_id"])
     assert [s["type"] for s in server.status()["slots"]] == ["recovery"]

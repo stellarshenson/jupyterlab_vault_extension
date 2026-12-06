@@ -270,14 +270,15 @@ export class VaultApi {
 
   unlockRecovery(
     recovery: string,
-    seconds: number | null = null
+    seconds: number | null = null,
+    caller?: string
   ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ recovery }, seconds)
+          this._unlockBody({ recovery }, seconds, caller)
         )
       )
     );
@@ -291,14 +292,15 @@ export class VaultApi {
   unlockPassword(
     password: string,
     code?: string,
-    seconds: number | null = null
+    seconds: number | null = null,
+    caller?: string
   ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ password, code }, seconds)
+          this._unlockBody({ password, code }, seconds, caller)
         )
       )
     );
@@ -307,14 +309,15 @@ export class VaultApi {
   unlockPasskey(
     credId: string,
     prf: string,
-    seconds: number | null = null
+    seconds: number | null = null,
+    caller?: string
   ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ cred_id: credId, prf }, seconds)
+          this._unlockBody({ cred_id: credId, prf }, seconds, caller)
         )
       )
     );
@@ -327,14 +330,15 @@ export class VaultApi {
   unlockPair(
     password: string,
     assertion: IAssertion,
-    seconds: number | null = null
+    seconds: number | null = null,
+    caller?: string
   ): Promise<IStatus> {
     return this._proving(
       this._status(
         this._call<IStatus>(
           'unlock',
           'POST',
-          this._unlockBody({ password, assertion }, seconds)
+          this._unlockBody({ password, assertion }, seconds, caller)
         )
       )
     );
@@ -474,12 +478,21 @@ export class VaultApi {
     return result;
   }
 
-  /** An unlock body carrying the caller's chosen duration; null sends none. */
+  /**
+   * An unlock body carrying the caller's chosen duration; null sends none. Every body
+   * names its caller: the label a notification carries, else `panel` for an unlock the
+   * panel starts itself.
+   */
   private _unlockBody(
     body: Record<string, unknown>,
-    seconds: number | null
+    seconds: number | null,
+    caller?: string
   ): Record<string, unknown> {
-    return seconds === null ? body : { ...body, seconds };
+    return {
+      ...body,
+      caller: caller ?? 'panel',
+      ...(seconds === null ? {} : { seconds })
+    };
   }
 
   /** `request`, whose success is an unlock or an accepted proof of this tab. */

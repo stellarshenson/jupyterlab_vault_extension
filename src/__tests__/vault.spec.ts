@@ -320,7 +320,7 @@ function status(over: Partial<IStatus> = {}): IStatus {
         locked_memory: false,
         no_core_dump: true,
         holder_ttl: true,
-        locks_on_restart: false,
+        locks_on_restart: true,
         container_isolated: true
       },
       details: [
@@ -342,7 +342,7 @@ function status(over: Partial<IStatus> = {}): IStatus {
         {
           key: 'locks_on_restart',
           label: 'Locks on server restart',
-          text: 'the key can outlive a Jupyter server restart, so the vault can stay unlocked until the unlock duration ends'
+          text: 'a Jupyter server restart locks the vault, so it must be unlocked again'
         },
         {
           key: 'container_isolated',
@@ -1026,7 +1026,12 @@ describe('unlockWithPasskey', () => {
     expect(Object.keys(options.extensions.prf.evalByCredential)).toEqual([
       'AAEC'
     ]);
-    expect(api.unlockPasskey).toHaveBeenCalledWith('AAEC', 'Bwc', null);
+    expect(api.unlockPasskey).toHaveBeenCalledWith(
+      'AAEC',
+      'Bwc',
+      null,
+      undefined
+    );
   });
 
   it('refuses when no passkey was added for the host', async () => {
@@ -1836,6 +1841,10 @@ describe('VaultPanel', () => {
         .mockResolvedValue(status({ unlocked: false, remaining: null }))
     });
     const panel = await panelWith(api);
+    // The press reads the state first; from then on the server cannot be read.
+    api.status.mockResolvedValueOnce(
+      status({ unlocked: false, remaining: null })
+    );
     api.status.mockRejectedValue(new NoAnswer());
     button(panel, 'Unlock with passkey').click();
     await flush();
@@ -1865,6 +1874,10 @@ describe('VaultPanel', () => {
         .mockResolvedValue(status({ unlocked: false, remaining: null }))
     });
     const panel = await panelWith(api);
+    // The press reads the state first; from then on the server cannot be read.
+    api.status.mockResolvedValueOnce(
+      status({ unlocked: false, remaining: null })
+    );
     api.status.mockRejectedValue(new NoAnswer());
     button(panel, 'Unlock with passkey').click();
     await flush();
@@ -3219,6 +3232,57 @@ describe('VaultPanel', () => {
     await flush();
     expect(api.lock).toHaveBeenCalledTimes(1);
     expect(panel.node.classList).not.toContain('jp-mod-busy');
+  });
+
+  it('locks at the end of the action that runs when Lock is pressed', async () => {
+    let release: (v: undefined) => void = () => undefined;
+    mockEditEntry.mockReturnValueOnce(
+      new Promise<undefined>(r => (release = r))
+    );
+    const api = fakeApi({
+      lock: jest.fn(async () => {
+        api.status.mockResolvedValue(
+          status({ unlocked: false, remaining: null })
+        );
+      })
+    });
+    const panel = await panelWith(api);
+    (
+      panel.node.querySelector('button[title="Add an entry"]') as HTMLElement
+    ).click();
+    await flush();
+    expect(panel.node.getAttribute('aria-busy')).toBe('true');
+    (
+      panel.node.querySelector('button[title="Lock the vault"]') as HTMLElement
+    ).click();
+    // The press is held while the Add action runs, then sent once.
+    expect(api.lock).not.toHaveBeenCalled();
+    release(undefined);
+    await flush();
+    await flush();
+    await flush();
+    expect(api.lock).toHaveBeenCalledTimes(1);
+    // The panel read the state after the lock and shows the locked vault.
+    expect(text(panel)).toContain('Locked');
+    expect(panel.node.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('locks at once when pressed while idle', async () => {
+    const api = fakeApi({
+      lock: jest.fn(async () => {
+        api.status.mockResolvedValue(
+          status({ unlocked: false, remaining: null })
+        );
+      })
+    });
+    const panel = await panelWith(api);
+    (
+      panel.node.querySelector('button[title="Lock the vault"]') as HTMLElement
+    ).click();
+    await flush();
+    await flush();
+    expect(api.lock).toHaveBeenCalledTimes(1);
+    expect(text(panel)).toContain('Locked');
   });
 
   it('says nothing was created when the Create dialog is cancelled', async () => {
@@ -5855,15 +5919,15 @@ describe('VaultPanel', () => {
           .dataset.protection;
       expect(state('locked_memory')).toBe('missing');
       expect(state('no_core_dump')).toBe('present');
-      // Yes is the safer state for every row: a key that outlives a restart is no.
-      expect(state('locks_on_restart')).toBe('missing');
+      // Yes is the safer state for every row: a restart now locks the vault.
+      expect(state('locks_on_restart')).toBe('present');
       expect(
         (
           panel.node.querySelector(
             '[data-capability="locks_on_restart"]'
           ) as HTMLElement
         ).textContent
-      ).toBe('Locks on server restartno');
+      ).toBe('Locks on server restartyes');
     });
 
     /** A browser whose passkey requests all succeed; `order` records each call. */
@@ -6506,9 +6570,10 @@ describe('VaultPanel', () => {
     it('lists passkeys and removes one in two steps', async () => {
       const api = fakeApi();
       const panel = await openCog(api);
-      expect(text(panel)).toContain('laptop');
+      expect(text(panel)).toContain('Passkey');
+      expect(text(panel)).not.toContain('laptop');
       // To the minute, so two passkeys added the same day differ.
-      expect(text(panel)).toContain('added 2026-09-26 10:00 UTC');
+      expect(text(panel)).toContain('Added 2026-09-26 10:00 UTC');
       const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
       button(panel, 'Remove').click();
       now.mockReturnValue(1000 + ARM_DELAY_MS);
@@ -6574,7 +6639,7 @@ describe('VaultPanel', () => {
       expect(rows.map(row => [row.dataset.method, row.textContent])).toEqual([
         [
           'passkey',
-          'laptopPasskey, added 2026-09-26 10:00 UTC on other.example.comRemove'
+          'PasskeyAdded 2026-09-26 10:00 UTC on other.example.comRemove'
         ],
         [
           'mfa',
@@ -8655,7 +8720,7 @@ describe('the dialog that offers the unlock methods', () => {
       '.jp-PasskeyVaultForm-choice:enabled'
     );
     expect(options(dialog)).toEqual([
-      ['Passkey', 'Fingerprint, face, PIN or security key.', false],
+      ['Passkey', 'Face, PIN or security key.', false],
       [
         'Password and authenticator app',
         'A password, then a 6-digit code from your phone.',
@@ -8682,7 +8747,7 @@ describe('the dialog that offers the unlock methods', () => {
     };
     expect(await chooseUnlockMethod(states)).toBe('passkey');
     expect(options(mockLaunch.mock.calls[0][0])).toEqual([
-      ['Passkey', 'Fingerprint, face, PIN or security key.', false],
+      ['Passkey', 'Face, PIN or security key.', false],
       [
         'Password and authenticator app',
         'Added 2026-10-02 10:00 UTC. Remove it to add another.',
@@ -8697,7 +8762,7 @@ describe('the dialog that offers the unlock methods', () => {
     const dialog = mockLaunch.mock.calls[0][0];
     expect(dialog.options.buttons).toEqual([]);
     expect(options(dialog)).toEqual([
-      ['Passkey', 'Fingerprint, face, PIN or security key.', false],
+      ['Passkey', 'Face, PIN or security key.', false],
       [
         'Password and authenticator app',
         'A password, then a 6-digit code from your phone.',
@@ -9345,7 +9410,12 @@ describe('connectSettings', () => {
     };
 
     await press('Unlock with passkey');
-    expect(api.unlockPasskey).toHaveBeenCalledWith('AAEC', 'CQkJ', 30);
+    expect(api.unlockPasskey).toHaveBeenCalledWith(
+      'AAEC',
+      'CQkJ',
+      30,
+      undefined
+    );
 
     api.status.mockResolvedValue({
       ...locked,
@@ -9377,7 +9447,12 @@ describe('connectSettings', () => {
     });
     await panel.refresh();
     await press('Unlock with password and passkey');
-    expect(api.unlockPair).toHaveBeenCalledWith('the password', ASSERTION, 30);
+    expect(api.unlockPair).toHaveBeenCalledWith(
+      'the password',
+      ASSERTION,
+      30,
+      undefined
+    );
 
     await press('Use recovery passphrase');
     expect(api.unlockRecovery).toHaveBeenCalledWith('the password', 30);
@@ -9954,7 +10029,12 @@ describe('Password and passkey', () => {
       expect(titles()).toEqual(['Unlock vault']);
       expect(get).toHaveBeenCalledTimes(1);
       expect(get.mock.calls[0][0].publicKey.extensions).toBeUndefined();
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
+      expect(api.unlockPair).toHaveBeenCalledWith(
+        'pw',
+        ASSERTION,
+        null,
+        undefined
+      );
       expect(api.unlockPassword).not.toHaveBeenCalled();
       // A vault without the method sees the chooser it saw before.
       mockLaunch.mockReset();
@@ -9992,7 +10072,12 @@ describe('Password and passkey', () => {
       expect(challengeBytes(get.mock.calls[0][0].publicKey)).toEqual(
         CHALLENGE_BYTES
       );
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
+      expect(api.unlockPair).toHaveBeenCalledWith(
+        'pw',
+        ASSERTION,
+        null,
+        undefined
+      );
       expect(api.unlockPair.mock.invocationCallOrder[0]).toBeGreaterThan(
         prompted
       );
@@ -10063,7 +10148,12 @@ describe('Password and passkey', () => {
       for (let i = 0; i < 4; i++) {
         await flush();
       }
-      expect(api.unlockPair).toHaveBeenCalledWith('pw', ASSERTION, null);
+      expect(api.unlockPair).toHaveBeenCalledWith(
+        'pw',
+        ASSERTION,
+        null,
+        undefined
+      );
       panel.dispose();
       // Beside a PRF passkey for this hostname it is the second way in.
       api.status.mockResolvedValue(locked([...status().slots, PAIR_SLOT]));
@@ -10085,6 +10175,43 @@ describe('Password and passkey', () => {
       await other.refresh();
       expect(button(other, UNLOCK_PAIR)).toBeTruthy();
       expect(button(other, 'Unlock with password')).toBeTruthy();
+    });
+
+    it('a press on a stale locked view whose vault has opened asks for nothing', async () => {
+      const get = fakePasskey();
+      const stale = locked([
+        { type: 'recovery' },
+        ...status().slots.slice(1),
+        APP_SLOT,
+        PAIR_SLOT
+      ]);
+      const api = fakeApi({
+        status: jest.fn().mockResolvedValue({ ...stale, authenticator: APP })
+      });
+      const panel = await panelWith(api);
+
+      const press = async (label: string): Promise<void> => {
+        // Draw the locked view, then open the vault on the server behind it.
+        api.status.mockResolvedValue({ ...stale, authenticator: APP });
+        await panel.refresh();
+        api.status.mockResolvedValue(status());
+        button(panel, label).click();
+        for (let i = 0; i < 4; i++) {
+          await flush();
+        }
+      };
+
+      await press('Unlock with passkey');
+      expect(get).not.toHaveBeenCalled();
+      expect(api.unlockPasskey).not.toHaveBeenCalled();
+      await press('Unlock with password');
+      await press('Unlock with password and passkey');
+      await press('Use recovery passphrase');
+      expect(mockAskSecret).not.toHaveBeenCalled();
+      expect(api.unlockPassword).not.toHaveBeenCalled();
+      expect(api.unlockPair).not.toHaveBeenCalled();
+      expect(api.unlockRecovery).not.toHaveBeenCalled();
+      expect(api.challenge).not.toHaveBeenCalled();
     });
 
     it('names the address where Password and passkey was added at another port of this host', async () => {
@@ -10230,7 +10357,7 @@ describe('Password and passkey', () => {
         '[data-method="pair"]'
       ) as HTMLElement;
       expect(row.textContent).toBe(
-        'Password and passkeyAdded 2026-11-02 10:00 UTC PhoneRemove'
+        'Password and passkeyAdded 2026-11-02 10:00 UTC Remove'
       );
       const remove = () =>
         panel.node.querySelector(
@@ -10258,7 +10385,7 @@ describe('Password and passkey', () => {
       expect(
         (panel.node.querySelector('[data-method="pair"]') as HTMLElement)
           .textContent
-      ).toContain('Phone on https://lab.example.com:8443');
+      ).toContain('on https://lab.example.com:8443');
       // The eye: no PRF passkey here, so the passkey of the pair signs a challenge.
       api.status.mockResolvedValue(
         status({ slots: [{ type: 'recovery' }, PAIR_SLOT] })

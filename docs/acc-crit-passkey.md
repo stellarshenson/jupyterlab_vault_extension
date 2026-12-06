@@ -655,6 +655,7 @@ Where the unlocked vault key is kept, chosen by what the host allows
   - log: 2026-09-26T19:31:40Z @kj amended text "`capabilities` reports `locked_memory`, `no_core_dump`, `holder_ttl`, `survives_restart` and `container_isolated`, each true only when the mechanism in use provides it" -> "`capabilities` reports `locked_memory`, `no_core_dump`, `holder_ttl`, `locks_on_restart` and `container_isolated`, each true only when the mechanism in use provides it; true is always the safer state"
   - log: 2026-09-27T08:13:00Z @kj amended text "`capabilities` reports `locked_memory`, `no_core_dump`, `holder_ttl`, `locks_on_restart` and `container_isolated`, each true only when the mechanism in use provides it; true is always the safer state" -> "HIGH; `capabilities` reports `locked_memory`, `no_core_dump`, `holder_ttl`, `locks_on_restart` and `container_isolated`, each true only when the mechanism in use provides it; true is always the safer state; the first two describe the holder's own copy of the key, not the copies the server uses per request (README)"; reason: the server's working copies of the key are not covered by the holder's measurements
   - log: 2026-09-28T00:23:19Z @kj closed
+  - log: 2026-12-06T11:27:33Z @kj locks_on_restart is now enforced by the service's per-vault owner marker, for every holder
 - [x] `ACC-HOLDER-83` **Security summary** - MEDIUM; the summary is strong when locked memory and no core dump both hold, reduced when one of them holds, otherwise basic; the holder's own expiry is not counted, since every holder ends the key at the unlock duration
   - evidence: test_vault_holders.py test_the_summary_follows_the_protections; pytest 433/433, jest 210/210, Galata 36/36 2026-09-28 v1.0.108
   - test: build capabilities for each case, assert the summary word
@@ -736,6 +737,12 @@ Where the unlocked vault key is kept, chosen by what the host allows
   - mechanism: 2026-11-02T21:43:09Z @kj one keyring per user namespace in `@s`, named `jlab-passkey:possess.<id of @u>`, holds that namespace's `@u`; the name differs per namespace, so no link replaces another's
   - log: 2026-11-02T21:43:09Z @kj added
   - log: 2026-11-02T21:43:09Z @kj closed: met
+- [x] `ACC-HOLDER-448-LOCK-RESTART` **The vault locks on a server restart** - HIGH; After the server process stops and a new one starts on the same state, the vault reports locked: key-needing calls answer 423 and the panel shows Locked until a new unlock. The key held before the restart is not used, whichever holder held it; locks_on_restart reads yes.
+  - evidence: pytest 272 passed 32 skipped including test_vault_restart.py restart and SIGKILL cases; Jest 699; lint 0 errors; a new process reports locked, entries answer 423; tmp/workflows/vault-lock-restart/verify.json
+  - test: unlock, stop the server, start a new one on the same state: status locked, entries answer 423, the capability reads yes; a kill instead of a stop behaves the same
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-06T10:46:52Z @kj added
+  - log: 2026-12-06T11:27:32Z @kj closed
 
 ## Vault file `STORE`
 
@@ -1000,6 +1007,22 @@ Opening the vault with a passkey or the recovery passphrase, and closing it
   - log: 2026-11-16T09:43:05Z @kj added; reason: the sharing rule, its two limits and the dismissal clock each need a clause
   - log: 2026-11-16T11:57:41Z @kj edited text "a raised unlock notification is shared by every later caller, from any project, until the vault unlocks or its window ends, also after the process that raised it stops; a claim whose notification was never raised holds nothing; the panel removes the notification when its window ends, measured from the raise on the server's clock" -> "a raised unlock notification is shared by every later caller, from any project, until the vault unlocks or its window ends, also after the process that raised it stops, then for at most 180 s after the raise; a claim whose notification was never raised holds nothing; the panel removes the notification when its window ends, measured from the raise on the server's clock"; reason: the sharing rule, its two limits and the dismissal clock each need a clause
   - log: 2026-11-16T14:09:37Z @kj closed
+- [x] `ACC-UNLOCK-442-CALLER` **the unlock log names the caller** - MEDIUM; every unlock logs its caller: the vault key line carries caller=<label> - the notification label for a press, the CLI's own label for a direct unlock, panel for one started in the panel, git and aws from those helpers; the label is sanitised before it is logged.
+  - evidence: every unlock logs its caller: aws/panel/no-caller and hostile labels pinned by pytest; the git helper now says git and the AWS helper aws; Jest 696 passed, pytest 1423 passed 44 skipped, Galata 84 passed
+  - test: press an unlock notification whose caller is aws, assert the log line vault key: unlocked method=passkey caller=aws; unlock from the panel with no notification and assert caller=panel; post a hostile label and assert it is stripped and capped
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-04T02:37:32Z @kj added
+  - log: 2026-12-04T02:40:52Z @kj amended text "the vault key line of an unlock carries caller=<label>: the notification caller label for a press, the CLI own label for a direct unlock; the label is sanitised before it is logged" -> "every unlock must log its caller: the vault key line carries caller=<label>, the notification caller label for a press, the CLI own label for a direct unlock and panel for an unlock started in the panel; the label is sanitised before it is logged"
+  - log: 2026-12-04T02:40:53Z @kj edited test "press an unlock notification whose caller is aws, assert the log line vault key: unlocked method=passkey caller=aws; post a hostile label and assert it is stripped and capped" -> "press an unlock notification whose caller is aws, assert the log line vault key: unlocked method=passkey caller=aws; unlock from the panel with no notification and assert caller=panel; post a hostile label and assert it is stripped and capped"; test-tags "UNIT, FUNCTIONAL" -> "UNIT, FUNCTIONAL"
+  - log: 2026-12-04T04:16:03Z @kj amended text "every unlock must log its caller: the vault key line carries caller=<label>, the notification caller label for a press, the CLI own label for a direct unlock and panel for an unlock started in the panel; the label is sanitised before it is logged" -> "every unlock logs its caller: the vault key line carries caller=<label> - the notification label for a press, the CLI's own label for a direct unlock, panel for one started in the panel, git and aws from those helpers; the label is sanitised before it is logged."
+  - log: 2026-12-04T08:22:16Z @kj closed
+- [x] `ACC-UNLOCK-443-ALREADY-OPEN` **An unlock request on an open vault is ignored** - HIGH; An unlock request on an unlocked vault returns the status and stops: no passkey prompt, no notification, no ceremony, no new window. Covers `vault unlock` with any option, a press on a notification the vault opened since, and the panel's unlock buttons, which read status at the press.
+  - evidence: fixed: an unlock request on an open vault returns the status with no passkey prompt, notification, ceremony or new window; server guard, CLI early return and panel status re-read at each unlock press; Jest 697, pytest 1427 passed 44 skipped, Galata 85 passed
+  - test: unlock, then `vault unlock --password` and `--recovery`: status unchanged, no key logged, no notification; Jest: a press on a stale locked view reads status and asks no passkey
+  - test-tags: UNIT, FUNCTIONAL
+  - mechanism: 2026-12-04T02:56:51Z @kj the server returns status before any slot on an unlock POST while unlocked; the panel and the notification press read status first
+  - log: 2026-12-04T02:56:51Z @kj added
+  - log: 2026-12-04T09:02:50Z @kj closed
 
 ## Vault entries `ENTRY`
 
@@ -1311,6 +1334,21 @@ The `jupyterlab-passkey vault` subcommands
   - log: 2026-12-03T20:44:35Z @kj amended text "`vault rm NAME` removes the entry and prints `removed NAME`; `--json` prints `{"removed": NAME}`; a missing name answers the not-found refusal" -> "`vault rm NAME` removes the entry and reports `removed NAME` on stderr; `--json` prints `{"removed": NAME}`; a missing name answers the not-found refusal; the panel drops the row after Refresh"
   - log: 2026-12-03T20:44:36Z @kj edited test "rm github/api, assert stdout removed github/api and a later get refuses; rm a missing name --json, assert code entry-not-found" -> "seed entries through the panel API, run the real jupyterlab-vault vault rm NAME against the test server, assert removed NAME on stderr and the row gone after Refresh; a missing name --json refuses with entry-not-found"; test-tags "UNIT" -> "FUNCTIONAL, UNIT"
   - log: 2026-12-03T22:34:07Z @kj closed: verified by the Galata scenarios and the pytest layer
+- [x] `ACC-VAULT-444-TOAST-ALWAYS` **The unlock toast always appears** - HIGH; The vault unlocked toast appears only when the vault was locked and an unlock happened, by whatever route: a visible tab reads status even with the panel hidden and no unlock notification in it. An unlock request ignored because the vault was already open shows none.
+  - evidence: Galata 'the unlock toast appears with the panel hidden', 'a request to unlock an open vault is ignored', 'one unlock shows one Vault unlocked toast in each of two tabs' pass in two full runs 86/86 (2026-12-05); Jest 699/699; pytest 1426 passed; tmp/workflows/vault-timer-gate/gate.json
+  - test: unlock from the CLI with the vault panel hidden: the toast appears within one poll; unlock by a notification press: the toast appears; an ignored unlock request: none
+  - test-tags: UNIT, FUNCTIONAL
+  - mechanism: 2026-12-04T03:28:02Z @kj a visible tab reads the status every REFRESH_MS whether the panel is shown and whatever notifications are up; the locked to unlocked edge in that tab raises the toast; hidden tabs read nothing and show their toast at their first read after being shown
+  - log: 2026-12-04T03:28:02Z @kj added
+  - log: 2026-12-04T03:37:10Z @kj amended text "Every unlock, by any route, shows the vault unlocked toast in the tab the user is looking at, with no action from the user: a visible tab reads status even with the panel hidden and no unlock notification in it. An ignored request on an open vault shows none." -> "The vault unlocked toast appears only when the vault was locked and an unlock happened, by whatever route: a visible tab reads status even with the panel hidden and no unlock notification in it. An unlock request ignored because the vault was already open shows none."
+  - log: 2026-12-05T19:35:22Z @kj closed
+- [x] `ACC-VAULT-447-REFUSAL-HINT` **a refused vault call explains the way out** - HIGH; a vault command refused after an unanswered unlock notification fails at once with a line naming `jupyterlab-vault vault unlock` as the command that raises a new notification, saying this command's `--timeout` was not used and how long the refusal holds; no silent keep waiting.
+  - evidence: fixed: a command refused after an unanswered unlock prints run jupyterlab-vault vault unlock to raise a new notification; the refusal holds for 10 minutes and this command's --timeout was not used; pytest pins the line; full server suite 1415 passed 44 skipped
+  - test: run a vault command after an unanswered unlock: the line names vault unlock as the new notification, says --timeout was not used and how long the refusal holds; pytest pins the line
+  - test-tags: UNIT
+  - mechanism: 2026-12-04T05:44:43Z @kj the refusal comes from the shared unlock record; the client adds the way out to the raised line and the CLI prints it
+  - log: 2026-12-04T05:44:43Z @kj added
+  - log: 2026-12-04T06:58:10Z @kj closed
 
 ## Vault Python API `PYAPI`
 
@@ -1610,7 +1648,7 @@ The vault sidebar panel in JupyterLab
   - log: 2026-09-27T10:18:20Z @kj edited text "the cog view shows the vault file's full path, with ~ for the home directory" -> "the cog view and the Create view show the vault file's full path, with ~ for the home directory, broken only after a slash unless one part is wider than the line"; test "unit-render the cog view, assert the value is the ~ path; pytest: status sends a path under home with ~" -> "unit-render the cog view, assert the value is the ~ path; unit-render the Create view, assert a break opportunity after each slash; pytest: status sends a path under home with ~"
   - log: 2026-09-27T10:37:51Z @kj edited test "unit-render the cog view, assert the value is the ~ path; unit-render the Create view, assert a break opportunity after each slash; pytest: status sends a path under home with ~" -> "unit-render the cog view, assert the value is the ~ path; unit-render the Create view, assert one element per path part; the break after a slash, rendered in Chrome at 234 px; pytest: status sends a path under home with ~"; test-tags "UNIT" -> "UNIT, MANUAL"
   - log: 2026-09-28T00:23:24Z @kj closed; reason: names each test that proves a many-case criterion
-- [x] `ACC-PANEL-154` **Colour for present and missing** - MEDIUM; in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on server restart is yes for the memory holder and no for keyctl and gpg-agent
+- [x] `ACC-PANEL-154` **Colour for present and missing** - MEDIUM; in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on server restart is yes for every holder: the server refuses a key held by a previous server process
   - evidence: jest vault.spec.ts 'marks each protection present or missing, for its colour'; Galata vault.spec.ts 'the cog view shows the key holder and a row for each capability it shows' (Locks on restart yes, in the success colour); pytest 433/433, jest 210/210, Galata 36/36 2026-09-28 v1.0.108
   - test: unit-render the cog view, assert data-protection present on yes rows and missing on no rows; Galata: a yes is drawn in --jp-success-color1
   - test-tags: UNIT, E2E
@@ -1622,6 +1660,7 @@ The vault sidebar panel in JupyterLab
   - log: 2026-09-26T20:37:19Z @kj amended text "in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on restart is yes for the memory holder and no for keyctl and gpg-agent" -> "in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on server restart is yes for the memory holder and no for keyctl and gpg-agent"
   - log: 2026-09-26T20:37:20Z @kj edited test "unit-render the cog view, assert data-protection present on yes rows and missing on no rows; Galata: yes and no colours differ" -> "unit-render the cog view, assert data-protection present on yes rows and missing on no rows; Galata: a yes is drawn in --jp-success-color1"
   - log: 2026-09-28T00:23:24Z @kj closed
+  - log: 2026-12-06T11:27:33Z @kj amended text "in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on server restart is yes for the memory holder and no for keyctl and gpg-agent" -> "in the cog view every capability row reads yes when the key is safer; a yes shows in green, a no in amber - Locks on server restart is yes for every holder: the server refuses a key held by a previous server process"
 - [x] `ACC-PANEL-155` **Two button sizes** - MEDIUM; a panel button is either the design system's small button (20 px) inside a row, or spans the panel width as a view's or a section's own action; no other size
   - evidence: Galata vault.spec.ts 'a passkey is registered with a passkey as the proof, or the recovery passphrase when this host has none' (Remove 20 px, Register the section width); three-theme screenshots read 2026-09-26; pytest 433/433, jest 210/210, Galata 36/36 2026-09-28 v1.0.108
   - test: Galata: measure Remove at 20 px and Register new passkey at the section width minus 16 px
@@ -2504,6 +2543,12 @@ The vault sidebar panel in JupyterLab
   - test-tags: FUNCTIONAL
   - log: 2026-12-04T01:42:38Z @kj added
   - log: 2026-12-04T02:01:32Z @kj closed: verified by the Galata scenarios against the AI panel active-row style
+- [x] `ACC-PANEL-449-PASSKEY-NAME` **The passkey is titled Passkey in the unlock methods** - MEDIUM; The panel's Unlock methods row for a passkey is titled Passkey, not its stored label; the passkey chooser's about line names no fingerprint. The stored label and the CLI passkey list keep it.
+  - evidence: Jest 699/699 including the passkey row 'Passkey' and pair row assertions; test_notification_texts 12/12; lint 0 errors; no Fingerprint in src/; Galata pins updated for the final run; tmp/workflows/vault-passkey-name/gate.json
+  - test: Jest and Galata: the passkey row reads Passkey and not Work laptop; the chooser's about line has no Fingerprint
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-06T10:49:00Z @kj added
+  - log: 2026-12-06T10:54:48Z @kj closed
 
 ## Vault settings `CONFIG`
 
@@ -2675,6 +2720,20 @@ What the README and the CLI reference say about the vault
   - test-tags: UNIT
   - log: 2026-11-15T21:42:53Z @kj added
   - log: 2026-11-16T13:40:45Z @kj closed
+- [x] `ACC-VDOCS-445-SKILL-REFUSAL` **the skill names the way out of a refused unlock** - HIGH; the shipped vault skill and my-vault say a vault command after an unanswered unlock fails at once for 10 minutes, that `jupyterlab-vault vault unlock` raises a new notification even then, and that the refused command's own `--timeout` is not used; the notification lives for the unlock's wait.
+  - evidence: fixed: the shipped skill line 15 and my-vault state the refusal lasts 10 minutes, vault unlock raises a new notification even then, and the refused command's --timeout is not used; installed skill copy equals the repo file
+  - test: read the shipped skill and my-vault: the refusal, the re-raise and the --timeout rule are each stated in one sentence
+  - test-tags: MANUAL
+  - mechanism: 2026-12-04T05:44:42Z @kj one statement in the shipped skill and one in my-vault, naming the same command and the same 10-minute record
+  - log: 2026-12-04T05:44:42Z @kj added
+  - log: 2026-12-04T06:58:11Z @kj closed
+- [x] `ACC-VDOCS-446-SKILLS-CURRENT` **the vault instructions across skills are current** - MEDIUM; every my-* skill and sibling extension that shows a vault command is checked: current CLI name, `--caller` on each example, the passkey label and hostname, the absolute git helper path; stale statements are corrected or recorded.
+  - evidence: fixed: audit of the shipped skill, my-* skills and sibling references; my-vault passkey now fingerprint on workbench.behemoth.galaxalabs.com, examples carry --caller and the current CLI name; sibling live references checked
+  - test: grep the my-* skills and the sibling extension docs for vault commands; each hit shows the current name and caller, or its correction
+  - test-tags: MANUAL
+  - mechanism: 2026-12-04T05:44:42Z @kj one audit pass over the skills and sibling docs, with corrections applied where a statement is stale
+  - log: 2026-12-04T05:44:42Z @kj added
+  - log: 2026-12-04T06:58:11Z @kj closed
 
 ## Vault authenticator app `TOTP`
 
@@ -3608,6 +3667,7 @@ Old-name compatibility: the helper aliases, the one-time migration from jupyterl
   - test-tags: UNIT, INTEGRATION, FUNCTIONAL
   - log: 2026-12-02T00:37:04Z @kj added
   - log: 2026-12-02T02:08:25Z @kj closed
+  - log: 2026-12-05T20:45:36Z @kj text superseded: vault git install writes the helper's absolute path since DEF-VAULT-151, not the bare jupyterlab-vault
 - [x] `ACC-MAINT-430-FIRST-CALL` **the first call migrates the old names** - HIGH; first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs, an absolute path to git-credential-jupyterlab-passkey to the new helper's path, and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs
   - evidence: Build run 46916957259 on c4dba00 green: build success, test_isolated (pytest incl. jupyterlab_vault_extension/tests/test_vault_upgrade.py) success, Integration tests 76 passed
   - test: pytest: temp HOME with old git and aws configs, one CLI call rewrites both and writes the marker; second call changes nothing
@@ -3615,6 +3675,7 @@ Old-name compatibility: the helper aliases, the one-time migration from jupyterl
   - log: 2026-12-02T00:37:04Z @kj added
   - log: 2026-12-02T01:47:51Z @kj amended text "first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs" -> "first call of any entry point rewrites credential.helper = jupyterlab-passkey to jupyterlab-vault in the global git configs, an absolute path to git-credential-jupyterlab-passkey to the new helper's path, and aws-credential-jupyterlab-passkey to aws-credential-jupyterlab-vault in credential_process lines; once, via a state-directory marker; silent; a missing new binary leaves the old name working; a functional test runs it with old configs"; reason: the owner's real git config names the old helper by absolute path; the migration must cover that form too
   - log: 2026-12-02T15:57:56Z @kj closed
+  - log: 2026-12-05T20:45:37Z @kj text superseded: the first call rewrites a bare jupyterlab-passkey git helper to the helper's absolute path since DEF-VAULT-155
 - [x] `ACC-MAINT-431-SKILL` **the skills name jupyterlab-vault** - MEDIUM; the shipped jupyterlab-vault-extension skill and the workstation my-vault skill name jupyterlab-vault and document the first-call migration; README and CLI reference name the new helpers
   - evidence: Build run 46916957259 on c4dba00 green: build job lint and Jest success, Integration tests 76 passed; the shipped skill and README name jupyterlab-vault, the my-vault skill runs jupyterlab-vault vault
   - test: read both SKILL.md files and README: no jupyterlab-passkey CLI command remains; the migration is described
