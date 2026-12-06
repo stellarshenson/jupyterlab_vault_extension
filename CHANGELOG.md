@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.23] - 2026-12-06
+
+### Fixed
+
+- The last ESLint warning is silenced: the vault plugin's `./api` import carries the rule's documented exemption because `activate()` constructs `VaultApi` at once, so `lint:check` reports 0 warnings and 0 errors
+
 ## [1.2.22] - 2026-12-06
 
 ### Added

@@ -13,6 +13,7 @@ import { requestAPI } from '../request';
 
 import { setTranslator, trans } from '../trans';
 
+// eslint-disable-next-line jupyter/prefer-lazy-imports -- activate() constructs VaultApi at once
 import { IStatus, VaultApi, VaultError } from './api';
 
 // eslint-disable-next-line jupyter/prefer-lazy-imports -- activate() needs the panel class at once

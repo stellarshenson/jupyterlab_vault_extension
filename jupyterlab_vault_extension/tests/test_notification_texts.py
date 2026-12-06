@@ -449,9 +449,9 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="unlocked", obj="Vault",
                 origin="translated literal passed to raiseSuccessToast, which raises it "
                        "with Notification.emit in this tab",
-                message=Source(PLUGIN_TS, 198, "trans.__('Vault unlocked')"),
+                message=Source(PLUGIN_TS, 199, "trans.__('Vault unlocked')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 198, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 199, "raiseSuccessToast("),
             ),
             Row(
                 text="Vault created",
@@ -459,9 +459,9 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="created", obj="Vault",
                 origin="translated literal of the set-up notification's step, passed "
                        "to raiseSuccessToast once setupVault made a vault",
-                message=Source(PLUGIN_TS, 413, "trans.__('Vault created')"),
+                message=Source(PLUGIN_TS, 414, "trans.__('Vault created')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 413, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 414, "raiseSuccessToast("),
             ),
             _panel_row("Vault created", "created", "Vault", 800, 770, "this._act("),
             _panel_row("Password and passkey added", "added", "passkey", 910, 892,
