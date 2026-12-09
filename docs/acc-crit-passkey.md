@@ -2909,6 +2909,18 @@ The notification that the CLI and the Python Vault class raise in the JupyterLab
   - log: 2026-11-17T22:38:25Z @kj amended title "Vault unlocked toast leaves the centre" -> "Success toasts leave the centre"; text "the Vault unlocked toast is raised transient, through the notifications ingest, so closing it - by the 3 s autoClose or by the user - leaves no row in the notification centre; if the ingest route is missing the toast falls back to a local notification." -> "MEDIUM; the Vault unlocked toast, the vault panel's nine success texts and the set-up notification's Vault created are raised as a notification of the tab that raises them, not through the notifications ingest, and are transient: closing one - by the 3 s autoClose or by the user - leaves no row in the notification centre."; reason: DEF-PANEL-128 and DEF-NOTIFY-129: every success toast is a transient notification of its own tab; the ingest and its fallback are gone
   - log: 2026-11-17T23:40:17Z @kj amended text "the Vault unlocked toast, the vault panel's nine success texts and the set-up notification's Vault created are raised as a notification of the tab that raises them, not through the notifications ingest, and are transient: closing one - by the 3 s autoClose or by the user - leaves no row in the notification centre." -> "the Vault unlocked toast, the vault panel's nine success texts and the set-up notification's Vault created are raised as a notification of the tab that raises them, not through the notifications ingest, and are transient: closing one - by the 3 s autoClose or by the user - leaves no row in the notification centre, and one the page never shows, in do-not-disturb mode, loses its row within 4 s"; reason: the do-not-disturb bound is the new closure
   - log: 2026-11-17T23:40:22Z @kj edited test "Jest: the page posts transient true with autoClose 3000 and falls back on 404; Galata: dismiss the toast and assert no centre row" -> "Jest: the page posts transient true with autoClose 3000 and falls back on 404; Galata: dismiss the toast and assert no centre row; Jest: a toast the page never shows is dismissed after 4 s"
+- [x] `ACC-NOTIFY-450-GIT-REPO` **Git helper unlock names the caller and the repository** - HIGH; A vault unlock raised by the git credential helper starts `git (<repository>)`: git states the caller and the repository is the nearest directory, from the working directory upwards, that holds `.git`; a stated JUPYTERLAB_PASSKEY_CALLER still wins
+  - evidence: git helper names the repository: caller tests in test_vault_git.py and the 14-case probe pass; gate wf_9e113d92-a73: Jest 699/699, pytest 1497 passed 1 skipped, Galata 86/86, installed tree cmp-identical; adversarial review wf_8edcae1e-dc9 SHIP
+  - test: Lock the vault, run git-credential-jupyterlab-vault get from a repository named demo-repo, and assert the unlock caller is `git (demo-repo)`; repeat with a stated caller and assert it wins
+  - test-tags: UNIT
+  - log: 2026-12-09T15:34:06Z @kj added
+  - log: 2026-12-09T17:33:29Z @kj closed
+- [x] `ACC-NOTIFY-451-AWS-PROFILE` **AWS helper unlock names the caller and the profile** - HIGH; A vault unlock raised by `aws-credential-jupyterlab-vault` or either `~/.aws` credential script starts `aws (<profile>)`, and one raised by azlogin starts `my-aws (<profile>)`; a stated JUPYTERLAB_PASSKEY_CALLER still wins
+  - evidence: aws and my-aws labels name the profile: test_vault_aws.py caller tests and the probe pass; gate wf_9e113d92-a73: Jest 699/699, pytest 1497 passed 1 skipped, Galata 86/86, installed tree cmp-identical; adversarial review wf_8edcae1e-dc9 SHIP
+  - test: Lock the vault, run the AWS helper for profile work and assert the unlock caller is `aws (work)`; run azlogin for a profile and assert its caller; read the caller argument of both ~/.aws scripts
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-09T15:34:07Z @kj added
+  - log: 2026-12-09T17:33:30Z @kj closed
 
 ## Lint `LINT`
 
@@ -3688,4 +3700,8 @@ Old-name compatibility: the helper aliases, the one-time migration from jupyterl
   - test-tags: UNIT, MANUAL
   - log: 2026-12-02T00:37:05Z @kj added
   - log: 2026-12-02T15:57:56Z @kj closed
+- [ ] `ACC-MAINT-452-ACTIVE-SESSION` **A cleanup warns about an active session it cannot remove** - MEDIUM; When a session cleanup cannot remove a session because it is still active, it raises a warning naming that session and leaves it in place; it never skips that session silently
+  - test: run the cleanup with one session still active: a warning names that session and the session is left in place
+  - test-tags: MANUAL
+  - log: 2026-12-09T16:47:02Z @kj added
 

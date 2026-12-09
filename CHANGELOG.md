@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.24] - 2026-12-09
+
+### Changed
+
+- Vault unlock notifications raised by the git and AWS credential helpers name the caller and the repository or profile: `git (<repository>)`, `aws (<profile>)` from `aws-credential-jupyterlab-vault` and either `~/.aws` script, and `my-aws (<profile>)` from azlogin; an explicitly stated caller still wins, a blank caller counts as nothing stated, and long names are cut to keep the label within 60 characters with its closing parenthesis
+
 ## [1.2.23] - 2026-12-06
 
 ### Fixed

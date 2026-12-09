@@ -62,8 +62,10 @@ def main(argv=None):
     if len(argv) != 1:
         print(f"usage: {PROGRAM} PROFILE", file=sys.stderr)
         return 1
-    if env.get("CALLER") is None:
-        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = "aws"
+    if not any(c.isprintable() and not c.isspace() for c in (env.get("CALLER") or "")):
+        # The helper states the profile when the caller states nothing usable; a blank or
+        # non-printable value counts as nothing stated, the same rule _cli._caller applies.
+        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = f"aws ({argv[0][: _cli.CALLER_MAX - len('aws ()')]})"
     try:
         found = _credential(argv[0])
     except (VaultClientError, SystemExit) as e:

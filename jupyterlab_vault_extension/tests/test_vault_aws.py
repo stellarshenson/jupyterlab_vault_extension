@@ -96,8 +96,17 @@ def _no_caller(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def test_the_helper_names_aws_as_the_caller(server, monkeypatch, capsys):
+@pytest.mark.parametrize("variable, value", [
+    (None, None),
+    ("JUPYTERLAB_PASSKEY_CALLER", ""),
+    ("JUPYTERLAB_PASSKEY_CALLER", "   "),
+    ("JUPYTERLAB_PASSKEY_CALLER", "\x1b"),
+    ("JLAB_PASSKEY_CALLER", ""),
+])
+def test_the_helper_names_the_profile_as_the_caller(server, monkeypatch, capsys, variable, value):
     _no_caller(monkeypatch)
+    if variable is not None:
+        monkeypatch.setenv(variable, value)
     ready_vault(server)
     server.lock()
     steps = []
@@ -109,10 +118,29 @@ def test_the_helper_names_aws_as_the_caller(server, monkeypatch, capsys):
     monkeypatch.setattr(client, "browser_step", browser_step)
     assert awscred.main(["work"]) == 0
     capsys.readouterr()
-    assert steps == [(client.UNLOCK_COMMAND, {"caller": "aws"})]
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "aws (work)"})]
 
 
-def test_a_callers_own_label_wins_over_aws(server, monkeypatch, capsys):
+def test_a_long_profile_name_keeps_the_closing_parenthesis(server, monkeypatch, capsys):
+    _no_caller(monkeypatch)
+    ready_vault(server)
+    server.lock()
+    steps = []
+
+    def browser_step(command, args, label, message, timeout, poll=None):
+        steps.append((command, args))
+        server.unlock_passkey("cred-1", PRF)
+
+    monkeypatch.setattr(client, "browser_step", browser_step)
+    # The lookup has no such entry and fails after the unlock; the caller is what matters.
+    awscred.main(["p" * 60])
+    capsys.readouterr()
+    caller = steps[0][1]["caller"]
+    assert len(caller) <= 60
+    assert caller.startswith("aws (") and caller.endswith(")")
+
+
+def test_a_callers_own_label_wins_over_the_profile(server, monkeypatch, capsys):
     monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", "other")
     ready_vault(server)
     server.lock()
@@ -148,7 +176,7 @@ def test_the_helpers_label_reaches_the_unlock_body(server, monkeypatch, capsys):
     monkeypatch.setattr(client, "browser_step", browser_step)
     assert awscred.main(["work"]) == 0
     capsys.readouterr()
-    assert bodies == [{"caller": "aws", "cred_id": "cred-1", "prf": PRF}]
+    assert bodies == [{"caller": "aws (work)", "cred_id": "cred-1", "prf": PRF}]
 
 
 def test_a_missing_entry_exits_one_naming_the_entry_and_the_add(server, capsys):

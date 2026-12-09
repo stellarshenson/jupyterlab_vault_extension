@@ -160,8 +160,10 @@ def main(argv=None):
     if argv[0] != "get":
         # The vault is the only writer: git must never make it store or erase.
         return 1
-    if env.get("CALLER") is None:
-        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = "git"
+    if not any(c.isprintable() and not c.isspace() for c in (env.get("CALLER") or "")):
+        # git states the caller; _cli._caller() supplies the repository it runs in. A blank
+        # or non-printable value counts as nothing stated, the same rule _cli._caller applies.
+        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = f"git ({_cli._caller()[: _cli.CALLER_MAX - len('git ()')]})"
     try:
         found = _lookup(attrs)
     except (VaultClientError, SystemExit) as e:

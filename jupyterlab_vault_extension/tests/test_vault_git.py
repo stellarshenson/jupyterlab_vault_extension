@@ -98,11 +98,20 @@ def git_config(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
-    # The helper states its own caller label; no variable here or from the developer's
-    # environment may decide it.
+    # The helper states no caller label: the client names the repository, and no variable
+    # here or from the developer's environment may decide it.
     for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
         monkeypatch.delenv(name, raising=False)
     return path
+
+
+@pytest.fixture
+def demo_repo(tmp_path, monkeypatch):
+    """A working directory inside a repository: with no caller stated, the client names
+    the repository the command runs in."""
+    repo = tmp_path / "demo-repo"
+    (repo / ".git").mkdir(parents=True)
+    monkeypatch.chdir(repo)
 
 
 REAL_HOME = pathlib.Path.home()
@@ -477,14 +486,15 @@ def _record_steps(monkeypatch, step=None):
     return raised
 
 
-METHODS = [("recovery", {"method": "choose", "caller": "git"}),
-           ("pair", {"method": "choose", "caller": "git"}),
-           ("passkey", {"caller": "git"})]
+METHODS = [("recovery", {"method": "choose", "caller": "git (demo-repo)"}),
+           ("pair", {"method": "choose", "caller": "git (demo-repo)"}),
+           ("passkey", {"caller": "git (demo-repo)"})]
 
 
 @pytest.mark.parametrize("method, args", METHODS, ids=[row[0] for row in METHODS])
-def test_a_locked_vault_goes_the_normal_unlock_way_with_any_method(server, git_config, monkeypatch,
-                                                                   capsys, method, args):
+def test_a_locked_vault_goes_the_normal_unlock_way_with_any_method(server, git_config, demo_repo,
+                                                                   monkeypatch, capsys, method,
+                                                                   args):
     _vault_with(monkeypatch, capsys, server, method)
     server.lock()
     raised = _record_steps(monkeypatch, lambda: server.unlock_recovery(PASS))
@@ -502,7 +512,8 @@ def test_an_unlocked_vault_answers_with_no_notification_with_any_method(server, 
     assert raised == []
 
 
-def test_a_callers_own_label_wins_over_the_helpers(server, git_config, monkeypatch, capsys):
+def test_a_callers_own_label_wins_over_the_helpers(server, git_config, demo_repo, monkeypatch,
+                                                   capsys):
     monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", CALLER)
     _vault_with(monkeypatch, capsys, server, "passkey")
     server.lock()
@@ -511,7 +522,17 @@ def test_a_callers_own_label_wins_over_the_helpers(server, git_config, monkeypat
     assert raised == [(client.UNLOCK_COMMAND, {"caller": CALLER})]
 
 
-def test_the_helpers_label_reaches_the_unlock_body(server, git_config, monkeypatch, capsys):
+@pytest.mark.parametrize("variable, value", [
+    (None, None),
+    ("JUPYTERLAB_PASSKEY_CALLER", ""),
+    ("JUPYTERLAB_PASSKEY_CALLER", "   "),
+    ("JUPYTERLAB_PASSKEY_CALLER", "\x1b"),
+    ("JLAB_PASSKEY_CALLER", ""),
+])
+def test_the_repository_name_reaches_the_unlock_body(server, git_config, demo_repo, monkeypatch,
+                                                     capsys, variable, value):
+    if variable is not None:
+        monkeypatch.setenv(variable, value)
     _vault_with(monkeypatch, capsys, server, "passkey")
     server.lock()
     steps, bodies = [], []
@@ -530,8 +551,28 @@ def test_the_helpers_label_reaches_the_unlock_body(server, git_config, monkeypat
     monkeypatch.setattr(client, "request", request)
     monkeypatch.setattr(client, "browser_step", press)
     assert fill(monkeypatch, capsys, GITHUB) == ANSWER
-    assert steps == [(client.UNLOCK_COMMAND, {"caller": "git"})]
-    assert bodies == [{"caller": "git", "cred_id": "cred-1", "prf": PRF}]
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "git (demo-repo)"})]
+    assert bodies == [{"caller": "git (demo-repo)", "cred_id": "cred-1", "prf": PRF}]
+
+
+def test_a_long_repository_name_keeps_the_closing_parenthesis(server, git_config, tmp_path,
+                                                              monkeypatch, capsys):
+    repo = tmp_path / ("r" * 60)
+    (repo / ".git").mkdir(parents=True)
+    monkeypatch.chdir(repo)
+    _vault_with(monkeypatch, capsys, server, "passkey")
+    server.lock()
+    steps = []
+
+    def press(command, args, label, message, timeout, poll=None):
+        steps.append((command, args))
+        client.request("POST", "unlock", {**args, "cred_id": "cred-1", "prf": PRF})
+
+    monkeypatch.setattr(client, "browser_step", press)
+    assert fill(monkeypatch, capsys, GITHUB) == ANSWER
+    caller = steps[0][1]["caller"]
+    assert len(caller) <= 60
+    assert caller.startswith("git (") and caller.endswith(")")
 
 
 CANCELLED = ("ceremony failed: recovery passphrase step was cancelled - rerun the command "
