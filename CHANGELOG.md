@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.25] - 2026-12-09
+
+### Changed
+
+- No package code change since 1.2.24; this release records the acceptance-criteria bookkeeping for the caller labels and the session-cleanup warning, and renames the trackers to `docs/acc-crit-vault.md` and `docs/defects-vault.md`
+
 ## [1.2.24] - 2026-12-09
 
 ### Changed

@@ -1,1 +1,3 @@
 - 2026-10-21T17:24:24Z @kj acc-crit-passkey.md 036ce7ae sha256:6ffec96e5f05a6104cbb6cc5cb6bc4fb5082ec78d74335f087c6fd631db47d41: remove the empty Vault security category created in error; pm-tools has no category removal
+- 2026-12-09T19:36:39Z @kj acc-crit-passkey.md dc00c995 sha256:b159edb84c759b2b73d65ea975c897d9dd7160b7f62fbebb84073abc4aafa7e4: rename the tracker to docs/acc-crit-vault.md: the passkey name is retired and the repository file follows the vault product name
+- 2026-12-09T19:36:44Z @kj defects.md 29aa2773 sha256:302c6a219504c33661010c622894dc789464b93131bdd48904cc2e5243584c12: rename the tracker to docs/defects-vault.md so the criteria and defects files carry the same vault topic name

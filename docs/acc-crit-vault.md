@@ -3700,8 +3700,12 @@ Old-name compatibility: the helper aliases, the one-time migration from jupyterl
   - test-tags: UNIT, MANUAL
   - log: 2026-12-02T00:37:05Z @kj added
   - log: 2026-12-02T15:57:56Z @kj closed
-- [ ] `ACC-MAINT-452-ACTIVE-SESSION` **A cleanup warns about an active session it cannot remove** - MEDIUM; When a session cleanup cannot remove a session because it is still active, it raises a warning naming that session and leaves it in place; it never skips that session silently
+- [x] `ACC-MAINT-452-ACTIVE-SESSION` **A cleanup warns about an active session it cannot remove** - MEDIUM; When a session cleanup cannot remove a session because it is still active, it raises a warning naming that session and leaves it in place; it never skips that session silently
+  - evidence: claude-gc prints warning: session <id> is still active - left in place on stderr for every live session; tested with a fake live-session record: the warning named 11111111-1111-4111-8111-111111111111 and the dry run left it in place; the my-claude skill documents the warning
   - test: run the cleanup with one session still active: a warning names that session and the session is left in place
   - test-tags: MANUAL
   - log: 2026-12-09T16:47:02Z @kj added
+  - log: 2026-12-09T19:07:14Z @kj rejected: rejected: out of scope for this extension, session cleanup lives in the workstation session tooling; reason: Owner ordered no fix; the requirement stays recorded here and can be reopened when that work is scheduled.
+  - log: 2026-12-09T19:22:32Z @kj reopened: reopened to close on the implemented warning
+  - log: 2026-12-09T19:22:33Z @kj closed
 
