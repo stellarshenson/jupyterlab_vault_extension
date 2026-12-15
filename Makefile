@@ -1,5 +1,6 @@
-# Makefile for Jupyterlab extensions version 1.49
+# Makefile for Jupyterlab extensions version 1.50
 # changelog:
+#   1.50 - install reinstalls the built wheel with --no-deps and then installs only missing runtime dependencies, so a local build of a sibling extension is no longer replaced by its PyPI wheel.
 #   1.49 - publish installs before it tests, so a suite that compares the installed artifact with the repository copy passes on the release it installs; a red suite now stops after the bump, before any registry.
 #   1.48 - mrproper removes tmp, logs, .venv, graphify-out, coverage and .pytest_cache too; install and publish are .NOTPARALLEL, the guard jupyterlab_vscode_icons_extension carried locally.
 #   1.47 - increment_version takes BUMP none|patch|minor|major; none leaves the version unchanged.
@@ -98,14 +99,17 @@ build: clean check_dependencies
 	jlpm prettier
 	python -m build
 
-# The wheel brings its runtime dependencies. The second pip run adds every
+# The first pip run reinstalls the freshly built wheel even at an unchanged version;
+# --no-deps limits it to that wheel, so local builds of sibling packages stay installed.
+# The second installs only the runtime dependencies still missing. The third adds every
 # optional-dependencies group of pyproject.toml (`dev`, `test`, ...): pip sees the
 # wheel it has just installed, leaves it alone and installs only what a group still
 # lacks. It has no --force-reinstall, which would reinstall jupyterlab and its whole
 # dependency tree on every build. A pyproject.toml that cannot be read stops the target.
 ## install package with its optional dependencies - raises the patch version first, so the build carries the new one
 install: increment_version build
-	pip install dist/*.whl --force-reinstall
+	pip install dist/*.whl --force-reinstall --no-deps
+	pip install dist/*.whl
 	@EXTRAS="$$(python -c "import tomllib; print(','.join(tomllib.load(open('pyproject.toml', 'rb')).get('project', {}).get('optional-dependencies', {})))")" || exit 1; \
 	if [ -n "$$EXTRAS" ]; then \
 		echo "Installing the optional dependencies [$$EXTRAS]..."; \

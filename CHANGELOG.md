@@ -2,6 +2,13 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.26] - 2026-12-15
+
+### Changed
+
+- Vault unlock labels put the repository or profile in square brackets: `git [<repository>]`, `aws [<profile>]` and `my-aws [<profile>]`; long names are still cut to keep the label within 60 characters with its closing bracket
+- The Makefile is version 1.50: `make install` reinstalls the built wheel with `--no-deps` and then installs only missing runtime dependencies, so a local build of a sibling extension stays installed
+
 ## [1.2.25] - 2026-12-09
 
 ### Changed

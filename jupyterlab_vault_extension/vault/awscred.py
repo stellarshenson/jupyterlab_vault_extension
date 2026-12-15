@@ -65,7 +65,7 @@ def main(argv=None):
     if not any(c.isprintable() and not c.isspace() for c in (env.get("CALLER") or "")):
         # The helper states the profile when the caller states nothing usable; a blank or
         # non-printable value counts as nothing stated, the same rule _cli._caller applies.
-        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = f"aws ({argv[0][: _cli.CALLER_MAX - len('aws ()')]})"
+        os.environ["JUPYTERLAB_PASSKEY_CALLER"] = f"aws [{argv[0][: _cli.CALLER_MAX - len('aws []')]}]"
     try:
         found = _credential(argv[0])
     except (VaultClientError, SystemExit) as e:
