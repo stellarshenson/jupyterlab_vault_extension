@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.27] - 2026-12-17
+
+### Changed
+
+- Vault unlock labels use a middle dot: `git · <repository>`, `aws · <profile>` and `my-aws · <profile>`, with long names still cut to keep the label within 60 characters; README and the vault skill state that the labels hold when no caller is stated, naming the repository or working directory
+
 ## [1.2.26] - 2026-12-15
 
 ### Changed

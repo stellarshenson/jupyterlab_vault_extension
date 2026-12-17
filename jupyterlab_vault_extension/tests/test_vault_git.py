@@ -486,9 +486,9 @@ def _record_steps(monkeypatch, step=None):
     return raised
 
 
-METHODS = [("recovery", {"method": "choose", "caller": "git [demo-repo]"}),
-           ("pair", {"method": "choose", "caller": "git [demo-repo]"}),
-           ("passkey", {"caller": "git [demo-repo]"})]
+METHODS = [("recovery", {"method": "choose", "caller": "git · demo-repo"}),
+           ("pair", {"method": "choose", "caller": "git · demo-repo"}),
+           ("passkey", {"caller": "git · demo-repo"})]
 
 
 @pytest.mark.parametrize("method, args", METHODS, ids=[row[0] for row in METHODS])
@@ -551,12 +551,12 @@ def test_the_repository_name_reaches_the_unlock_body(server, git_config, demo_re
     monkeypatch.setattr(client, "request", request)
     monkeypatch.setattr(client, "browser_step", press)
     assert fill(monkeypatch, capsys, GITHUB) == ANSWER
-    assert steps == [(client.UNLOCK_COMMAND, {"caller": "git [demo-repo]"})]
-    assert bodies == [{"caller": "git [demo-repo]", "cred_id": "cred-1", "prf": PRF}]
+    assert steps == [(client.UNLOCK_COMMAND, {"caller": "git · demo-repo"})]
+    assert bodies == [{"caller": "git · demo-repo", "cred_id": "cred-1", "prf": PRF}]
 
 
-def test_a_long_repository_name_keeps_the_closing_bracket(server, git_config, tmp_path,
-                                                          monkeypatch, capsys):
+def test_a_long_repository_name_is_cut_to_the_caller_limit(server, git_config, tmp_path,
+                                                           monkeypatch, capsys):
     repo = tmp_path / ("r" * 60)
     (repo / ".git").mkdir(parents=True)
     monkeypatch.chdir(repo)
@@ -572,7 +572,7 @@ def test_a_long_repository_name_keeps_the_closing_bracket(server, git_config, tm
     assert fill(monkeypatch, capsys, GITHUB) == ANSWER
     caller = steps[0][1]["caller"]
     assert len(caller) <= 60
-    assert caller.startswith("git [") and caller.endswith("]")
+    assert caller.startswith("git · ")
 
 
 CANCELLED = ("ceremony failed: recovery passphrase step was cancelled - rerun the command "
