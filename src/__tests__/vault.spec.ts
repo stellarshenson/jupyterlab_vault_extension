@@ -2065,6 +2065,27 @@ describe('VaultPanel', () => {
       expect(lines(panel)).toEqual([['error', refused.message]]);
     });
 
+    it('reads the entries again, once, after a list that failed behind a newer answer', async () => {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      let fail: (e: Error) => void = () => undefined;
+      api.entries.mockReturnValueOnce(
+        new Promise((_, reject) => (fail = reject))
+      );
+      const older = panel.refresh();
+      await flush();
+      await (panel as any)._tick();
+      fail(new NoAnswer());
+      await older;
+      expect(lines(panel)).toEqual([]);
+      api.entries.mockClear();
+      await (panel as any)._tick();
+      expect(api.entries).toHaveBeenCalledTimes(1);
+      await (panel as any)._tick();
+      expect(api.entries).toHaveBeenCalledTimes(1);
+      expect(lines(panel)).toEqual([]);
+    });
+
     it('measures the section heights again when it appears and when it goes', async () => {
       const api = fakeApi();
       let layout = stubLayout(22, 200);

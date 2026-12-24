@@ -1374,6 +1374,13 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-12-05T20:18:59Z @kj _unlockRecovery (panel.ts:1000) calls askSecret first; the status read ACC-UNLOCK-443 added to _unlockPasskey, _unlockPassword and _unlockPair was not added here
   - log: 2026-12-05T20:18:59Z @kj added
   - log: 2026-12-06T12:21:44Z @kj closed
+- [x] `DEF-PANEL-158-STALE-ENTRIES` **Entries stay stale after a late list failure** - MAJOR; when the entry list of a refresh fails after a newer poll was answered, the panel keeps the old entries, or says No entries yet, with no message, and no later poll reads the entries again
+  - evidence: Jest vault.spec.ts 'reads the entries again, once, after a list that failed behind a newer answer', red at c438521, green now; lint 0, Jest 721 of 721, Galata vault.spec.ts 57 of 58; the 50 ms task test also fails on 1.2.27 at machine load 145
+  - repro: hold the entry list of a refresh, let one poll be answered, fail the list, let more polls be answered: no entry-list read is sent
+  - test-tags: UNIT
+  - root-cause: 2026-12-24T15:49:33Z @kj _failed() in src/vault/panel.ts drops a failure older than the newest answer, and refresh() then left _entriesRead true; _tick() reads the entries again only on a changed state or a read error
+  - log: 2026-12-24T15:49:33Z @kj added
+  - log: 2026-12-24T16:53:32Z @kj closed
 
 ## Lint `LINT`
 

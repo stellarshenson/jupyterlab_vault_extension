@@ -466,8 +466,10 @@ export class VaultPanel extends Widget {
         this._readError = null;
         this._entries = [];
         this._entriesRead = false;
-      } else if (this._failed(e, read)) {
-        // The last entries stay drawn while the banner says why.
+      } else {
+        // The last entries stay drawn. A failure older than the newest answer shows no
+        // line; the next poll reads the entries again all the same.
+        this._failed(e, read);
         this._entriesRead = false;
       }
     }
@@ -576,8 +578,8 @@ export class VaultPanel extends Widget {
       await this.refresh();
       return;
     }
-    if (this._readError) {
-      // The last read failed: try again now the server answers.
+    if (this._readError || !this._entriesRead) {
+      // The last read or entry list failed: try again now the server answers.
       await this.refresh();
       return;
     }
@@ -591,18 +593,17 @@ export class VaultPanel extends Widget {
   }
 
   /**
-   * Keep why read number `read` failed, and return true, unless a newer read was
-   * answered since: its answer stands. A refusal is an answer too.
+   * Keep why read number `read` failed, unless a newer read was answered since: its
+   * answer stands. A refusal is an answer too.
    */
-  private _failed(e: unknown, read: number): boolean {
+  private _failed(e: unknown, read: number): void {
     if (read < this._answered) {
-      return false;
+      return;
     }
     if (!(e instanceof NoAnswer)) {
       this._answered = read;
     }
     this._readError = describeFailure(e);
-    return true;
   }
 
   /** Redraw each rendered row's age from the entries last read. */
