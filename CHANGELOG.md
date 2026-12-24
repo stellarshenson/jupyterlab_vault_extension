@@ -2,6 +2,21 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.28] - 2026-12-24
+
+### Added
+
+- The vault panel names a lost connection: a strip under the header reads `No connection to the server - retrying.` while the server does not answer, and the rows stay on screen
+
+### Changed
+
+- Vault categories are case-insensitive: an entry added, edited or imported under `work/x` goes to an existing `Work/X`, the panel shows one band and one menu item for both spellings, and `vault list --category` matches in any letter case
+- `vault rename-category` matches OLD in any letter case and changes all entries in one write, so it can also change the spelling of a category. It needs the new server code: restart the JupyterLab server after the upgrade, until then the command is refused with `no-action` and changes nothing
+
+### Fixed
+
+- The panel reads the entries again after an entry list that failed late, so it no longer keeps an old list
+
 ## [1.2.27] - 2026-12-17
 
 ### Changed

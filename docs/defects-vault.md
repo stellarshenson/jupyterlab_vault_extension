@@ -729,6 +729,13 @@ The vault server side, CLI and Python API
   - root-cause: 2026-12-05T20:19:05Z @kj _rewrite_git (upgrade.py:121-124) writes NEW_GIT for a bare old name instead of the helper's absolute path
   - log: 2026-12-05T20:19:05Z @kj added
   - log: 2026-12-06T12:21:44Z @kj closed
+- [x] `DEF-VAULT-159-CATEGORY-CASE` **categories that differ in letter case are two categories** - MEDIUM; an entry saved under `work/x` beside an existing `Work/X` opens a second category: the panel shows two bands and the Category menu two items, `vault list --category work/x` leaves out the entries of `Work/X`, and `vault rename-category work/x ...` does not reach them; `vault/service.py`, `vault/cli.py`, `src/vault/panel.ts`
+  - evidence: 6 pytest, 3 Jest and one Galata test failed before the change and pass after it; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'two spellings of a category show one band' passed at ef360fb, the clone commit
+  - repro: add an entry with category `Work/X` and one with category `work/x`; the panel shows the bands `work/x (1)` and `Work/X (1)`; `jupyterlab-vault vault list --category WORK/x` prints nothing
+  - test-tags: UNIT, INTEGRATION, E2E
+  - root-cause: 2026-12-24T17:24:18Z @kj the server stored the category as typed and every comparison was exact: `cmd_list` and `cmd_rename_category` with `==`, `_renderList` in `panel.ts` with a Map keyed by `e.category`, and the Category menu with a Set of the categories as stored
+  - log: 2026-12-24T17:24:18Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:19Z @kj closed
 
 ## Vault panel `PANEL`
 

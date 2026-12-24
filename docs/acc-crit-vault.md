@@ -1100,6 +1100,12 @@ The secrets the vault stores and the operations on them
   - mechanism: 2026-11-15T21:42:46Z @kj the entry list is re-sealed and written once, through the existing temp file renamed over the vault
   - log: 2026-11-15T21:42:46Z @kj added
   - log: 2026-11-16T13:40:42Z @kj closed
+- [x] `ACC-ENTRY-463-ONE-SPELLING` **A category has one spelling** - HIGH; letter case does not tell two categories apart: an add, an edit or an import whose category another entry has in a different letter case stores the spelling in use, whichever client sent it; the whole text is compared, not the parts between '/'; of several spellings in use the first in code order is stored; an edit without a category and stored entries are not rewritten
+  - evidence: the three named pytest tests pass; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'two spellings of a category show one band' passed at ef360fb, the clone commit
+  - test: pytest: `test_a_category_in_another_letter_case_is_stored_in_the_spelling_in_use` (CLI, Vault class and import), `test_a_category_is_compared_as_a_whole_and_an_entry_alone_in_it_takes_a_new_spelling`, `test_of_two_spellings_in_use_the_first_in_code_order_is_stored`
+  - test-tags: UNIT, E2E
+  - log: 2026-12-24T17:24:24Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:25Z @kj closed
 
 ## Vault CLI `VAULT`
 
@@ -1310,14 +1316,16 @@ The `jupyterlab-passkey vault` subcommands
   - test-tags: UNIT
   - log: 2026-11-15T21:42:47Z @kj added
   - log: 2026-11-16T13:40:42Z @kj closed
-- [x] `ACC-VAULT-426-CATEGORY-RENAME` **the CLI renames a category** - MEDIUM; jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band
-  - evidence: Build run 46790000476 Integration tests 75 of 75 passed including the panel-band rename test with a slash; pytest 174 passed; a 62-check scratch-vault exercise confirmed exact match, slash byte-for-byte, empty-name refusal and no-write cases
+- [x] `ACC-VAULT-426-CATEGORY-RENAME` **the CLI renames a category** - MEDIUM; jupyterlab-vault vault rename-category OLD NEW renames every entry whose whole category is OLD, in any letter case, to NEW; a category may contain '/', carried unchanged, as Work/Delaval; a NEW that other entries already have in another letter case takes their spelling; it prints the count and the stored spelling, and lists names under --json; with no entry in OLD, no entry changes; empty names are refused; a functional test checks the panel band
+  - evidence: pytest `test_rename_category_*` in `test_vault_cli.py` and `test_vault_routes.py`; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'the CLI renames a category to one with a slash, and the panel band follows' passed on the build at ef360fb, the same change before the join
   - test: pytest: a vault seeded with entries in two categories, rename-category moves exactly the named ones, --json carries the names, an unknown category changes nothing, empty names exit 2
   - test-tags: UNIT, INTEGRATION, E2E
   - log: 2026-12-02T00:22:33Z @kj added
   - log: 2026-12-02T00:23:55Z @kj amended text "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW, prints the count, and lists the names under --json; nothing found changes nothing and says so; an empty name is refused; the panel bands follow the new name" -> "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band"
   - log: 2026-12-02T00:23:55Z @kj edited test-tags "UNIT, INTEGRATION" -> "UNIT, INTEGRATION, E2E"
   - log: 2026-12-02T02:08:25Z @kj closed
+  - log: 2026-12-24T17:24:20Z @kj amended text "jupyterlab-vault vault rename-category OLD NEW renames every entry whose category is exactly OLD to NEW; a category may contain '/', carried unchanged, as Work/Delaval; it prints the count and lists names under --json; nothing found changes nothing; empty names are refused; a functional test checks the panel band" -> "jupyterlab-vault vault rename-category OLD NEW renames every entry whose whole category is OLD, in any letter case, to NEW; a category may contain '/', carried unchanged, as Work/Delaval; a NEW that other entries already have in another letter case takes their spelling; it prints the count and the stored spelling, and lists names under --json; with no entry in OLD, no entry changes; empty names are refused; a functional test checks the panel band"; reason: letter case no longer tells two categories apart
+  - log: 2026-12-24T17:24:20Z @kj edited evidence "Build run 46790000476 Integration tests 75 of 75 passed including the panel-band rename test with a slash; pytest 174 passed; a 62-check scratch-vault exercise confirmed exact match, slash byte-for-byte, empty-name refusal and no-write cases" -> "pytest `test_rename_category_*` in `test_vault_cli.py` and `test_vault_routes.py`; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'the CLI renames a category to one with a slash, and the panel band follows' passed on the build at ef360fb, the same change before the join"; reason: the text changed
 - [x] `ACC-VAULT-439-EDIT-FIELDS` **vault edit changes only the given fields** - HIGH; `vault edit` changes only the fields given; `--category` moves the entry, and the panel shows it in its new category after Refresh; a missing entry is refused before a secret is asked
   - evidence: Galata 83 passed including the CLI edit category scenario (band follows, password kept via vault get) and the missing-entry refusal scenario; full pytest 1411 passed, 44 skipped
   - test: seed entries through the panel API, run the real jupyterlab-vault vault edit NAME --category Work against the test server, Refresh, assert the row moved to the Work band and the password is kept; a missing name with --password refuses before the prompt
@@ -1349,6 +1357,18 @@ The `jupyterlab-passkey vault` subcommands
   - mechanism: 2026-12-04T05:44:43Z @kj the refusal comes from the shared unlock record; the client adds the way out to the raised line and the CLI prints it
   - log: 2026-12-04T05:44:43Z @kj added
   - log: 2026-12-04T06:58:10Z @kj closed
+- [x] `ACC-VAULT-464-LIST-CASE` **list --category matches in any letter case** - MEDIUM; `vault list --category C` prints every entry whose whole category is C in any letter case
+  - evidence: the named pytest test passes; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724
+  - test: pytest: `test_list_category_matches_in_any_letter_case`
+  - test-tags: UNIT
+  - log: 2026-12-24T17:24:25Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:26Z @kj closed
+- [x] `ACC-VAULT-465-RENAME-ONCE` **rename-category changes the spelling in one write** - MEDIUM; `vault rename-category work/x Work/X` stores Work/X on every entry of the category, also when the vault holds several spellings of it; the server changes all entries in one write of the vault file, so a command that stops leaves all of them changed or none, and a second run gives the same result
+  - evidence: the named pytest test passes; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724
+  - test: pytest: `test_rename_category_changes_the_spelling_on_every_entry_in_one_write` starts from the mixed spellings a half-done rename of 1.2.27 leaves and counts one write
+  - test-tags: UNIT
+  - log: 2026-12-24T17:24:27Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:27Z @kj closed
 
 ## Vault Python API `PYAPI`
 
@@ -1391,12 +1411,14 @@ Using the vault from Python code and notebooks
   - test-tags: UNIT
   - log: 2026-11-15T21:42:51Z @kj added
   - log: 2026-11-16T13:40:43Z @kj closed
-- [x] `ACC-PYAPI-371-PARITY` **CLI parity** - MEDIUM; every entry command of the vault CLI has a Vault method with the same effect: list, get, add, edit, rename, delete, copy, show, import and generate
-  - evidence: pytest every_entry_command_has_a_vault_method_with_the_same_effect (list, get, add, edit, rename, rm, copy, show, import, generate); final gates 2026-11-16: pytest 1275, Jest 470, Galata 64/64
+- [x] `ACC-PYAPI-371-PARITY` **CLI parity** - MEDIUM; every entry command of the vault CLI has a Vault method with the same effect: list, get, add, edit, rename, rename_category, delete, copy, show, import and generate
+  - evidence: pytest every_entry_command_has_a_vault_method_with_the_same_effect (list, get, add, edit, rename, rm, copy, show, import, generate) and, for rename_category, `test_rename_category_*` in `test_vault_cli.py`, because `vault rename-category` runs through the method; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724
   - test: pytest: a table of CLI commands to Vault methods, each called against the test server
   - test-tags: UNIT
   - log: 2026-11-15T21:42:51Z @kj added
   - log: 2026-11-16T13:40:44Z @kj closed
+  - log: 2026-12-24T17:24:22Z @kj amended text "every entry command of the vault CLI has a Vault method with the same effect: list, get, add, edit, rename, delete, copy, show, import and generate" -> "every entry command of the vault CLI has a Vault method with the same effect: list, get, add, edit, rename, rename_category, delete, copy, show, import and generate"; reason: Vault.rename_category is new
+  - log: 2026-12-24T17:24:23Z @kj edited evidence "pytest every_entry_command_has_a_vault_method_with_the_same_effect (list, get, add, edit, rename, rm, copy, show, import, generate); final gates 2026-11-16: pytest 1275, Jest 470, Galata 64/64" -> "pytest every_entry_command_has_a_vault_method_with_the_same_effect (list, get, add, edit, rename, rm, copy, show, import, generate) and, for rename_category, `test_rename_category_*` in `test_vault_cli.py`, because `vault rename-category` runs through the method; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724"; reason: the list is one method longer
 - [x] `ACC-PYAPI-372-WRITE-UNLOCK` **Writes unlock on demand** - MEDIUM; every Vault method that needs an open vault unlocks a locked vault first, as `get` does
   - evidence: pytest every_vault_method_that_needs_an_open_vault_unlocks_a_locked_one (9 methods), an_unanswered_record_from_an_older_version_refuses_nothing (list), get_on_a_locked_vault_unlocks_first (get); final gates 2026-11-16: pytest 1275, Jest 470, Galata 64/64
   - test: lock, call add, assert the unlock request and then the entry
@@ -1488,6 +1510,12 @@ The server endpoints the CLI, the Python API and the panel call
   - test-tags: INTEGRATION
   - log: 2026-12-03T11:53:04Z @kj added
   - log: 2026-12-03T14:30:37Z @kj closed
+- [x] `ACC-REST-466-RENAME-CATEGORY` **POST vault/rename-category** - MEDIUM; POST `vault/rename-category` with `old` and `new` answers `renamed`, the entry names, and `to`, the spelling stored; an empty or non-text name answers 400 `invalid`, a locked vault 423 `locked`
+  - evidence: the named pytest test passes; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724
+  - test: pytest: `test_rename_category_answers_the_names_and_the_stored_spelling`
+  - test-tags: INTEGRATION
+  - log: 2026-12-24T17:24:28Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:29Z @kj closed
 
 ## Vault panel `PANEL`
 
@@ -2127,12 +2155,14 @@ The vault sidebar panel in JupyterLab
   - log: 2026-11-29T18:46:20Z @kj reopened: owner: the tooltip must show the entry type; evidence retired: jest 'describes an entry in its row tooltip, one line per field and time that is set' gives every line in order and Last used: never for a bare entry; jest 272/272, Galata vault 16/16, lint 0 errors, build 1.1.61
   - log: 2026-11-29T18:46:27Z @kj amended text "hovering an entry row shows a tooltip: the name, then Username, URL, Category, Last used, Updated and Created, one per line and only when set; Last used always shows and reads never for an unused entry; times show the age, as on the row; the password is never in it" -> "MEDIUM; an entry row's tooltip: the name, then Type (Password or Web secret), Username, URL, Category, Last used, Updated and Created, one per line, each only when set; Type and Last used always show, Last used as never when unused; times as ages; never the password"
   - log: 2026-11-30T14:26:21Z @kj closed
-- [x] `ACC-PANEL-259-CATEGORY-COMBO` **Category field suggests existing categories** - MEDIUM; in the add and edit entry dialog, the Category field is a text field with an arrow button; the button opens a menu of the categories the vault already uses, each once and sorted; a choice writes into the field, which stays editable; any other typed category is saved as typed
-  - evidence: jest 'offers each category in use once and sorted, and returns a typed one as typed' and Galata 'the Category field lists the categories in use, and a choice fills the field' pass; jest 273/273 in src, Galata 44/44, pytest 528 passed, lint 0 errors, build 1.1.63
+- [x] `ACC-PANEL-259-CATEGORY-COMBO` **Category field suggests existing categories** - MEDIUM; in the add and edit entry dialog, the Category field is a text field with an arrow button; the button opens a menu of the categories the vault already uses, each once whatever its letter case, and sorted; a choice writes into the field, which stays editable; any other typed category is saved as typed, and one that differs from a category in use in letter case only is saved in the spelling in use
+  - evidence: Jest 'offers each category in use once and sorted, and returns a typed one as typed' and 'shows two spellings of a category as one band and offers one of them, the same on every load'; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'the Category field lists the categories in use, and a choice fills the field' (passed in the rerun) and 'two spellings of a category show one band and one menu item, and a save in another letter case lands there' passed on the build at ef360fb, the same change before the join
   - test: EntryForm combo unit test and a Galata test
   - test-tags: UNIT, FUNCTIONAL
   - log: 2026-10-24T18:17:13Z @kj added; reason: the owner's wording names the field, the menu, the choice and the free-text rule
   - log: 2026-10-24T18:35:02Z @kj closed
+  - log: 2026-12-24T17:24:21Z @kj amended text "in the add and edit entry dialog, the Category field is a text field with an arrow button; the button opens a menu of the categories the vault already uses, each once and sorted; a choice writes into the field, which stays editable; any other typed category is saved as typed" -> "in the add and edit entry dialog, the Category field is a text field with an arrow button; the button opens a menu of the categories the vault already uses, each once whatever its letter case, and sorted; a choice writes into the field, which stays editable; any other typed category is saved as typed, and one that differs from a category in use in letter case only is saved in the spelling in use"; reason: letter case no longer tells two categories apart
+  - log: 2026-12-24T17:24:22Z @kj edited evidence "jest 'offers each category in use once and sorted, and returns a typed one as typed' and Galata 'the Category field lists the categories in use, and a choice fills the field' pass; jest 273/273 in src, Galata 44/44, pytest 528 passed, lint 0 errors, build 1.1.63" -> "Jest 'offers each category in use once and sorted, and returns a typed one as typed' and 'shows two spellings of a category as one band and offers one of them, the same on every load'; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'the Category field lists the categories in use, and a choice fills the field' (passed in the rerun) and 'two spellings of a category show one band and one menu item, and a save in another letter case lands there' passed on the build at ef360fb, the same change before the join"; reason: the text changed
 - [x] `ACC-PANEL-260-USED-FRESH` **used ages stay true in the open panel** - HIGH; a reveal in the panel updates its row at once; a use by another client shows within the 15 s poll; the ages advance while the panel stays open; the row colour and tooltip follow the same age
   - evidence: jest 're-reads the entries as soon as a reveal returns' and 'keeps the ages advancing while the Add form is open'; Galata 18/18 with reveal to row 57 ms, CLI get 11.9 s and 2m ago after the shift; jest 277/277, pytest 528, Galata 45/45, lint 0 errors, build 1.1.70
   - test: jest: a reveal re-reads the entries at once, and the poll redraws the ages with no Refresh click; Galata: reveal to row at once, a CLI get to row within one poll, and 2m ago after a two-minute clock shift
@@ -2619,6 +2649,12 @@ The vault sidebar panel in JupyterLab
   - log: 2026-12-24T13:17:29Z @kj added
   - log: 2026-12-24T13:18:24Z @kj amended text "an action whose request may have reached the vault - no answer, a page in place of the answer, or a gateway status - reads as not confirmed; the 424 of JupyterHub never reached the vault, so the action failed and a passkey made for it is unused" -> "an action whose request may have reached the vault - no answer, a page in place of the answer, or a gateway status - reads as not confirmed; the 424 of JupyterHub never reached the vault, so once the next read is answered it reads "No connection to the server", and a passkey made for it is unused"; reason: the 424 case depends on the read after the action
   - log: 2026-12-24T14:31:09Z @kj closed; reason: evidence names each test
+- [x] `ACC-PANEL-467-ONE-BAND` **Two spellings of a category show as one** - HIGH; a vault that holds a category in two letter cases shows one band with all its entries and one item in the Category menu; the spelling shown is the first in code order, the same on every load and under a filter; the open category stays open when its spelling changes
+  - evidence: the three named Jest tests pass; at 02542da: pytest 1504 passed, 1 skipped, Jest 724 of 724; Galata 'two spellings of a category show one band' passed at ef360fb, the clone commit
+  - test: Jest: 'shows two spellings of a category as one band and offers one of them, the same on every load', 'puts a category typed as Uncategorised in the band of the entries with none', 'keeps the open category open when its spelling changes'; Galata: 'two spellings of a category show one band and one menu item, and a save in another letter case lands there'
+  - test-tags: UNIT, E2E
+  - log: 2026-12-24T17:24:29Z @kj added; reason: the item states one behaviour with its exceptions
+  - log: 2026-12-24T17:24:30Z @kj closed
 
 ## Vault settings `CONFIG`
 
