@@ -2185,6 +2185,101 @@ test('the CLI rm --json reports the removed name and a second rm is entry-not-fo
   });
 });
 
+test('ACC-PANEL-453-CONN-TEXT to ACC-PANEL-461-CONN-REFUSED - the strip under the header names a lost connection, a refusal stays below the list, and Refresh clears both', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  expect(
+    await post(page, 'import', {
+      entries: [
+        { name: 'home/one', category: 'home', password: 'vault-e2e-secret-9Lm' }
+      ]
+    })
+  ).toBe(200);
+  const C = '.jp-PasskeyVaultPanel';
+  const refresh = panel(page).getByRole('button', { name: 'Refresh' });
+  await refresh.click();
+  const row = panel(page).locator(`${C}-rowLine`, { hasText: 'home/one' });
+  await expect(row).toBeVisible();
+  const strip = panel(page).locator(`${C}-connection`);
+  const refused = panel(page).locator(`${C}-banner ${C}-message`);
+  await expect(strip).toBeHidden();
+
+  const html = '<!DOCTYPE html><html><body>Sign in</body></html>';
+  const answers = (status: number) => (route: any) =>
+    route.fulfill({ status, contentType: 'text/html', body: html });
+  const fails = (route: any) => route.abort();
+  const reaches = (route: any) => route.continue();
+  const lost = 'No connection to the server - retrying.';
+  const steps: Array<[string, (route: any) => Promise<void>, string, string]> =
+    [
+      ['the request fails', fails, lost, ''],
+      ['it fails again', fails, lost, ''],
+      ['the server answers', reaches, '', ''],
+      ['a page answers 200', answers(200), lost, ''],
+      ['a gateway page answers 530', answers(530), lost, ''],
+      ["the hub's 424", answers(424), lost, ''],
+      [
+        'a 403 page refuses',
+        answers(403),
+        '',
+        'the vault did not answer (HTTP 403) - reload or restart'
+      ],
+      ['the server answers again', reaches, '', '']
+    ];
+
+  let sent = 0;
+  let act: (route: any) => Promise<void> = reaches;
+  await page.route(/\/vault\/status(\?|$)/, async (route: any) => {
+    sent += 1;
+    await act(route);
+  });
+
+  for (const [step, action, text, words] of steps) {
+    act = action;
+    const before = sent;
+    await refresh.click();
+    await expect
+      .poll(() => sent, `${step}: a click asks the server`)
+      .toBeGreaterThan(before);
+    await expect(strip, step).toHaveText(text);
+    await expect(strip, step).toBeVisible({ visible: text !== '' });
+    await expect(refused, step).toHaveCount(words ? 1 : 0);
+    if (words) {
+      await expect(refused, step).toHaveText(words);
+    }
+    await expect(row, step).toBeVisible();
+    // The strip has its own place, and the list ends at the panel's end or at the
+    // refusal under it: no row is cut and nothing is covered.
+    const at = await panel(page).evaluate((root: HTMLElement) => {
+      const box = (name: string) =>
+        (
+          root.querySelector(`.jp-PasskeyVaultPanel-${name}`) as HTMLElement
+        ).getBoundingClientRect();
+      const viewport = Array.from(
+        root.querySelectorAll('.jp-PasskeyVaultPanel-viewport')
+      ).pop() as HTMLElement;
+      return {
+        header: box('header').bottom,
+        strip: [box('connection').top, box('connection').bottom],
+        status: box('status').top,
+        rows: viewport.getBoundingClientRect().bottom,
+        list: box('list').bottom,
+        banner: box('banner').top
+      };
+    });
+    if (text) {
+      expect(at.strip[0], step).toBeGreaterThanOrEqual(at.header);
+      expect(at.strip[1], step).toBeLessThanOrEqual(at.status);
+    } else {
+      expect(Math.abs(at.status - at.header), step).toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(at.list - at.rows), step).toBeLessThanOrEqual(1);
+    expect(at.banner, step).toBeGreaterThanOrEqual(at.list - 1);
+  }
+});
+
 test('a poll that redraws the list keeps its scroll and the visible row', async ({
   page
 }) => {

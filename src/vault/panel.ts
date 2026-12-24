@@ -33,6 +33,7 @@ import {
   IEntry,
   ISlot,
   IStatus,
+  NO_CONNECTION,
   NoAnswer,
   VaultApi,
   VaultError
@@ -380,6 +381,9 @@ export class VaultPanel extends Widget {
       this._cogButton
     );
 
+    this._strip = el('div', `${C}-connection`);
+    this._strip.setAttribute('role', 'status');
+    this._strip.hidden = true;
     this._statusLine = el('div', `${C}-status`);
     this._banner = el('div', `${C}-banner`);
     this._banner.setAttribute('role', 'status');
@@ -400,9 +404,11 @@ export class VaultPanel extends Widget {
     this._list = el('div', `${C}-list`);
 
     // The banner is below the body: a line that appears or expires shrinks the body
-    // from the bottom and never moves the entries under the pointer.
+    // from the bottom and never moves the entries under the pointer. The strip for a
+    // lost connection is the one exception (ACC-PANEL-454-CONN-PLACE).
     this.node.append(
       header,
+      this._strip,
       this._statusLine,
       this._body,
       this._gutterProbe,
@@ -444,8 +450,10 @@ export class VaultPanel extends Widget {
   /** Re-read the state and, when unlocked, the entry list. */
   async refresh(): Promise<void> {
     const since = Date.now();
+    const read = ++this._reads;
     try {
       this._status = await this._api.status();
+      this._answered = Math.max(this._answered, read);
       this._readAt = Date.now();
       this._onRead?.(this._status, since);
       this._entries = this._status.unlocked ? await this._api.entries() : [];
@@ -458,8 +466,7 @@ export class VaultPanel extends Widget {
         this._readError = null;
         this._entries = [];
         this._entriesRead = false;
-      } else {
-        this._readError = describeFailure(e);
+      } else if (this._failed(e, read)) {
         // The last entries stay drawn while the banner says why.
         this._entriesRead = false;
       }
@@ -546,8 +553,10 @@ export class VaultPanel extends Widget {
     this._flushRedraw();
     const before = shape(this._status);
     const since = Date.now();
+    const read = ++this._reads;
     try {
       this._status = await this._api.status();
+      this._answered = Math.max(this._answered, read);
       this._readAt = Date.now();
       this._onRead?.(this._status, since);
       if (this._busy) {
@@ -558,7 +567,7 @@ export class VaultPanel extends Widget {
     } catch (e) {
       // A failed read: the local countdown still runs out on time. The next answer reads
       // everything again (below), which clears the line.
-      this._readError = describeFailure(e);
+      this._failed(e, read);
       this._renderStatus();
       this._renderBanner();
       return;
@@ -579,6 +588,21 @@ export class VaultPanel extends Widget {
     if (this._status?.unlocked && this._view === 'main') {
       this._redrawAges();
     }
+  }
+
+  /**
+   * Keep why read number `read` failed, and return true, unless a newer read was
+   * answered since: its answer stands. A refusal is an answer too.
+   */
+  private _failed(e: unknown, read: number): boolean {
+    if (read < this._answered) {
+      return false;
+    }
+    if (!(e instanceof NoAnswer)) {
+      this._answered = read;
+    }
+    this._readError = describeFailure(e);
+    return true;
   }
 
   /** Redraw each rendered row's age from the entries last read. */
@@ -735,7 +759,7 @@ export class VaultPanel extends Widget {
     } catch (e) {
       // A proof that fails leaves its hint (`_sayProofFirst`) with no request running.
       this._message = null;
-      unanswered = e instanceof NoAnswer;
+      unanswered = e instanceof NoAnswer && e.mayHaveLanded;
       answered = e instanceof VaultError && e.status > 0;
       failure = {
         text: e instanceof VaultError ? e.short : describeFailure(e),
@@ -783,7 +807,7 @@ export class VaultPanel extends Widget {
           // A lost answer: the vault may have been written all the same. A read
           // settles it, and a vault that exists goes on to the choice of a method.
           const read =
-            e instanceof NoAnswer
+            e instanceof NoAnswer && e.mayHaveLanded
               ? await this._api.status().catch(() => null)
               : null;
           if (!read?.initialized) {
@@ -1366,6 +1390,9 @@ export class VaultPanel extends Widget {
       return;
     }
     this._bannerShown = shown;
+    const lost = this._readError === NO_CONNECTION;
+    this._strip.textContent = lost ? `${NO_CONNECTION} - retrying.` : '';
+    this._strip.hidden = !lost;
     this._banner.replaceChildren();
     // The fallback notice as the server wrote it: what happened and why, in one line.
     if (this._status?.holder.notice && this._view === 'main') {
@@ -1378,16 +1405,16 @@ export class VaultPanel extends Widget {
       line.dataset.kind = 'info';
       this._banner.appendChild(line);
     }
-    if (this._readError) {
+    if (this._readError && !lost) {
       const line = el('div', `${C}-message`, this._readError);
       line.dataset.kind = 'error';
       this._banner.appendChild(line);
     }
     if (this._sections.length > 0) {
-      // The banner sits below the body that holds the list, so a line appearing or
-      // expiring changes the list's height. Mid-fold only that height is read: the
-      // fold's next frame scales both heights onto it when the list shrinks and its
-      // last frame lays out the rest, so the entering band never blanks its
+      // The strip sits above the body that holds the list and the banner below it, so a
+      // line appearing or expiring changes the list's height. Mid-fold only that height
+      // is read: the fold's next frame scales both heights onto it when the list shrinks
+      // and its last frame lays out the rest, so the entering band never blanks its
       // viewport or flips its aria-expanded for one frame.
       if (this._folding) {
         this._listHeight = this._list.getBoundingClientRect().height;
@@ -2641,6 +2668,7 @@ export class VaultPanel extends Widget {
   private readonly _filterButton: HTMLButtonElement;
   private readonly _cogButton: HTMLButtonElement;
   private readonly _refreshButton: HTMLButtonElement;
+  private readonly _strip: HTMLDivElement;
   private readonly _statusLine: HTMLDivElement;
   private readonly _banner: HTMLDivElement;
   private readonly _body: HTMLDivElement;
@@ -2706,6 +2734,9 @@ export class VaultPanel extends Widget {
   private _failure: string | null = null;
   /** Why the last read failed; the next successful read clears it. */
   private _readError: string | null = null;
+  /** The number of the last read sent, and of the newest one the server answered. */
+  private _reads = 0;
+  private _answered = 0;
   private _timer: number | null = null;
   /** Fires when the local countdown of the unlock runs out. */
   private _expiryTimer: number | null = null;

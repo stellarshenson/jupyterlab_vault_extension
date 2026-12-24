@@ -35,9 +35,9 @@ it('asks for JSON, so JupyterHub answers a stopped server with JSON, not a page'
   expect(mockMakeRequest.mock.calls[0][1].headers).toEqual({
     Accept: 'application/json'
   });
-  expect(err).toBeInstanceOf(VaultError);
+  expect(err).toBeInstanceOf(NoAnswer);
   expect(err.status).toBe(424);
-  expect(err.message).toBe(STOPPED);
+  expect(err.message).toBe('No connection to the server');
 });
 
 it('says the vault did not answer when something in front of it answers with a page', async () => {
@@ -54,33 +54,69 @@ it('says the vault did not answer when something in front of it answers with a p
   );
 });
 
-it('fails on a page in place of JSON, such as the hub sign-in page answered with 200', async () => {
-  mockMakeRequest.mockResolvedValue({
-    ok: true,
-    status: 200,
-    text: async () => '<html><title>Sign in</title></html>'
-  });
-  const err = await new VaultApi({ baseUrl: 'http://host/' } as any)
-    .status()
-    .catch(e => e);
-  expect(err).toBeInstanceOf(VaultError);
-  expect(err.message).toBe(
-    'the vault did not answer (HTTP 200) - reload or restart'
-  );
-});
+const PAGE = '<!DOCTYPE html><html><body>Sign in</body></html>';
 
-it('says the server cannot be reached when the answer breaks off before its body', async () => {
-  mockMakeRequest.mockResolvedValue({
-    ok: true,
-    status: 200,
-    text: () => Promise.reject(new TypeError('network error'))
-  });
+it.each<[string, number, () => Promise<any>]>([
+  ['a failed request', 0, () => Promise.reject(new TypeError('fetch'))],
+  [
+    'an answer that breaks off before its body',
+    0,
+    async () => ({
+      ok: true,
+      status: 200,
+      text: () => Promise.reject(new TypeError('network error'))
+    })
+  ],
+  [
+    'a 200 page, such as the hub sign-in page',
+    200,
+    async () => ({ ok: true, status: 200, text: async () => PAGE })
+  ],
+  [
+    'a gateway page',
+    530,
+    async () => ({ ok: false, status: 530, text: async () => PAGE })
+  ],
+  [
+    "a gateway's JSON without the vault's error",
+    502,
+    async () => ({
+      ok: false,
+      status: 502,
+      text: async () => '{"message":"x"}'
+    })
+  ],
+  [
+    "the hub's 424 page",
+    424,
+    async () => ({ ok: false, status: 424, text: async () => PAGE })
+  ]
+])('says no connection for %s', async (_what, code, answer) => {
+  mockMakeRequest.mockImplementation(answer);
   const err = await new VaultApi({ baseUrl: 'http://host/' } as any)
     .status()
     .catch(e => e);
   expect(err).toBeInstanceOf(NoAnswer);
-  expect(err.message).toBe('cannot reach the Jupyter server');
+  expect(err.message).toBe('No connection to the server');
+  expect(err.status).toBe(code);
 });
+
+it.each([503, 424])(
+  "keeps the vault's own error of a %i answer",
+  async code => {
+    mockMakeRequest.mockResolvedValue({
+      ok: false,
+      status: code,
+      text: async () => JSON.stringify({ error: 'the vault is busy' })
+    });
+    const err = await new VaultApi({ baseUrl: 'http://host/' } as any)
+      .status()
+      .catch(e => e);
+    expect(err).not.toBeInstanceOf(NoAnswer);
+    expect(err).toBeInstanceOf(VaultError);
+    expect(err.message).toBe('the vault is busy');
+  }
+);
 
 it("does not show the Jupyter server's Forbidden as the vault's answer", async () => {
   // After a hub logout the server refuses the lab's revoked token with its own JSON.

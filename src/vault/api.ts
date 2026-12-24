@@ -200,8 +200,8 @@ export type Proof =
 
 /**
  * A vault request that did not succeed: the vault's own `error`, the text `_call` gives
- * an answer that is not the vault's, or, with status 0, a refusal the page makes
- * before any request. A lost answer is `NoAnswer`. A registration stopped after the
+ * a refusal that is not the vault's, or, with status 0, a refusal the page makes
+ * before any request. A lost connection is `NoAnswer`. A registration stopped after the
  * browser created the passkey is `Unused` (webauthn.ts) when no request stored the
  * method, and `MaybeAdded` after a 5xx or a lost answer to that request. `short`
  * is the panel's notification text, which `fit` (webauthn.ts) cuts where a clause
@@ -217,10 +217,20 @@ export class VaultError extends Error {
   }
 }
 
-/** No answer came: the request may or may not have reached the server. */
+export const NO_CONNECTION = 'No connection to the server';
+
+/**
+ * No answer of the vault came: the request failed (status 0), or a page, a gateway or
+ * JupyterHub answered in its place, with `status`.
+ */
 export class NoAnswer extends VaultError {
-  constructor() {
-    super(0, 'cannot reach the Jupyter server');
+  constructor(status = 0) {
+    super(status, NO_CONNECTION);
+  }
+
+  /** JupyterHub's 424 is for a stopped server: that request never reached the vault. */
+  get mayHaveLanded(): boolean {
+    return this.status !== 424;
   }
 }
 
@@ -538,18 +548,24 @@ export class VaultApi {
         data = null;
       }
     }
-    // The vault answers with JSON or nothing: a page is never its answer (JupyterHub's
-    // 403 for an action on a stopped server, or its sign-in page).
-    if (!response.ok || (text && data === null)) {
+    // The vault answers with JSON or nothing, and its refusals carry `error`: a 200
+    // page (a sign-in page), and a 502 or higher or JupyterHub's 424 for a stopped
+    // server without `error`, are not its answers.
+    if (
+      response.ok
+        ? text && data === null
+        : (response.status >= 502 || response.status === 424) && !data?.error
+    ) {
+      throw new NoAnswer(response.status);
+    }
+    if (!response.ok) {
       throw new VaultError(
         response.status,
-        // A 424's `message` is JupyterHub's for a stopped server, naming where to start
-        // it. A 404 without the vault's `error`: the server runs without the vault's
+        // A 404 without the vault's `error`: the server runs without the vault's
         // routes, as after an install into a running server. Any other answer without
         // it is not the vault's (the Jupyter server's "Forbidden" after a hub logout,
-        // the hub's pages).
+        // the hub's 403 page for an action on a stopped server).
         data?.error ??
-          (response.status === 424 ? data?.message : undefined) ??
           (response.status === 404
             ? 'the vault is not loaded - restart the Jupyter server'
             : `the vault did not answer (HTTP ${response.status}) - reload or restart`)

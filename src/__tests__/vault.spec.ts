@@ -861,11 +861,24 @@ function watchFrames(panel: VaultPanel): {
 
 const flush = () => new Promise(r => setTimeout(r, 0));
 
-/** The banner's lines, each as its colour and its text. */
+/** The strip under the header while the panel's reads have no connection. */
+const LOST: [string, string] = [
+  'lost',
+  'No connection to the server - retrying.'
+];
+
+/** The strip's and the banner's lines, each as its colour and its text. */
 function lines(panel: VaultPanel): [string | undefined, string | null][] {
   return Array.from(
-    panel.node.querySelectorAll<HTMLElement>('.jp-PasskeyVaultPanel-message')
-  ).map(l => [l.dataset.kind, l.textContent]);
+    panel.node.querySelectorAll<HTMLElement>(
+      '.jp-PasskeyVaultPanel-connection:not([hidden]), .jp-PasskeyVaultPanel-message'
+    )
+  ).map(l => [
+    l.classList.contains('jp-PasskeyVaultPanel-connection')
+      ? 'lost'
+      : l.dataset.kind,
+    l.textContent
+  ]);
 }
 
 /** What a JupyterLab notification shows of a message (`createContent` in jlab_core). */
@@ -1295,6 +1308,8 @@ describe('registerPasskey', () => {
 
     it.each<[string, unknown]>([
       ['a lost answer', new NoAnswer()],
+      ['a page in place of the answer', new NoAnswer(200)],
+      ['a gateway status', new NoAnswer(504)],
       ['a 5xx answer', new VaultError(500, 'vault passkeys failed: OSError')]
     ])(
       'is never sent after %s to the slot request, which may have stored it',
@@ -1307,6 +1322,17 @@ describe('registerPasskey', () => {
         expect(signal).not.toHaveBeenCalled();
       }
     );
+
+    it("is sent after the hub's 424 to the slot request, which never reached the vault", async () => {
+      signal.mockResolvedValue(undefined);
+      const api = fakeApi({
+        addPasskey: jest.fn().mockRejectedValue(new NoAnswer(424))
+      });
+      await expect(register(api)).rejects.toThrow(
+        'No connection to the server'
+      );
+      expect(signal).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
@@ -1764,9 +1790,7 @@ describe('VaultPanel', () => {
     await flush();
     await flush();
     expect(api.removePasskey).toHaveBeenCalledWith('AAEC');
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(successes()).toEqual(['Passkey removed']);
   });
 
@@ -1811,16 +1835,14 @@ describe('VaultPanel', () => {
         )
     });
     const panel = await panelWith(api);
-    const stopped =
-      'JupyterHub server no longer running at /user/kj/. Restart the server at https://hub.example/hub/spawn/kj';
-    api.status.mockRejectedValue(new VaultError(424, stopped));
+    api.status.mockRejectedValue(new NoAnswer(424));
     (
       panel.node.querySelector('button[title="Lock the vault"]') as HTMLElement
     ).click();
     await flush();
     await flush();
     // The failed read's line stays in the panel; the action's outcome is a notification.
-    expect(lines(panel)).toEqual([['error', stopped]]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([['error', NOT_CONFIRMED]]);
   });
 
@@ -1850,9 +1872,7 @@ describe('VaultPanel', () => {
     await flush();
     await flush();
     expect(api.unlockPasskey).not.toHaveBeenCalled();
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([
       ['error', 'No PRF - this passkey cannot unlock the vault.']
     ]);
@@ -1909,9 +1929,7 @@ describe('VaultPanel', () => {
     // Later, the server stops answering and Refresh is clicked.
     api.status.mockRejectedValue(new NoAnswer());
     await panel.refresh();
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([
       ['warn', 'The passkey request was cancelled or not allowed.']
     ]);
@@ -1928,14 +1946,244 @@ describe('VaultPanel', () => {
     await flush();
     await flush();
     const notDone = ['error', NOT_CONFIRMED];
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([notDone]);
     api.status.mockResolvedValue(status());
     await panel.refresh();
     expect(lines(panel)).toEqual([]);
     expect(toasts()).toEqual([notDone]);
+  });
+
+  describe('a lost connection', () => {
+    const strip = (panel: VaultPanel): HTMLElement =>
+      panel.node.querySelector(
+        '.jp-PasskeyVaultPanel-connection'
+      ) as HTMLElement;
+    const refreshButton = (panel: VaultPanel): HTMLElement =>
+      panel.node.querySelector('button[title="Refresh"]') as HTMLElement;
+
+    it('shows one strip between the header and the status line, in the list and in the settings, and nothing before', async () => {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      expect(strip(panel).getAttribute('role')).toBe('status');
+      expect(strip(panel).hidden).toBe(true);
+      expect(strip(panel).textContent).toBe('');
+      api.status.mockRejectedValue(new NoAnswer());
+      await panel.refresh();
+      expect(lines(panel)).toEqual([LOST]);
+      expect(strip(panel).previousElementSibling?.className).toBe(
+        'jp-PasskeyVaultPanel-header'
+      );
+      expect(strip(panel).nextElementSibling?.className).toBe(
+        'jp-PasskeyVaultPanel-status'
+      );
+      (
+        panel.node.querySelector(
+          'button[title="Vault settings and security"]'
+        ) as HTMLElement
+      ).click();
+      expect(lines(panel)).toEqual([LOST]);
+    });
+
+    it("shows a refused read's own words below the list, and no strip", async () => {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      api.status.mockRejectedValue(new NoAnswer());
+      await panel.refresh();
+      const refused = await notTheVault(403);
+      api.status.mockRejectedValue(refused);
+      await (panel as any)._tick();
+      expect(lines(panel)).toEqual([
+        ['error', 'the vault did not answer (HTTP 403) - reload or restart']
+      ]);
+      expect(strip(panel).hidden).toBe(true);
+      expect(
+        panel.node.lastElementChild?.querySelector(
+          '.jp-PasskeyVaultPanel-message'
+        )
+      ).not.toBeNull();
+    });
+
+    it('asks at once on Refresh, keeps the rows and the strip with no answer, and removes the strip with one', async () => {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      const drawn = panel.node.querySelectorAll(
+        '.jp-PasskeyVaultPanel-rowLine'
+      ).length;
+      expect(drawn).toBe(ENTRIES.length);
+      const click = async (): Promise<void> => {
+        const before = api.status.mock.calls.length;
+        refreshButton(panel).click();
+        expect(api.status.mock.calls.length).toBe(before + 1);
+        await flush();
+        expect(
+          panel.node.querySelectorAll('.jp-PasskeyVaultPanel-rowLine').length
+        ).toBe(drawn);
+      };
+      api.status.mockRejectedValue(new NoAnswer());
+      await click();
+      expect(lines(panel)).toEqual([LOST]);
+      await click();
+      expect(lines(panel)).toEqual([LOST]);
+      api.status.mockResolvedValue(status());
+      await click();
+      expect(lines(panel)).toEqual([]);
+      expect(strip(panel).hidden).toBe(true);
+    });
+
+    it('is not brought back by an older read that fails after a newer one was answered', async () => {
+      const api = fakeApi();
+      const panel = await panelWith(api);
+      const held = (mock: jest.Mock): ((e: Error) => void) => {
+        let fail: (e: Error) => void = () => undefined;
+        mock.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+        return e => fail(e);
+      };
+      // A poll's state read.
+      const failPoll = held(api.status);
+      const poll = (panel as any)._tick();
+      await panel.refresh();
+      failPoll(new NoAnswer());
+      await poll;
+      expect(lines(panel)).toEqual([]);
+      // A Refresh whose state was answered and whose entry list was not.
+      const failEntries = held(api.entries);
+      const older = panel.refresh();
+      await flush();
+      await panel.refresh();
+      failEntries(new NoAnswer());
+      await older;
+      expect(lines(panel)).toEqual([]);
+      // A newer read the server refused was answered too: its words stay.
+      const failLast = held(api.status);
+      const last = (panel as any)._tick();
+      const refused = await notTheVault(403);
+      api.status.mockRejectedValueOnce(refused);
+      await panel.refresh();
+      failLast(new NoAnswer());
+      await last;
+      expect(lines(panel)).toEqual([['error', refused.message]]);
+    });
+
+    it('measures the section heights again when it appears and when it goes', async () => {
+      const api = fakeApi();
+      let layout = stubLayout(22, 200);
+      try {
+        const panel = await panelWith(api);
+        expect(viewports(panel)[0].style.height).toBe('156px');
+        // The strip takes 26 px of the list.
+        layout.mockRestore();
+        layout = stubLayout(22, 174);
+        api.status.mockRejectedValueOnce(new NoAnswer());
+        await (panel as any)._tick();
+        expect(lines(panel)).toEqual([LOST]);
+        expect(viewports(panel)[0].style.height).toBe('130px');
+        layout.mockRestore();
+        layout = stubLayout(22, 200);
+        await (panel as any)._tick();
+        expect(lines(panel)).toEqual([]);
+        expect(viewports(panel)[0].style.height).toBe('156px');
+      } finally {
+        layout.mockRestore();
+      }
+    });
+
+    it('finishes a fold it appears in, in the space it leaves', async () => {
+      jest.useFakeTimers();
+      try {
+        const api = fakeApi();
+        const panel = await panelWith(api);
+        harmonica(panel);
+        const list = panel.node.querySelector(
+          '.jp-PasskeyVaultPanel-list'
+        ) as HTMLElement;
+        const [home] = viewports(panel);
+        Object.defineProperty(home, 'scrollHeight', {
+          value: 500,
+          configurable: true
+        });
+        home.scrollTop = 500 - 156;
+        wheel(panel, 100);
+        wheel(panel, 100);
+        await jest.advanceTimersByTimeAsync(100);
+        expect((panel as any)._folding).toBe(true);
+        Object.defineProperty(list, 'clientHeight', {
+          value: 174,
+          configurable: true
+        });
+        api.status.mockRejectedValue(new NoAnswer());
+        await (panel as any)._tick();
+        expect(lines(panel)).toEqual([LOST]);
+        await jest.advanceTimersByTimeAsync(400);
+        expect(viewports(panel).map(v => v.style.height)).toEqual([
+          '0px',
+          '130px'
+        ]);
+        panel.dispose();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it.each<[string, number, string]>([
+      ['no answer', 0, NOT_CONFIRMED],
+      ['a page in place of the answer', 200, NOT_CONFIRMED],
+      ['a gateway status', 504, NOT_CONFIRMED],
+      [
+        "the hub's 424, which never reached the vault",
+        424,
+        'No connection to the server.'
+      ]
+    ])('says of an action that got %s', async (_what, code, said) => {
+      const api = fakeApi({
+        lock: jest.fn().mockRejectedValue(new NoAnswer(code))
+      });
+      const panel = await panelWith(api);
+      (
+        panel.node.querySelector(
+          'button[title="Lock the vault"]'
+        ) as HTMLElement
+      ).click();
+      await flush();
+      await flush();
+      expect(lines(panel)).toEqual([]);
+      expect(toasts()).toEqual([['error', said]]);
+    });
+
+    it.each([
+      [504, 2],
+      [424, 1]
+    ])(
+      'reads whether a Create landed after a %i only when it can have',
+      async (code, reads) => {
+        mockAskSecret.mockResolvedValue({ accepted: true, value: 'words' });
+        const api = fakeApi({
+          status: jest.fn().mockResolvedValue(
+            status({
+              initialized: false,
+              unlocked: false,
+              remaining: null,
+              slots: []
+            })
+          ),
+          init: jest.fn().mockRejectedValue(new NoAnswer(code))
+        });
+        const panel = await panelWith(api);
+        api.status.mockClear();
+        button(panel, 'Create vault').click();
+        await flush();
+        await flush();
+        // The panel's own read when the action ends is one of them.
+        expect(api.status).toHaveBeenCalledTimes(reads);
+        expect(toasts()).toEqual([
+          [
+            'error',
+            code === 424 ? 'No connection to the server.' : CREATE_NOT_CONFIRMED
+          ]
+        ]);
+        mockAskSecret.mockReset();
+      }
+    );
   });
 
   it('shows the locked view with passkey and recovery unlock', async () => {
@@ -2384,9 +2632,7 @@ describe('VaultPanel', () => {
     await flush();
     expect(api.addPasskey).not.toHaveBeenCalled();
     const notDone = ['error', CREATE_NOT_CONFIRMED];
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([notDone]);
     // The server answers with the vault: its state shows the Create landed. A change
     // read from the server dismisses no notification: the user does, or the next action.
@@ -2657,9 +2903,7 @@ describe('VaultPanel', () => {
     ).click();
     await flush();
     await flush();
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     expect(toasts()).toEqual([
       [
         'error',
@@ -2932,9 +3176,7 @@ describe('VaultPanel', () => {
         ]);
         // A Refresh while the server restarts, then `vault unlock` from the CLI.
         await panel.refresh();
-        expect(lines(panel)).toEqual([
-          ['error', 'cannot reach the Jupyter server']
-        ]);
+        expect(lines(panel)).toEqual([LOST]);
         await (next === 'tick' ? (panel as any)._tick() : panel.refresh());
         expect(lines(panel)).toEqual([]);
         expect(text(panel)).toContain('nas/ugos');
@@ -6011,9 +6253,7 @@ describe('VaultPanel', () => {
       await flush();
       await flush();
       // The failed read is the panel's line; the action's outcome is a notification.
-      expect(lines(panel)).toEqual([
-        ['error', 'cannot reach the Jupyter server']
-      ]);
+      expect(lines(panel)).toEqual([LOST]);
       expect(toasts()).toEqual([['error', sentence(MAYBE_ADDED)]]);
     });
 
@@ -6087,9 +6327,7 @@ describe('VaultPanel', () => {
         await flush();
       }
       expect(create).not.toHaveBeenCalled();
-      expect(lines(panel)).toEqual([
-        ['error', 'cannot reach the Jupyter server']
-      ]);
+      expect(lines(panel)).toEqual([LOST]);
       expect(toasts()).toEqual([
         ['error', 'Passkey add not confirmed - retry when the server answers.']
       ]);
@@ -6695,9 +6933,7 @@ describe('VaultPanel', () => {
       await flush();
       await flush();
       await flush();
-      expect(lines(panel)).toEqual([
-        ['error', 'cannot reach the Jupyter server']
-      ]);
+      expect(lines(panel)).toEqual([LOST]);
       expect(toasts()).toEqual([
         [
           'error',
@@ -7247,14 +7483,15 @@ describe('VaultPanel', () => {
       await jest.advanceTimersByTimeAsync(0);
       api.status.mockRejectedValue(new NoAnswer());
       await jest.advanceTimersByTimeAsync(REFRESH_MS);
-      const line = panel.node.querySelector('.jp-PasskeyVaultPanel-message');
-      expect(line?.textContent).toBe('cannot reach the Jupyter server');
-      // The next read fails the same way: the line is the same node, so a screen
+      const strip = panel.node.querySelector(
+        '.jp-PasskeyVaultPanel-connection'
+      ) as HTMLElement;
+      expect(strip.textContent).toBe(LOST[1]);
+      const words = strip.firstChild;
+      // The next read fails the same way: the text is the same node, so a screen
       // reader does not announce it again.
       await jest.advanceTimersByTimeAsync(REFRESH_MS);
-      expect(panel.node.querySelector('.jp-PasskeyVaultPanel-message')).toBe(
-        line
-      );
+      expect(strip.firstChild).toBe(words);
       panel.dispose();
     } finally {
       jest.useRealTimers();
@@ -7360,7 +7597,7 @@ describe('VaultPanel', () => {
       await flush();
       await flush();
       expect(api.status.mock.calls.length).toBeLessThanOrEqual(3);
-      expect(text(panel)).toContain('cannot reach the Jupyter server');
+      expect(text(panel)).toContain(LOST[1]);
       panel.dispose();
     } finally {
       now.mockRestore();
@@ -7372,9 +7609,7 @@ describe('VaultPanel', () => {
     const panel = await panelWith(api);
     api.status.mockRejectedValueOnce(new NoAnswer());
     await panel.refresh();
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     api.entries.mockRejectedValueOnce(new VaultError(423, 'vault is locked'));
     await panel.refresh();
     expect(lines(panel)).toEqual([]);
@@ -7413,9 +7648,7 @@ describe('VaultPanel', () => {
     api.status.mockRejectedValueOnce(new NoAnswer());
     await panel.refresh();
     expect(text(panel)).toContain('github/api');
-    expect(lines(panel)).toEqual([
-      ['error', 'cannot reach the Jupyter server']
-    ]);
+    expect(lines(panel)).toEqual([LOST]);
     panel.dispose();
   });
 
@@ -7439,9 +7672,7 @@ describe('VaultPanel', () => {
       await jest.advanceTimersByTimeAsync(0);
       expect(lines(panel)).toEqual([]);
       await jest.advanceTimersByTimeAsync(REFRESH_MS);
-      expect(lines(panel)).toEqual([
-        ['error', 'cannot reach the Jupyter server']
-      ]);
+      expect(lines(panel)).toEqual([LOST]);
       // The entries on screen are still the last ones read: a filter that matches
       // none of them says so.
       const filter = openFilter(panel);
@@ -7563,9 +7794,9 @@ describe('VaultPanel', () => {
       Widget.attach(panel, document.body);
       MessageLoop.sendMessage(panel, Widget.Msg.AfterShow);
       await jest.advanceTimersByTimeAsync(0);
-      expect(text(panel)).toContain('cannot reach the Jupyter server');
+      expect(text(panel)).toContain(LOST[1]);
       await jest.advanceTimersByTimeAsync(REFRESH_MS);
-      expect(text(panel)).not.toContain('cannot reach the Jupyter server');
+      expect(text(panel)).not.toContain(LOST[1]);
       panel.dispose();
     } finally {
       jest.useRealTimers();
@@ -7913,21 +8144,21 @@ describe('EntryForm', () => {
     const generate = jest
       .fn()
       .mockResolvedValueOnce('first-generated')
-      .mockRejectedValue(new Error('cannot reach the Jupyter server'));
+      .mockRejectedValue(new Error('No connection to the server'));
     const form = new EntryForm(generate, ENTRIES[0]);
     form.generate.click();
     await flush();
     form.generate.click();
     await flush();
     expect(form.node.textContent).toContain(
-      'No password was generated: cannot reach the Jupyter server. Save replaces the current password'
+      'No password was generated: No connection to the server. Save replaces the current password'
     );
     expect(form.getValue().password).toBe('first-generated');
     // A second failure replaces the first; it does not stack on it.
     form.generate.click();
     await flush();
     expect(form.node.textContent).toContain(
-      'No password was generated: cannot reach the Jupyter server. Save replaces the current password'
+      'No password was generated: No connection to the server. Save replaces the current password'
     );
     expect(form.node.textContent).not.toContain(
       'server. No password was generated'
@@ -8587,10 +8818,7 @@ describe('the password and authenticator app', () => {
     expect(api.addMfa).toHaveBeenCalledTimes(1);
     // A lost answer and a 5xx answer are not refusals: the two may have been added,
     // so nothing is said about the app's entry.
-    for (const unknown of [
-      new NoAnswer(),
-      new VaultError(504, 'the vault did not answer (HTTP 504)')
-    ]) {
+    for (const unknown of [new NoAnswer(), new NoAnswer(504)]) {
       api.addMfa.mockRejectedValue(unknown);
       answerDialogs({ [ADD]: true }, '111111');
       await expect(registerMfa(api, 'everyday', proof, HOST, ADD)).rejects.toBe(

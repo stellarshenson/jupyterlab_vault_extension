@@ -816,6 +816,7 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-09-26T17:49:55Z @kj the banner was in the layout flow between the status line and the list
   - log: 2026-09-26T17:49:55Z @kj added
   - log: 2026-09-26T17:49:59Z @kj closed
+  - log: 2026-12-24T13:37:42Z @kj one exception accepted by the owner: the strip for a lost connection sits above the list (ACC-PANEL-454-CONN-PLACE); every other line stays below it
 - [x] `DEF-PANEL-19` **Escape did not close the Show password dialog** - MAJOR; the Show dialog swallowed Escape while the other four vault dialogs close on it; the password image stayed on screen
   - evidence: openCodeImage launches through launchWithEscape, the helper the passphrase, Add, Edit and passkey-confirm dialogs use; tsc and jest 115/115 green 2026-09-26
   - repro: Show a password, press Escape

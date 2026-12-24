@@ -1190,7 +1190,7 @@ describe('a vault notification nothing waits for', () => {
   // passkey request on a locked vault' above.
   describe('a press reads the vault state before it asks anything', () => {
     const FAILED =
-      'Vault state unreadable (cannot reach the Jupyter server) - rerun the command';
+      'Vault state unreadable (No connection to the server) - rerun the command';
 
     /**
      * A tab whose start-up read gave `before`, then a notification of `command`, and
@@ -1232,7 +1232,7 @@ describe('a vault notification nothing waits for', () => {
       expect(get).not.toHaveBeenCalled();
       expect(mockLaunch).not.toHaveBeenCalled();
       expect(mockError).toHaveBeenCalledWith(
-        'Vault state unreadable (cannot reach the Jupyter server) - rerun the command.',
+        'Vault state unreadable (No connection to the server) - rerun the command.',
         { autoClose: false }
       );
       expect(posted()).toEqual([{ nonce: 'p2', ok: false, error: FAILED }]);
@@ -1269,7 +1269,7 @@ describe('a vault notification nothing waits for', () => {
       await commands.get(SETUP_COMMAND).execute({ nonce: 'p5' });
       expect(mockAskSecret).not.toHaveBeenCalled();
       expect(mockError).toHaveBeenCalledWith(
-        'Vault state unreadable (cannot reach the Jupyter server) - rerun the command.',
+        'Vault state unreadable (No connection to the server) - rerun the command.',
         { autoClose: false }
       );
       expect(posted()).toEqual([{ nonce: 'p5', ok: false, error: FAILED }]);
