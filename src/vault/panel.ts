@@ -278,7 +278,7 @@ const COAST_STOP_MS = 50; // ms: a glide with no let-go event for this long stop
 
 /** One category of the main list: its band, and the viewport that scrolls its rows. */
 interface ICategory {
-  category: string;
+  category: string; // in lower case: letter case does not tell two categories apart
   section: HTMLDivElement;
   header: HTMLButtonElement;
   caret: HTMLSpanElement;
@@ -1056,7 +1056,7 @@ export class VaultPanel extends Widget {
         () => this._api.generate(),
         undefined,
         this._entries.map(e => e.name),
-        this._entries.map(e => e.category),
+        [...this._spellings().values()],
         type === 'cookies' ? this._parse : undefined
       );
       if (value) {
@@ -1077,7 +1077,7 @@ export class VaultPanel extends Widget {
           () => this._api.generate(),
           entry,
           this._entries.map(e => e.name).filter(n => n !== entry.name),
-          this._entries.map(e => e.category),
+          [...this._spellings().values()],
           entry.type === 'cookies' ? this._parse : undefined
         );
         if (value) {
@@ -1605,9 +1605,10 @@ export class VaultPanel extends Widget {
       this._syncGutter();
       return;
     }
+    const spellings = this._spellings();
     const groups = new Map<string, IEntry[]>();
     for (const e of shown) {
-      const key = e.category || 'Uncategorised';
+      const key = (e.category || 'Uncategorised').toLowerCase();
       groups.set(key, [...(groups.get(key) ?? []), e]);
     }
     const categories = [...groups.keys()].sort((a, b) => a.localeCompare(b));
@@ -1630,7 +1631,11 @@ export class VaultPanel extends Widget {
       caret.setAttribute('aria-hidden', 'true');
       header.append(
         caret,
-        el('span', `${C}-sectionLabel`, `${category} (${group.length})`)
+        el(
+          'span',
+          `${C}-sectionLabel`,
+          `${spellings.get(category) ?? 'Uncategorised'} (${group.length})`
+        )
       );
       header.addEventListener('click', () => this._openSection(i));
       // The viewport owns the scrollbar at the panel's right edge; the rows scroll
@@ -1645,6 +1650,15 @@ export class VaultPanel extends Widget {
     });
     this.node.classList.add('jp-mod-harmonica');
     this._layoutHeights();
+  }
+
+  /**
+   * The spelling shown of each category in use, by its lower case. Of several, the first
+   * in code order, as the server stores it (`_spelling` in service.py).
+   */
+  private _spellings(): Map<string, string> {
+    const used = this._entries.map(e => e.category).sort();
+    return new Map(used.reverse().map(c => [c.toLowerCase(), c]));
   }
 
   // -- harmonica ------------------------------------------------------------

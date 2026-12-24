@@ -95,6 +95,7 @@ _POST = {
     "entries": lambda s, b: s.add(b.get("name"), b.get("fields") or {}),
     "delete": lambda s, b: s.delete(b.get("name")),
     "rename": lambda s, b: s.rename(b.get("name"), b.get("new_name")),
+    "rename-category": lambda s, b: s.rename_category(b.get("old"), b.get("new")),
     "cookies-parse": lambda s, b: s.parse_cookies(b.get("text"), b.get("url")),
     "reveal": _reveal,
     "export": _export,

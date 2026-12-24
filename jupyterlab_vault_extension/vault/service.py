@@ -184,6 +184,13 @@ def _check_fields(fields):
     return clean
 
 
+def _spelling(category, entries):
+    """`category` as `entries` already spell it: letter case does not tell two categories
+    apart. Of several spellings, the first in code order, which the panel shows too."""
+    used = (e.get("category", "") for e in entries)
+    return min((c for c in used if c.lower() == category.lower()), default=category)
+
+
 def _exported(entry):
     """The whole stored entry as an export answers it. `type` is always named, as the
     list names it, so a login entry written before types reads as login."""
@@ -667,6 +674,7 @@ class VaultService:
         def change(entries):
             if any(e["name"] == name for e in entries):
                 raise Conflict(f"an entry named {name!r} already exists")
+            clean["category"] = _spelling(clean.get("category", ""), entries)
             now = store._now()
             entries.append({"name": name, **typed, **{k: clean.get(k, "") for k in FIELDS},
                             "created": now, "updated": now, "used": now})
@@ -693,6 +701,8 @@ class VaultService:
                         clean["url"] = origin
             elif fields.get("cookies"):
                 raise VaultError(f"{name!r} is a login entry; it has no cookies")
+            if "category" in clean:
+                clean["category"] = _spelling(clean["category"], (e for e in entries if e is not entry))
             entry.update(clean)
             now = store._now()
             entry["updated"] = now
@@ -715,6 +725,25 @@ class VaultService:
             entry["updated"] = store._now()
 
         store.update_entries(store.vault_path(), self._dek(), change)
+
+    def rename_category(self, old, new):
+        """One write: every entry of the category `old` under `new`, or, when the write
+        fails, the file as it was. When the two differ in letter case only, `new` is stored
+        as given: this is how a spelling changes. Answers the names and the spelling stored."""
+        for value in (old, new):
+            if not isinstance(value, str) or not value.strip():
+                raise VaultError("a category name cannot be empty")
+        new = _check_fields({"category": new})["category"]
+
+        def change(entries):
+            renamed = [e for e in entries if e.get("category", "").lower() == old.lower()]
+            to = new if new.lower() == old.lower() else _spelling(new, entries)
+            now = store._now()
+            for entry in renamed:
+                entry.update(category=to, updated=now, used=now)
+            return {"renamed": sorted((e["name"] for e in renamed), key=str.lower), "to": to}
+
+        return store.update_entries(store.vault_path(), self._dek(), change)
 
     def parse_cookies(self, text, url=None):
         """What pasted text reads as, for a preview: never a value; writes nothing."""
@@ -914,6 +943,7 @@ class VaultService:
                 if name in names:
                     skipped.append(name)
                     continue
+                fields["category"] = _spelling(fields.get("category", ""), entries)
                 now = store._now()
                 entries.append({"name": name, **{k: fields.get(k, "") for k in FIELDS},
                                 "created": dates.get("created", now), "updated": dates.get("updated", now),

@@ -20,7 +20,7 @@ import time
 import pytest
 
 from jupyterlab_vault_extension import cli, relay
-from jupyterlab_vault_extension.vault import client, handlers, holders, service, totp
+from jupyterlab_vault_extension.vault import client, handlers, holders, service, store, totp
 from jupyterlab_vault_extension.vault import cli as vcli
 from jupyterlab_vault_extension.vault.store import VaultError
 
@@ -556,6 +556,72 @@ def test_rename_category_is_in_the_vault_help_and_its_own(monkeypatch, capsys):
     assert "OLD" in text and "NEW" in text
     assert "--json" in text
     assert "jupyterlab-vault vault rename-category Delaval Work/Delaval" in text
+
+
+def _seed_spellings(ready, **categories):
+    """Entries stored as given, as a vault holds them from before letter case stopped counting."""
+    def change(entries):
+        entries.extend({**entries[0], "name": name, "category": category}
+                       for name, category in categories.items())
+
+    store.update_entries(store.vault_path(), ready._dek(), change)
+
+
+def _categories(ready):
+    return {e["name"]: e["category"] for e in ready.list_entries() if e["name"] != "github/api"}
+
+
+def test_a_category_in_another_letter_case_is_stored_in_the_spelling_in_use(ready, monkeypatch):
+    _seed_spellings(ready, one="Work/X", moved="Other")
+    run(monkeypatch, "vault", "add", "two", "-c", "work/x", stdin="p\n")
+    run(monkeypatch, "vault", "edit", "moved", "-c", "WORK/x")
+    client.Vault().add("three", password="p", category="work/X")
+    # Within one import too: the first item's spelling holds for the second.
+    client.Vault().import_entries([{"name": "four", "category": "work/x"},
+                                   {"name": "five", "category": "New"}, {"name": "six", "category": "new"}])
+    assert _categories(ready) == {"one": "Work/X", "two": "Work/X", "moved": "Work/X", "three": "Work/X",
+                                  "four": "Work/X", "five": "New", "six": "New"}
+
+
+def test_a_category_is_compared_as_a_whole_and_an_entry_alone_in_it_takes_a_new_spelling(ready, monkeypatch):
+    _seed_spellings(ready, one="Work/X")
+    # `Work` is no category here, so the part before "/" has no spelling to follow.
+    run(monkeypatch, "vault", "add", "two", "-c", "work/Y", stdin="p\n")
+    run(monkeypatch, "vault", "add", "three", "-c", "work", stdin="p\n")
+    run(monkeypatch, "vault", "edit", "one", "-c", "WORK/x")
+    assert _categories(ready) == {"one": "WORK/x", "two": "work/Y", "three": "work"}
+
+
+def test_of_two_spellings_in_use_the_first_in_code_order_is_stored(ready, monkeypatch):
+    # The panel shows the same one (panel.ts _spellings). An edit of another field moves nothing.
+    _seed_spellings(ready, a="work/x", b="Work/X", c="work/x")
+    run(monkeypatch, "vault", "add", "new", "-c", "work/x", stdin="p\n")
+    run(monkeypatch, "vault", "edit", "a", "--notes", "n")
+    assert _categories(ready) == {"a": "work/x", "b": "Work/X", "c": "work/x", "new": "Work/X"}
+
+
+def test_list_category_matches_in_any_letter_case(ready, monkeypatch, capsys):
+    _seed_spellings(ready, one="Work/X", two="work/x", other="Work")
+    run(monkeypatch, "vault", "list", "--category", "WORK/x", "--json")
+    assert [e["name"] for e in _one(capsys)["result"]["entries"]] == ["one", "two"]
+
+
+def test_rename_category_changes_the_spelling_on_every_entry_in_one_write(ready, monkeypatch, capsys):
+    # Two spellings: also what a rename of 1.2.27 or older leaves when it stops half way.
+    _seed_spellings(ready, one="Work/X", three="work/x", two="work/x", other="Work")
+    writes, write = [], store._write
+    monkeypatch.setattr(store, "_write", lambda *a: writes.append(a) or write(*a))
+    assert run(monkeypatch, "vault", "rename-category", "work/x", "WORK/X", "--json") == 0
+    assert _one(capsys)["result"] == {"from": "work/x", "to": "WORK/X", "renamed": ["one", "three", "two"]}
+    assert _categories(ready) == {"one": "WORK/X", "two": "WORK/X", "three": "WORK/X", "other": "Work"}
+    assert len(writes) == 1
+
+
+def test_rename_category_into_a_category_in_use_takes_its_spelling_and_says_so(ready, monkeypatch, capsys):
+    _seed_spellings(ready, one="Old", two="Work/X")
+    assert run(monkeypatch, "vault", "rename-category", "OLD", "work/x") == 0
+    assert "renamed 1 entry from OLD to Work/X" in capsys.readouterr().err
+    assert _categories(ready) == {"one": "Work/X", "two": "Work/X"}
 
 
 # --------------------------------------------------------------------------- #

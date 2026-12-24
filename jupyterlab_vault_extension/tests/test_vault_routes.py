@@ -1398,6 +1398,25 @@ def test_generated_passwords_hold_every_character_class():
         assert not set(value) & set("'\"\\` ")
 
 
+async def test_rename_category_answers_the_names_and_the_stored_spelling(jp_fetch, vault_env, entry_clock):
+    await init(jp_fetch)
+    await add(jp_fetch, category="infra")
+    await add(jp_fetch, name="nas/one", category="Home")
+    entry_clock.stamp = "2026-01-02T03:05:06Z"
+    assert await call(jp_fetch, "rename-category", {"old": "INFRA", "new": "home"}) == {
+        "renamed": ["github/api"], "to": "Home"}
+    entries = {e["name"]: e for e in handlers._service._entries()}
+    assert {name: e["category"] for name, e in entries.items()} == {"github/api": "Home", "nas/one": "Home"}
+    assert entries["github/api"]["updated"] == "2026-01-02T03:05:06Z" != entries["nas/one"]["updated"]
+    assert entries["github/api"]["password"] == SECRET
+    for body in ({"old": "", "new": "x"}, {"old": "Home", "new": " "}, {"old": "Home"}, {"old": 1, "new": "x"}):
+        status, answer = await fails_body(jp_fetch, "rename-category", body)
+        assert (status, answer["code"]) == (400, "invalid"), body
+    await call(jp_fetch, "lock")
+    status, answer = await fails_body(jp_fetch, "rename-category", {"old": "Home", "new": "x"})
+    assert (status, answer["code"]) == (423, "locked")
+
+
 async def test_import_adds_new_names_and_reports_skipped(jp_fetch, vault_env):
     await init(jp_fetch)
     await add(jp_fetch)

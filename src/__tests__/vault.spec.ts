@@ -3018,7 +3018,7 @@ describe('VaultPanel', () => {
       expect.any(Function),
       ENTRIES[2],
       ['github/api', 'gitlab/api'],
-      ['infra', 'infra', 'home'],
+      ['infra', 'home'],
       undefined
     );
     expect(api.edit).toHaveBeenCalledWith('nas/ugos', { username: 'k2' });
@@ -3660,6 +3660,72 @@ describe('VaultPanel', () => {
       panel.node.querySelectorAll('.jp-PasskeyVaultPanel-sectionLabel')
     ).map(h => h.textContent);
     expect(headers).toEqual(['banking (1)', 'Uncategorised (1)', 'Work (1)']);
+  });
+
+  it('shows two spellings of a category as one band and offers one of them, the same on every load', async () => {
+    const entries = [
+      { ...ENTRIES[0], name: 'a', category: 'work/x' },
+      { ...ENTRIES[0], name: 'b', category: 'Work/X' },
+      { ...ENTRIES[0], name: 'c', category: 'work' }
+    ];
+    for (const loaded of [entries, [...entries].reverse()]) {
+      const panel = await panelWith(
+        fakeApi({ entries: jest.fn().mockResolvedValue(loaded) })
+      );
+      expect(bands(panel).map(b => b.textContent)).toEqual([
+        '▾work (1)',
+        '▸Work/X (2)'
+      ]);
+      mockEditEntry.mockResolvedValue(null);
+      (
+        panel.node.querySelector('button[title="Add an entry"]') as HTMLElement
+      ).click();
+      await flush();
+      expect([...mockEditEntry.mock.lastCall[3]].sort()).toEqual([
+        'Work/X',
+        'work'
+      ]);
+      // A filter that leaves only the other spelling changes no band's name.
+      const filter = openFilter(panel);
+      filter.value = 'a';
+      filter.dispatchEvent(new Event('input'));
+      expect(bands(panel).map(b => b.textContent)).toContain('▾Work/X (1)');
+      panel.dispose();
+    }
+  });
+
+  it('puts a category typed as Uncategorised in the band of the entries with none', async () => {
+    const panel = await panelWith(
+      fakeApi({
+        entries: jest.fn().mockResolvedValue([
+          { ...ENTRIES[0], category: 'uncategorised' },
+          { ...ENTRIES[1], category: '' }
+        ])
+      })
+    );
+    expect(bands(panel).map(b => b.textContent)).toEqual([
+      '▾uncategorised (2)'
+    ]);
+  });
+
+  it('keeps the open category open when its spelling changes', async () => {
+    const api = fakeApi({
+      entries: jest.fn().mockResolvedValue([
+        { ...ENTRIES[0], category: 'Other' },
+        { ...ENTRIES[1], category: 'work/x' }
+      ])
+    });
+    const panel = await panelWith(api);
+    bands(panel)[1].click();
+    api.entries.mockResolvedValue([
+      { ...ENTRIES[0], category: 'Other' },
+      { ...ENTRIES[1], category: 'Work/X' }
+    ]);
+    await panel.refresh();
+    expect(bands(panel).map(b => b.textContent)).toEqual([
+      '▸Other (1)',
+      '▾Work/X (1)'
+    ]);
   });
 
   it('opens one category at a time from its band, at the list height', async () => {

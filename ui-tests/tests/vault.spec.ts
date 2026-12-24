@@ -1,5 +1,5 @@
 import { expect, test } from '@jupyterlab/galata';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -2027,6 +2027,53 @@ test('the CLI renames a category to one with a slash, and the panel band follows
   await expect(band('Work/Delaval (2)')).toHaveText('Work/Delaval (2)');
   await expect(band('Delaval (2)')).toHaveCount(0);
   await expect(band('Other (1)')).toHaveText('Other (1)');
+});
+
+test('two spellings of a category show one band and one menu item, and a save in another letter case lands there', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  const entries = [
+    { name: 'work/one', category: 'Work/X', password: 'vault-e2e-secret-1Aa' },
+    { name: 'work/two', category: 'Work/X', password: 'vault-e2e-secret-2Bb' }
+  ];
+  expect(await post(page, 'import', { entries })).toBe(200);
+  // The server stores one spelling, so the second one of an older vault is written
+  // into the vault file.
+  const written = spawnSync('python', [
+    '-c',
+    `import sys
+from jupyterlab_vault_extension.vault import store
+path, passphrase = sys.argv[1:]
+doc = store.load(path)
+dek = store.open_data_key(doc, store.unwrap_recovery(doc, passphrase))
+store.update_entries(path, dek, lambda entries: entries[0].update(category="work/x"))`,
+    path.join(VAULT_DIR, 'vault.json'),
+    RECOVERY
+  ]);
+  expect(written.status, String(written.stderr)).toBe(0);
+  const labels = panel(page).locator('.jp-PasskeyVaultPanel-sectionLabel');
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  await expect(labels).toHaveText(['Work/X (2)']);
+
+  await pressAdd(page);
+  const dialog = page.locator('.jp-Dialog');
+  await dialog.getByRole('button', { name: 'Existing categories' }).click();
+  await expect(
+    page.locator('.jp-PasskeyVaultForm-categoryMenu .lm-Menu-itemLabel')
+  ).toHaveText(['Work/X']);
+  await page.keyboard.press('Escape');
+  await dialog.getByLabel('Name', { exact: true }).fill('work/three');
+  await dialog.getByLabel('Password', { exact: true }).fill('vault-e2e-3Cc');
+  await dialog.getByLabel('Category', { exact: true }).fill('WORK/x');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(labels).toHaveText(['Work/X (3)']);
+  // The server stored the spelling in use, not the one typed.
+  const got = await vaultCli('get', 'work/three', '--field', 'category');
+  expect(got.code, got.stderr).toBe(0);
+  expect(got.stdout.trim()).toBe('Work/X');
 });
 
 test('the CLI edits an entry category, and the panel band follows', async ({

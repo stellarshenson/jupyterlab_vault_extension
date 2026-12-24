@@ -274,7 +274,7 @@ def cmd_list(a, vault):
     _unlock_before_read(a, vault)
     entries = vault.list()
     if a.category:
-        entries = [e for e in entries if e["category"] == a.category]
+        entries = [e for e in entries if e["category"].lower() == a.category.lower()]
     _cli._emit(a, "vault list", {"entries": entries})
     if not _cli._json(a):
         for e in entries:
@@ -406,15 +406,15 @@ def cmd_rename(a, vault):
 
 
 def cmd_rename_category(a, vault):
-    names = [e["name"] for e in vault.list() if e["category"] == a.old]
-    for name in names:
-        vault.edit(name, category=a.new)
+    done = vault.rename_category(a.old, a.new)
+    names = done["renamed"]
+    to = done["to"]
     if names:
         _cli._say(f"renamed {len(names)} {'entry' if len(names) == 1 else 'entries'} "
-                  f"from {a.old} to {a.new}")
+                  f"from {a.old} to {to}")
     else:
         _cli._say(f"nothing renamed - no entry has category {a.old}")
-    _cli._emit(a, "vault rename-category", {"from": a.old, "to": a.new, "renamed": names})
+    _cli._emit(a, "vault rename-category", {"from": a.old, "to": to, "renamed": names})
     return 0
 
 
@@ -1528,7 +1528,7 @@ headers. Never a password, a cookie value or a header value.
             examples=("jupyterlab-vault vault list",
                       "jupyterlab-vault vault list --recovery --in-browser",
                       "jupyterlab-vault vault list --category infrastructure --json"))
-    p.add_argument("--category", help="only this category")
+    p.add_argument("--category", help="only this category, in any letter case")
     read_methods(p)
 
     p = add("get", "print one value to stdout (unlocks if needed)", cmd_get,
@@ -1603,7 +1603,9 @@ password: --password and --generate are refused on it, and --cookies on a login 
         p.add_argument("name", help="entry name, such as github/api")
         p.add_argument("-u", "--username", help="the account name")
         p.add_argument("--url", help="where the entry is used")
-        p.add_argument("-c", "--category", help="a group name that list --category filters on")
+        p.add_argument("-c", "--category",
+                       help="a group name that list --category filters on; letter case does not "
+                            "count, and the spelling already in use is stored")
         p.add_argument("--notes", help="free text")
         secret = p.add_mutually_exclusive_group()
         secret.add_argument("--generate", action="store_true", help="generate the password")
@@ -1636,16 +1638,18 @@ with entry-not-found, and the entry's own name with invalid.
     p = add("rename-category", "rename one category on every entry that has it",
             cmd_rename_category,
             description=f"""
-rename one category on every entry that has it: every entry whose category is exactly
-OLD, matched case-sensitively, becomes NEW, and every other field keeps its value. A
-category may contain '/', as Work/Delaval. It prints the count renamed; with no entry in
-OLD, nothing is renamed. OLD and NEW are trimmed, and an empty one is refused with exit
-2 and a usage line.
+rename one category on every entry that has it, in one write: every entry whose whole
+category is OLD, in any letter case, becomes NEW, and every other field keeps its value.
+OLD and NEW that differ in letter case only change the spelling; a NEW that other entries
+already have takes their spelling. A category may contain '/', as Work/Delaval. It prints
+the count renamed; with no entry in OLD, nothing is renamed. OLD and NEW are trimmed, and
+an empty one is refused with exit 2 and a usage line.
 {unlocks_first}
 """,
-            examples=("jupyterlab-vault vault rename-category Delaval Work/Delaval",))
+            examples=("jupyterlab-vault vault rename-category Delaval Work/Delaval",
+                      "jupyterlab-vault vault rename-category work/delaval Work/Delaval"))
     p.add_argument("old", type=category, metavar="OLD",
-                   help="the category to rename, matched exactly and case-sensitively")
+                   help="the category to rename, matched whole and in any letter case")
     p.add_argument("new", type=category, metavar="NEW", help="the new category name")
 
     p = add("rm", "remove an entry", cmd_rm,

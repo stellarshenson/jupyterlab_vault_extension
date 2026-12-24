@@ -551,6 +551,11 @@ class Vault:
     def rename(self, name, new_name):
         self._unlocked(lambda: request("POST", "rename", {"name": name, "new_name": new_name}))
 
+    def rename_category(self, old, new):
+        """Rename a category on every entry that has it, in any letter case; returns
+        {"renamed": [entry names], "to": the spelling stored}."""
+        return self._unlocked(lambda: request("POST", "rename-category", {"old": old, "new": new}))
+
     def delete(self, name):
         self._unlocked(lambda: request("POST", "delete", {"name": name}))
 

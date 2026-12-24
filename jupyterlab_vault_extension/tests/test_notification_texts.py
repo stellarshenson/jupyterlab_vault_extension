@@ -323,15 +323,15 @@ SITES: tuple[Site, ...] = (
     # Vault._stage raises the copy and show notifications of `vault copy`, `vault show`
     # and the Python Vault's copy and show; those two methods supply the message.
     Site(
-        key=f"{VCLIENT}:573",
+        key=f"{VCLIENT}:578",
         kind="cli",
         helper="_stage",
         rows=(
             _cli_row(
                 "Copy **example-entry**", "Copy to clipboard",
-                message=Source(VCLIENT, 582, 'f"Copy **{name}**"'),
-                label_from=Source(VCLIENT, 582, '"Copy to clipboard"'),
-                caller=Source(VCLIENT, 582, "self._stage("),
+                message=Source(VCLIENT, 587, 'f"Copy **{name}**"'),
+                label_from=Source(VCLIENT, 587, '"Copy to clipboard"'),
+                caller=Source(VCLIENT, 587, "self._stage("),
                 origin="literal in Vault.copy, passed to Vault._stage; name is the entry "
                        "name; sample example-entry",
                 verb="Copy", obj="example-entry", entry_name=True,
@@ -339,9 +339,9 @@ SITES: tuple[Site, ...] = (
             ),
             _cli_row(
                 "Show **example-entry**", "Show",
-                message=Source(VCLIENT, 586, 'f"Show **{name}**"'),
-                label_from=Source(VCLIENT, 586, '"Show"'),
-                caller=Source(VCLIENT, 586, "self._stage("),
+                message=Source(VCLIENT, 591, 'f"Show **{name}**"'),
+                label_from=Source(VCLIENT, 591, '"Show"'),
+                caller=Source(VCLIENT, 591, "self._stage("),
                 origin="literal in Vault.show, passed to Vault._stage; name is the entry "
                        "name; sample example-entry",
                 verb="Show", obj="example-entry", entry_name=True,
@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:317",
+        key=f"{PANEL_TS}:318",
         kind="page",
         helper="",
         rows=(
@@ -463,19 +463,19 @@ SITES: tuple[Site, ...] = (
                 label_from=None,
                 caller=Source(PLUGIN_TS, 414, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 800, 770, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 910, 892,
+            _panel_row("Vault created", "created", "Vault", 825, 795, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 935, 917,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 911, 892, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 936, 917, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 938, 924, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 968, 944,
+                       "authenticator app", 963, 949, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 993, 969,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 995, 979, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2410, 2407, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 1020, 1004, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2452, 2449, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2432, 2429, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2453, 2450,
+                       "authenticator app", 2474, 2471, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2495, 2492,
                        "remove("),
             Row(
                 text="Copied example-entry",
@@ -483,10 +483,10 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="copied", obj="example-entry",
                 origin="template literal passed as done toward _act, which passes it "
                        "to raiseSuccessToast",
-                message=Source(PANEL_TS, 1113, "`Copied ${entry.name}`"),
+                message=Source(PANEL_TS, 1138, "`Copied ${entry.name}`"),
                 label_from=None,
                 samples=(("entry.name", "example-entry"),),
-                caller=Source(PANEL_TS, 1100, "this._act("),
+                caller=Source(PANEL_TS, 1125, "this._act("),
             ),
         ),
     ),
@@ -966,7 +966,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:317")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:318")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)
