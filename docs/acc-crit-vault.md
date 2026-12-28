@@ -3828,3 +3828,564 @@ Old-name compatibility: the helper aliases, the one-time migration from jupyterl
   - log: 2026-12-09T19:22:32Z @kj reopened: reopened to close on the implemented warning
   - log: 2026-12-09T19:22:33Z @kj closed
 
+## Authentication part `AUTH`
+
+The Authentication part of the extension: three bridges in one auth module inside the Jupyter server, served on same-origin routes with the renewal loop and the vault.
+
+- log: 2026-12-27T14:53:40Z @kj category created
+
+- [x] `ACC-AUTH-468-AUTH-PART` **Authentication part** - CRITICAL; The extension has one Authentication part holding the AWS Authentication Bridge, the Generic SAML bridge and the Generic OAuth bridge, reachable from the skill, the vault panel authentication button and JupyterLab commands; docs/assets/auth-panel.html is the attachment.
+  - evidence: test_auth_skill.py test_shipped_skill_names_the_cli_tab_commands_and_routes, src/__tests__/auth.spec.ts authentication button and four commands, test_auth_page.py test_auth_page_serves_to_a_session_cookie and ui-tests/tests/auth.spec.ts ACC-AUTHUI-484/485/495 reach one Authentication part from skill, authentication button and palette; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - attachment: assets/auth-panel.html sha256:838e6f548618c7f0 edited:2026-12-27T21:21:48Z
+  - test: Open the chooser from the authentication button and Open authentication, each bridge from its palette command, and run jupyterlab-vault auth profiles; assert all reach the one Authentication part.
+  - test-tags: E2E, FUNCTIONAL
+  - mechanism: 2026-12-27T14:53:40Z @kj One auth module inside jupyterlab_vault_extension owns the three bridges, their routes, state helpers and the renewal loop; no separate bridge process exists.
+  - log: 2026-12-27T14:53:40Z @kj added
+  - log: 2026-12-27T14:54:09Z @kj attached assets/auth-panel.html sha256:87a341bfad4a2a0f
+  - log: 2026-12-27T20:52:18Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T20:53:50Z @kj edited evidence "test_auth_page.py test_auth_page_serves_to_a_session_cookie and ui-tests/tests/auth.spec.ts ACC-AUTHUI-484/485/495 plus src/__tests__/auth.spec.ts key button and four commands reach one Authentication part from skill, key button and palette; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "test_auth_skill.py test_shipped_skill_names_the_cli_tab_commands_and_routes, src/__tests__/auth.spec.ts key button and four commands, test_auth_page.py test_auth_page_serves_to_a_session_cookie and ui-tests/tests/auth.spec.ts ACC-AUTHUI-484/485/495 reach one Authentication part from skill, key button and palette; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:15:25Z @kj refreshed attachment assets/auth-panel.html sha256:87a341bfad4a2a0f -> sha256:a6d3c34f04532373
+  - log: 2026-12-27T21:26:58Z @kj amended text "The extension has one Authentication part holding the AWS Authentication Bridge, the Generic SAML bridge and the Generic OAuth bridge, reachable from the skill, the vault panel key button and JupyterLab commands; docs/assets/auth-panel.html is the attachment." -> "The extension has one Authentication part holding the AWS Authentication Bridge, the Generic SAML bridge and the Generic OAuth bridge, reachable from the skill, the vault panel authentication button and JupyterLab commands; docs/assets/auth-panel.html is the attachment."
+  - log: 2026-12-27T21:27:06Z @kj edited test "Open the chooser from the key button and Open authentication, each bridge from its palette command, and run jupyterlab-vault auth profiles; assert all reach the one Authentication part." -> "Open the chooser from the authentication button and Open authentication, each bridge from its palette command, and run jupyterlab-vault auth profiles; assert all reach the one Authentication part."
+  - log: 2026-12-27T21:27:07Z @kj edited evidence "test_auth_skill.py test_shipped_skill_names_the_cli_tab_commands_and_routes, src/__tests__/auth.spec.ts key button and four commands, test_auth_page.py test_auth_page_serves_to_a_session_cookie and ui-tests/tests/auth.spec.ts ACC-AUTHUI-484/485/495 reach one Authentication part from skill, key button and palette; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "test_auth_skill.py test_shipped_skill_names_the_cli_tab_commands_and_routes, src/__tests__/auth.spec.ts authentication button and four commands, test_auth_page.py test_auth_page_serves_to_a_session_cookie and ui-tests/tests/auth.spec.ts ACC-AUTHUI-484/485/495 reach one Authentication part from skill, authentication button and palette; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:27:12Z @kj refreshed attachment assets/auth-panel.html sha256:a6d3c34f04532373 -> sha256:838e6f548618c7f0
+- [x] `ACC-AUTH-469-AUTH-MODULE` **One auth module** - HIGH; AWS profiles and sign-in, the SAML and OAuth relay, the token route and the renewal loop live in one auth module of jupyterlab_vault_extension loaded with the Jupyter server.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_shared_helpers_are_imported_from_the_extension asserts bridge, azlogin and handlers live in the jupyterlab_vault_extension.auth package; test_auth_relay_engine.py imports relay from the same package; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Import the installed package and list modules under jupyterlab_vault_extension; assert profiles, relay, token and renewal import from one auth module.
+  - test-tags: UNIT
+  - log: 2026-12-27T14:53:41Z @kj added
+  - log: 2026-12-27T20:53:23Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-470-AUTH-ROUTE` **Route prefix** - HIGH; Every auth route answers under /jupyterlab-vault-extension/auth/ on the Jupyter server origin, using the existing Jupyter session cookie for authentication.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_route_prefix_and_session_cookie requests /jupyterlab-vault-extension/auth/profiles with server token and session cookie and asserts 200; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Start the test server and request /jupyterlab-vault-extension/auth/profiles with the session cookie; assert 200 and the route prefix.
+  - test-tags: INTEGRATION
+  - mechanism: 2026-12-27T14:53:41Z @kj Auth routes register on the Jupyter server base_url beside the vault handlers; pages and bookmarklets call the same origin.
+  - log: 2026-12-27T14:53:41Z @kj added
+  - log: 2026-12-27T20:53:23Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-471-AUTH-AUTHN` **Jupyter authentication** - CRITICAL; Every auth route requires a valid Jupyter session cookie or server token and answers 403 to an unauthenticated request, with no route exempt.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_every_auth_route_needs_jupyter_authentication requests every auth route with no cookie and no token and asserts 403; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Request every /jupyterlab-vault-extension/auth/ route with no session cookie and no token; assert 403 for each.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:42Z @kj added
+  - log: 2026-12-27T20:53:19Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-472-AUTH-XSRF` **XSRF on auth POST** - CRITICAL; Every auth POST requires the XSRF token from the _xsrf cookie and answers 403 when the token is missing or wrong, without changing state.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_xsrf_missing_or_wrong_is_403_without_state_change posts every auth POST with missing and wrong X-XSRFToken and asserts 403 and unchanged state; test_auth_relay_routes.py test_relay_new_post_routes_require_xsrf_and_json_content_type; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: POST to every auth POST route with the session cookie, once with no X-XSRFToken and once with a wrong token; assert 403 and unchanged state.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:42Z @kj added
+  - log: 2026-12-27T20:53:19Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-473-AUTH-JSON` **JSON content guard** - HIGH; Every auth POST requires Content-Type application/json and answers 403 to a form, plain-text or missing content type, so no simple cross-site form changes state.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_post_content_type_guard_is_403_without_state_change posts every auth POST as text/plain, form-urlencoded and no content type and asserts 403 and unchanged state; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: POST a synthetic payload to every auth POST route as text/plain, application/x-www-form-urlencoded and with no content type; assert 403 and unchanged state.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:42Z @kj added
+  - log: 2026-12-27T20:53:24Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-474-AUTH-TOKEN` **Token route guard** - CRITICAL; The auth token route requires header X-AWS-Bridge-Token: 1 and answers 403 without it, returning no secret material.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_token_route_requires_the_bridge_header gets auth token with no header and X-AWS-Bridge-Token values 0, 2, true and empty and asserts 403 and no secret in answers; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: GET the auth token route with no header and with X-AWS-Bridge-Token: 2 for a cached synthetic profile; assert 403 and no secret in either answer.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:43Z @kj added
+  - log: 2026-12-27T20:53:19Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-475-AUTH-RENEW` **Renewal loop** - HIGH; The renewal loop runs inside the Jupyter server with the extension, checks every 60 s, and renews eligible portal profiles whose credentials end within 17 minutes.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_renewal.py test_renewal_callback_starts_with_extension_and_stops asserts a running 60 s callback, test_renewal_tick_renews_profile_expiring_in_15_minutes and test_renewal_tick_uses_the_17_minute_window assert the 17 minute window; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Start the test server with an auto-renew portal profile and stored token expiring in 15 minutes; assert the loop renews it on the first 60 s tick.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - mechanism: 2026-12-27T14:53:43Z @kj The renewal loop runs inside the Jupyter server with the extension, so it starts and stops with the lab; no detached bridge process.
+  - log: 2026-12-27T14:53:43Z @kj added
+  - log: 2026-12-27T20:53:24Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-476-AUTH-STATE` **State directory modes** - MEDIUM; Auth state, cache and logs live under ~/.cache/aws-authentication with directories mode 0700 and files mode 0600; AWS_LOGIN_BRIDGE_DATA_DIR overrides the directory.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_state_dirs_and_files_are_owner_only_and_data_dir_overrides asserts 0700 state dirs, 0600 state, cache, log and usage files, and AWS_LOGIN_BRIDGE_DATA_DIR override; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run configure, a cache write and a log line in a temporary HOME; assert 0700 directories and 0600 files; repeat with AWS_LOGIN_BRIDGE_DATA_DIR set to a second path.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:53:43Z @kj added
+  - log: 2026-12-27T20:53:41Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-477-AUTH-VAULT` **Vault entries via VaultService** - CRITICAL; Auth writes the portal entries aws-session/<profile>, aws-session-token/<profile>, aws-sso-token/<profile> and aws-sso-refresh/<profile> and reads static aws/<vault_service> through the existing VaultService.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_portal_sign_in_auto_renew_and_static_read_write_vault_entries asserts VaultService lists aws-session/portal, aws-session-token/portal, aws-sso-token/portal, aws-sso-refresh/portal and aws/static/svc; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Sign in a synthetic portal profile, approve auto-renew and load a static profile with a vault entry; assert VaultService lists all five entry names.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:44Z @kj added
+  - log: 2026-12-27T20:53:20Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-478-AUTH-LOCK` **Locked vault waits** - HIGH; A locked vault raises the existing passkey:vault-unlock notification and the auth call waits for the click before reading or writing vault entries.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_locked_vault_sign_in_raises_unlock_and_completes_after_press locks the vault, asserts passkey:vault-unlock raised and sign-in completes after unlock; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Lock the vault, call the auth sign-in route, and assert one passkey:vault-unlock notification raised and the request completes after unlock.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:44Z @kj added
+  - log: 2026-12-27T20:53:24Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-479-AUTH-RELAY` **Shared relay engine** - HIGH; The generic SAML bridge and generic OAuth bridge are two views over one relay engine that owns sign-in addresses, waiting, bookmarklet delivery and answer validation.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_both_views_run_on_one_engine and test_auth_relay_routes.py test_relay_views_share_the_same_engine_functions assert SAML and OAuth use one relay engine for address, wait, validation and delivery; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Trace the SAML and OAuth routes and views; assert both call the same relay functions for address, wait, validation and delivery.
+  - test-tags: UNIT, INTEGRATION
+  - mechanism: 2026-12-27T14:53:44Z @kj One relay engine serves both generic bridges; each view supplies only field labels, answer format and delivery target.
+  - log: 2026-12-27T14:53:44Z @kj added
+  - log: 2026-12-27T20:53:25Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-480-AUTH-HELPERS` **Shared helpers** - HIGH; Auth routes register beside the existing vault handlers, share routes.json_body and VaultService, reuse the vault client unlock wait and existing CLI helpers, with one definition of each route and state rule.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_shared_helpers_are_imported_from_the_extension asserts handlers.json_body is routes.json_body, client._cli is cli, ROUTES is one route table and bridge owns _data_dir and _select_state_location; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Import and grep the auth module; assert it imports routes.json_body, VaultService, the vault client unlock wait and cli helpers, and defines one route table and state path helper.
+  - test-tags: UNIT
+  - log: 2026-12-27T14:53:45Z @kj added
+  - log: 2026-12-27T20:53:25Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-481-AUTH-DESLOP` **Old servers removed** - HIGH; The standalone ThreadingHTTPServer on port 8765, the relay's ephemeral server and the /proxy/8765 page leave the product; only the Jupyter server serves auth routes.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_no_http_server_symbols_or_forever_loop_in_auth_package, test_auth_page.py test_auth_page_has_no_standalone_server_symbols and test_auth_skill.py test_shipped_skill_folder_has_no_source_or_old_server_code assert no ThreadingHTTPServer, http.server, ephemeral relay server, 8765 or /proxy/ remains; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Inspect the installed extension and skill packages; assert no ThreadingHTTPServer or ephemeral relay server remains and no route or page under /proxy/8765 exists.
+  - test-tags: UNIT
+  - log: 2026-12-27T14:53:45Z @kj added
+  - log: 2026-12-27T20:53:26Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-482-AUTH-COMPAT` **Back-compatible data** - CRITICAL; Existing AWS profiles, ~/.aws/config, bridge state, cache, vault entries, refresh bundles, ~/.aws/credentials, __group_colours__ overrides and credential_process lines keep working without reconfiguration or migration.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_back_compatible_legacy_data_reads_in_place starts with legacy ~/.aws config, credentials, state, cache, vault entry, refresh bundle and __group_colours__ and asserts profiles, colours, token and bundle read unchanged; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Start the extension server against a temporary HOME holding the legacy layout; assert profiles, group colours, cached state, vault entries, refresh bundles and credential_process lines read unchanged.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:46Z @kj added
+  - log: 2026-12-27T20:53:20Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-483-AUTH-MIGRATE` **Legacy paths and migrate** - MEDIUM; While legacy regular data exists and no ~/.cache/aws-authentication state exists, auth uses the legacy paths in place; migrate moves the files only on explicit command.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_legacy_paths_used_in_place_then_migrate_moves_bytes reads legacy paths in place, then bridge.migrate_legacy_data moves three files with bytes kept; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: With legacy state, cache and log in a temporary HOME, call profiles then migrate through the aws-login-bridge alias; assert in-place reads then moved files with bytes kept.
+  - test-tags: INTEGRATION, UNIT
+  - log: 2026-12-27T14:53:46Z @kj added
+  - log: 2026-12-27T20:53:41Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-544-IDLE-OFF` **Bridge turns off after ten minutes idle** - MEDIUM; The authentication bridge turns off after 10 minutes without use when the Authentication tab is not open: the renewal loop stops and active relay sign-ins are cleared; opening the Authentication tab or any auth route request starts it again
+  - evidence: test_auth_idle.py 5 tests; pytest auth 136 passed; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641 passed 0 skipped, Jest 738, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP
+  - test: Set the last activity ten minutes back and sweep: assert the renewal loop stopped and an active relay session is cleared; fetch an auth route and assert the loop runs again
+  - test-tags: UNIT
+  - mechanism: 2026-12-27T22:09:27Z @kj Every authenticated auth route request refreshes the last activity time and wakes a bridge turned off by idle; the renewal tick turns the bridge off once 10 minutes pass with no request, which only happens while the tab is closed
+  - log: 2026-12-27T22:09:27Z @kj added
+  - log: 2026-12-27T22:17:43Z @kj closed: verified
+  - log: 2026-12-27T23:41:37Z @kj edited evidence "new test_auth_idle.py 5 idle tests; pytest idle/renewal/routes 43 passed; skill/CLI/idle/renewal 38 passed; Jest 738 passed; Galata auth.spec 22 passed; full gate wf_21ff2a63-e11 pytest 1635, Galata 110, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "test_auth_idle.py 5 tests; pytest auth 136 passed; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641 passed 0 skipped, Jest 738, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP"
+- [x] `ACC-AUTH-545-IMPORT-COLORTERM` **Extension import leaves COLORTERM unset** - MEDIUM; Importing jupyterlab_vault_extension.auth.handlers does not set COLORTERM; a subprocess without COLORTERM keeps it unset after import
+  - evidence: test_importing_auth_does_not_set_colorterm imports auth.handlers in a subprocess without COLORTERM and asserts it stays unset; repo, installed package and both home azlogin copies contain no COLORTERM; gate wf_702fceb0-a02 pytest 1643 passed 0 skipped, Jest 738 passed, Galata 110 passed, baseline 697 passed; review wf_802e8dba-fc4 SHIP
+  - test: Import auth.handlers in a python subprocess with COLORTERM removed from the environment and assert COLORTERM stays unset
+  - test-tags: UNIT
+  - mechanism: 2026-12-28T00:17:51Z @kj auth/azlogin.py is imported when the server loads the extension and terminal children inherit the server environment, so the module mutates no environment variable
+  - log: 2026-12-28T00:17:51Z @kj added
+  - log: 2026-12-28T01:03:17Z @kj closed: verified in final gate and adversarial review SHIP
+
+## Authentication UI `AUTHUI`
+
+The vault panel authentication button, the Authentication tab chooser, the three bridge views and the Authentication palette commands.
+
+- log: 2026-12-27T14:53:46Z @kj category created
+- log: 2026-12-27T21:27:10Z @kj description "The vault panel key button, the Authentication tab chooser, the three bridge views and the Authentication palette commands." -> "The vault panel authentication button, the Authentication tab chooser, the three bridge views and the Authentication palette commands."
+
+- [x] `ACC-AUTHUI-484-AUTHUI-KEY` **Authentication button placement** - HIGH; The VAULT panel header holds an authentication button with a shield-with-checkmark icon painted in the same colour as the other header icons, title Open authentication, in the order +, authentication, lock, filter, refresh, settings.
+  - evidence: Jest 737 passed, Galata auth.spec 22 passed; auth.spec.ts asserts shield path, jp-icon3 and computed fill equal to Refresh icon and --jp-inverse-layout-color3; ACC-AUTHUI-484-AUTHUI-KEY checks order, six 24x24 buttons; full gate wf_21ff2a63-e11 pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open the vault panel in Galata; assert the header button order and titles, the shield-with-checkmark path, its computed fill equal to the sibling Refresh icon and to --jp-inverse-layout-color3, and all six header buttons 24x24.
+  - test-tags: E2E
+  - mechanism: 2026-12-27T21:26:58Z @kj The authentication button sits in the existing VAULT panel header between + and lock.
+  - log: 2026-12-27T14:53:46Z @kj added
+  - log: 2026-12-27T20:53:26Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T21:15:10Z @kj amended text "The VAULT panel header holds an outlined brand-colour key button, with a horizontal strong key icon and title Open authentication, in the order +, key, lock, filter, refresh, settings." -> "The VAULT panel header holds a key button styled like the other header icon buttons (neutral icon colour, transparent background, no outline at rest), with a horizontal strong key icon and title Open authentication, in the order +, key, lock, filter, refresh, settings."
+  - log: 2026-12-27T21:15:16Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-484-AUTHUI-KEY asserts header button order +, key, lock, filter, refresh, settings, horizontal key icon, stroke-width 2.6 and brand outline; src/__tests__/auth.spec.ts key button tests; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "Jest 737 passed (auth.spec.ts: key className equals Refresh class, base.css has no authButton rule); Galata auth.spec 22 passed (ACC-AUTHUI-484-AUTHUI-KEY: key color/boxShadow/borderColor/backgroundColor equal sibling Refresh, boxShadow none, background transparent, geometry and six 24x24 buttons); full gate wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:16:05Z @kj edited test "Open the vault panel in Galata; assert the header button titles and DOM order, the key icon wider than tall with stroke-width 2.6, and its brand-colour outline." -> "Open the vault panel in Galata; assert the header button titles and DOM order, the key icon wider than tall with stroke-width 2.6, the key button computed style equal to the sibling Refresh button, and all six header buttons 24x24."
+  - log: 2026-12-27T21:16:06Z @kj edited evidence "Jest 737 passed (auth.spec.ts: key className equals Refresh class, base.css has no authButton rule); Galata auth.spec 22 passed (ACC-AUTHUI-484-AUTHUI-KEY: key color/boxShadow/borderColor/backgroundColor equal sibling Refresh, boxShadow none, background transparent, geometry and six 24x24 buttons); full gate wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697; review wf_c5b29ae8-d42 SHIP" -> "Jest 737 passed, Galata auth.spec 22 passed; auth.spec.ts key className equals Refresh class, base.css has no authButton rule; ACC-AUTHUI-484-AUTHUI-KEY checks key color/boxShadow/borderColor/backgroundColor equal Refresh, boxShadow none, background transparent, geometry, six 24x24 buttons; full gate wf_21ff2a63-e11 pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:26:53Z @kj amended title "Key button placement" -> "Authentication button placement"; text "The VAULT panel header holds a key button styled like the other header icon buttons (neutral icon colour, transparent background, no outline at rest), with a horizontal strong key icon and title Open authentication, in the order +, key, lock, filter, refresh, settings." -> "The VAULT panel header holds an authentication button with a shield-with-checkmark icon painted in the same colour as the other header icons, title Open authentication, in the order +, authentication, lock, filter, refresh, settings."
+  - log: 2026-12-27T21:26:55Z @kj edited test "Open the vault panel in Galata; assert the header button titles and DOM order, the key icon wider than tall with stroke-width 2.6, the key button computed style equal to the sibling Refresh button, and all six header buttons 24x24." -> "Open the vault panel in Galata; assert the header button order and titles, the shield-with-checkmark path, its computed fill equal to the sibling Refresh icon and to --jp-inverse-layout-color3, and all six header buttons 24x24."
+  - log: 2026-12-27T21:26:56Z @kj edited evidence "Jest 737 passed, Galata auth.spec 22 passed; auth.spec.ts key className equals Refresh class, base.css has no authButton rule; ACC-AUTHUI-484-AUTHUI-KEY checks key color/boxShadow/borderColor/backgroundColor equal Refresh, boxShadow none, background transparent, geometry, six 24x24 buttons; full gate wf_21ff2a63-e11 pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "Jest 737 passed, Galata auth.spec 22 passed; auth.spec.ts asserts shield path, jp-icon3 and computed fill equal to Refresh icon and --jp-inverse-layout-color3; ACC-AUTHUI-484-AUTHUI-KEY checks order, six 24x24 buttons; full gate wf_21ff2a63-e11 pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:26:58Z @kj mechanism updated "2026-12-27T14:53:46Z @kj The key button sits in the existing VAULT panel header between + and lock." -> "The authentication button sits in the existing VAULT panel header between + and lock."
+- [x] `ACC-AUTHUI-485-AUTHUI-OPEN` **Authentication button opens chooser** - HIGH; Pressing the authentication button opens the main-area Authentication tab at the chooser, showing Choose a bridge above the three bridge cards, and makes it the current tab so the current-tab bar moves to it from the previous tab.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-486-AUTHUI-REUSE assert the Authentication tab has jp-mod-current, no other main-area tab has it, and the iframe takes focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP
+  - test: Click the authentication button in the Galata vault panel; assert the Authentication tab opens with Choose a bridge and three cards, has jp-mod-current, and no other main-area tab has it.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:47Z @kj added
+  - log: 2026-12-27T20:53:26Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T21:27:07Z @kj amended text "Pressing the key button opens the main-area Authentication tab at the chooser, showing Choose a bridge above the three bridge cards." -> "Pressing the authentication button opens the main-area Authentication tab at the chooser, showing Choose a bridge above the three bridge cards."
+  - log: 2026-12-27T21:27:08Z @kj edited test "Click the key button in the Galata vault panel; assert the Authentication tab opens with Choose a bridge and three cards." -> "Click the authentication button in the Galata vault panel; assert the Authentication tab opens with Choose a bridge and three cards."
+  - log: 2026-12-27T21:27:08Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-488-AUTHUI-CHOOSER click the key button and assert one Authentication tab with Choose a bridge and three cards; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-488-AUTHUI-CHOOSER click the authentication button and assert one Authentication tab with Choose a bridge and three cards; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:35:14Z @kj amended title "Key opens chooser" -> "Authentication button opens chooser"
+  - log: 2026-12-27T21:53:44Z @kj amended text "Pressing the authentication button opens the main-area Authentication tab at the chooser, showing Choose a bridge above the three bridge cards." -> "Pressing the authentication button opens the main-area Authentication tab at the chooser, showing Choose a bridge above the three bridge cards, and makes it the current tab so the current-tab bar moves to it from the previous tab."
+  - log: 2026-12-27T21:53:45Z @kj edited test "Click the authentication button in the Galata vault panel; assert the Authentication tab opens with Choose a bridge and three cards." -> "Click the authentication button in the Galata vault panel; assert the Authentication tab opens with Choose a bridge and three cards, has jp-mod-current, and no other main-area tab has it."
+  - log: 2026-12-27T21:58:07Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-488-AUTHUI-CHOOSER click the authentication button and assert one Authentication tab with Choose a bridge and three cards; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485 asserts Authentication tab jp-mod-current, no other main-area tab, and iframe keyboard focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; lint clean; wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T21:58:14Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485 asserts Authentication tab jp-mod-current, no other main-area tab, and iframe keyboard focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; lint clean; wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN asserts Authentication tab jp-mod-current, no other main-area tab, and iframe keyboard focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; lint clean; wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+  - log: 2026-12-27T23:41:36Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN asserts Authentication tab jp-mod-current, no other main-area tab, and iframe keyboard focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; lint clean; wf_21ff2a63-e11 pytest 1635, Jest 737, Galata 110, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485 and ACC-AUTHUI-486 assert the Authentication tab has jp-mod-current, no other main-area tab has it, and the iframe takes focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP"
+  - log: 2026-12-27T23:41:59Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485 and ACC-AUTHUI-486 assert the Authentication tab has jp-mod-current, no other main-area tab has it, and the iframe takes focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-486-AUTHUI-REUSE assert the Authentication tab has jp-mod-current, no other main-area tab has it, and the iframe takes focus; DEF-AUTHUI-160-TAB-BAR; Jest 738 passed; Galata auth.spec 22 passed; gate wf_81fea268-77f pytest 1641, Galata 110, baseline 697 passed; review wf_f271776b-612 SHIP"
+- [x] `ACC-AUTHUI-486-AUTHUI-REUSE` **Single tab reused** - MEDIUM; When the Authentication tab is already open, the authentication button and the Open authentication command activate that tab instead of opening a second tab.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-486-AUTHUI-REUSE asserts repeated authentication button clicks and Open authentication keep one active Authentication tab; src/__tests__/auth.spec.ts reuses the single widget; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Click the authentication button twice and run Open authentication in Galata; assert exactly one Authentication tab remains and it is active.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:47Z @kj added
+  - log: 2026-12-27T20:53:41Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T21:27:09Z @kj amended text "When the Authentication tab is already open, the key button and the Open authentication command activate that tab instead of opening a second tab." -> "When the Authentication tab is already open, the authentication button and the Open authentication command activate that tab instead of opening a second tab."
+  - log: 2026-12-27T21:27:09Z @kj edited test "Click the key button twice and run Open authentication in Galata; assert exactly one Authentication tab remains and it is active." -> "Click the authentication button twice and run Open authentication in Galata; assert exactly one Authentication tab remains and it is active."
+  - log: 2026-12-27T21:27:09Z @kj edited evidence "ui-tests/tests/auth.spec.ts ACC-AUTHUI-486-AUTHUI-REUSE asserts repeated key clicks and Open authentication keep one active Authentication tab; src/__tests__/auth.spec.ts reuses the single widget; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "ui-tests/tests/auth.spec.ts ACC-AUTHUI-486-AUTHUI-REUSE asserts repeated authentication button clicks and Open authentication keep one active Authentication tab; src/__tests__/auth.spec.ts reuses the single widget; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+- [x] `ACC-AUTHUI-487-AUTHUI-SURFACE` **No new panel** - HIGH; The vault panel keeps its entries and header buttons, and the Authentication tab adds no second sidebar panel and no activity-bar icon.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-487-AUTHUI-SURFACE asserts the vault panel keeps entries and header buttons and no Authentication sidebar tab or activity icon appears; src/__tests__/auth.spec.ts adds no sidebar panel test; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: In Galata open the Authentication tab; assert the vault panel keeps its entries and buttons and the shell has no Authentication sidebar tab or activity-bar icon.
+  - test-tags: E2E, UNIT
+  - log: 2026-12-27T14:53:48Z @kj added
+  - log: 2026-12-27T20:53:27Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-488-AUTHUI-CHOOSER` **Chooser three cards** - HIGH; The chooser shows the title Choose a bridge and three cards: AWS Authentication Bridge, Generic SAML bridge and Generic OAuth bridge, each with Open and a status line.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-485/488 asserts Choose a bridge with AWS Authentication Bridge, Generic SAML bridge and Generic OAuth bridge cards each with Open and a status line; test_auth_page.py test_auth_page_chooser_cards_sidebar_and_bridge_labels; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open the Authentication chooser in Galata; assert the three card names, their Open buttons and a status line on each.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:48Z @kj added
+  - log: 2026-12-27T20:53:27Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-489-AUTHUI-CARD` **Card opens bridge** - HIGH; Each chooser card's Open action opens the chosen bridge view in the same Authentication tab.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-489-AUTHUI-CARD clicks each card Open and asserts the same Authentication tab shows the chosen bridge view; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: For each chooser card, run Open authentication and click Open; assert the same Authentication tab shows the chosen bridge view.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:48Z @kj added
+  - log: 2026-12-27T20:53:28Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-490-AUTHUI-SIDEBAR` **Bridge sidebar** - HIGH; Every bridge view has a sidebar listing AWS bridge, Generic SAML bridge and Generic OAuth bridge, a CONFIG link, the current bridge selected, and AWS profile groups under AWS bridge only.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-490-AUTHUI-SIDEBAR asserts three sidebar rows, CONFIG link, selected row and groups under AWS bridge only; test_auth_page.py test_auth_page_chooser_cards_sidebar_and_bridge_labels; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open each bridge view in Galata with three sample groups; assert three sidebar rows, a CONFIG link, the selected row and groups under AWS bridge only.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:49Z @kj added
+  - log: 2026-12-27T20:53:28Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-491-AUTHUI-MASTER` **AWS master view** - HIGH; The AWS bridge master view shows band titles Profile, Authentication method, Session and How to sign in, with rows Account, Role, Region, Best method, Fallback, Session, Credentials, Renewal, Token and Auto-renew.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-491-AUTHUI-MASTER asserts the AWS master view shows bands Profile, Authentication method, Session, How to sign in and rows Account, Role, Region, Best method, Fallback, Session, Credentials, Renewal, Token, Auto-renew; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Select a signed-in portal profile in Galata; assert the master view band titles and row labels match the mockup.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:49Z @kj added
+  - log: 2026-12-27T20:53:29Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-492-AUTHUI-EMPTY` **No profiles empty state** - MEDIUM; With no AWS profiles configured, the chooser still shows all three cards and the AWS bridge page shows an empty state naming CONFIG to add a profile.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-492-AUTHUI-EMPTY starts with empty HOME and asserts three chooser cards, AWS empty state No profiles yet and Open CONFIG in the footer to add a profile; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Start the test server with an empty HOME; open the chooser and assert three cards, then open AWS bridge and assert No profiles yet and Open CONFIG in the footer to add a profile.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:53:50Z @kj added
+  - log: 2026-12-27T20:53:42Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-493-AUTHUI-SAML` **SAML bridge view** - HIGH; The Generic SAML bridge view shows a Sign-in address field with Sign in, the Sign-in to lab bookmarklet with Copy, the 2. Paste the answer section with Deliver, and a status line.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-493-AUTHUI-SAML asserts Sign-in address, Sign in, Sign-in to lab, Copy, 2. Paste the answer, Deliver and a status line in the Generic SAML bridge; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open the Generic SAML bridge in Galata; assert the Sign-in address field, Sign in, Sign-in to lab, Copy, 2. Paste the answer, Deliver and a status line.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:50Z @kj added
+  - log: 2026-12-27T20:53:29Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-494-AUTHUI-OAUTH` **OAuth bridge view** - HIGH; The Generic OAuth bridge view shows a Sign-in address field with Sign in, the Sign-in to lab bookmarklet with Copy, the 2. Paste the answer section with Deliver, a status line and a Delivered marker after delivery.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-494-AUTHUI-OAUTH and ACC-OAUTH-528-OAUTH-PASTE assert the OAuth address field, Sign in, bookmarklet, Copy, paste section, Deliver, status Answer delivered. Continue in the terminal. and Delivered; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open the Generic OAuth bridge in Galata and deliver a synthetic answer; assert the address field, Sign in, Sign-in to lab, Copy, 2. Paste the answer, Deliver, status 'Answer delivered. Continue in the terminal.' and 'Delivered'.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:50Z @kj added
+  - log: 2026-12-27T20:53:29Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-495-AUTHUI-PALETTE` **Palette commands** - HIGH; The command palette category Authentication holds Open authentication, Open AWS bridge, Open SAML bridge and Open OAuth bridge; Open authentication opens the chooser and the other three open their bridge views.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-495/543 asserts palette category Authentication lists Open authentication, Open AWS bridge, Open SAML bridge and Open OAuth bridge and each opens its view; src/__tests__/auth.spec.ts registers the four commands; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Filter the palette for Authentication in Galata; assert the four labels under Authentication and that each command opens the chooser or its named bridge view.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:51Z @kj added
+  - log: 2026-12-27T20:53:30Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-496-AUTHUI-THEME` **Theme tokens** - MEDIUM; The Authentication tab uses JupyterLab CSS tokens only, stays readable in light and dark themes, and stacks cards and rows in one column at 360 px with no horizontal scroll.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-496-AUTHUI-THEME asserts title and card colours equal --jp-ui-font-color0 and --jp-layout-color1 in light and dark themes, one column at 360 px and no horizontal overflow; test_auth_page.py test_auth_page_accessibility_and_theme_tokens asserts --jp-* tokens only; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Open the chooser and AWS bridge in Galata at 360 px in light and dark themes; assert colours from --jp-* tokens, contrast at least 4.5:1, one-column stacking and no horizontal overflow.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:51Z @kj added
+  - log: 2026-12-27T20:53:42Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-497-AUTHUI-A11Y` **Accessible controls** - MEDIUM; Buttons, cards and tab controls in the Authentication tab are button elements with accessible names, reachable by keyboard, and Enter or Space activates the focused action.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-497-AUTHUI-A11Y asserts named button or anchor controls, Tab reach and Enter or Space activation; test_auth_page.py test_auth_page_accessibility_and_theme_tokens asserts button elements and aria names; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Tab through the Authentication tab in Galata and press Enter and Space on each control; assert button roles, accessible names and fired actions.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:53:52Z @kj added
+  - log: 2026-12-27T20:53:42Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-498-AUTHUI-BOOKMARKLET` **AWS bookmarklet round trip** - HIGH; The AWS portal to lab and AWS SAML to lab bookmarklets deliver their answers to the extension auth route on the JupyterLab origin, never to port 8765.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-498-AUTHUI-BOOKMARKLET clicks AWS portal to lab and AWS SAML to lab on mock pages and asserts answers reach the auth route and no 8765 request fires; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Click AWS portal to lab and AWS SAML to lab on mock portal and role pages in Chromium; assert each answer reaches the extension auth route and no 8765 request fires.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:53:52Z @kj added
+  - log: 2026-12-27T20:53:30Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-499-AUTHUI-OFFLINE` **Auth route unavailable** - MEDIUM; When an auth route answers 404 or the server cannot be reached, the Authentication tab shows one terse error naming the failed route.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-499-AUTHUI-OFFLINE removes an auth route and asserts one terse error naming auth/<route> unavailable (404) with no traceback; test_auth_page.py test_auth_page_route_errors_are_one_terse_line; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Remove an auth route or stop the test server and open the Authentication tab in Galata; assert one terse error naming the route and no traceback.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:52Z @kj added
+  - log: 2026-12-27T20:53:43Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-500-AUTHUI-ICONS` **Token cache icons** - MEDIUM; The AWS master view Token row shows a cached icon while token_cached is true and a vault-synced icon while vault_synced is true, cached first, each with an accessible name.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-500-AUTHUI-ICONS asserts cached then vault-synced icons with accessible names on portal-cached and none on portal-bare; test_auth_page.py test_auth_page_aws_master_bands_rows_empty_state_and_bookmarklets; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: In Galata select a portal profile with token_cached and vault_synced true and one with neither; assert the cached then vault icons appear on the first with accessible names and none on the second.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:53Z @kj added
+  - log: 2026-12-27T20:53:43Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-543-AUTHCMD` **Palette command IDs** - HIGH; the four Authentication palette commands have ids passkey:auth-open, passkey:auth-aws, passkey:auth-saml and passkey:auth-oauth, the same ids in the default allowedCommands of jupyterlab_commands_extension, so jupyterlab-commands execute opens the chooser or a bridge
+  - evidence: src/__tests__/auth.spec.ts registers passkey:auth-open, passkey:auth-aws, passkey:auth-saml and passkey:auth-oauth; ui-tests/tests/auth.spec.ts ACC-AUTHUI-495/543 asserts hasCommand for the four ids and each opens its view; jupyterlab_commands_extension schema/plugin.json default allowedCommands ends with the same four ids; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: assert app.commands.hasCommand for passkey:auth-open, passkey:auth-aws, passkey:auth-saml and passkey:auth-oauth and that the jupyterlab_commands_extension schema default allowedCommands holds the same four ids
+  - test-tags: UNIT, E2E
+  - mechanism: 2026-12-27T14:58:25Z @kj Command ids follow the passkey: namespace and match the jupyterlab_commands_extension default allowedCommands released in 1.1.29 so jupyterlab-commands execute can launch them
+  - log: 2026-12-27T14:58:25Z @kj added
+  - log: 2026-12-27T20:53:40Z @kj closed: verified in final gate and adversarial review SHIP
+
+## AWS Authentication Bridge `AWS`
+
+The AWS bridge in the extension: four sign-in methods, auto-renew, token cache, group colours, CONFIG and the credential helpers.
+
+- log: 2026-12-27T14:53:53Z @kj category created
+
+- [x] `ACC-AWS-501-AWS-METHODS` **Four methods** - HIGH; The AWS bridge supports portal-token, saml-passkey, saml-azlogin and static-vault profiles, choosing the method from ~/.aws/config keys and saved state.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_profiles_route_reports_fields_and_four_methods loads one profile per method and asserts /profiles reports portal-token, saml-passkey, saml-azlogin and static-vault; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Load a temporary HOME with one profile per method and saved state methods; assert the auth /profiles route reports the four methods and kinds.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:53Z @kj added
+  - log: 2026-12-27T20:53:30Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-502-AWS-AUTORENEW` **Auto-renew approval** - HIGH; Switching Auto-renew on starts the device approval with the user code and countdown, polls every 2 seconds, and on approval stores the refresh bundle in aws-sso-refresh/<profile>.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_auto_renew_approval_route_polls_and_stores_refresh_bundle approves mock portal-device login and asserts aws-sso-refresh/portal holds the refresh bundle and auto_renew true; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Approve a mock portal-device login through the auth route; assert aws-sso-refresh/<p> holds the refresh bundle and state reports refresh_token and auto_renew true.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:53Z @kj added
+  - log: 2026-12-27T20:53:31Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-503-AWS-AUTOOFF` **Auto-renew off** - HIGH; Turning Auto-renew off stores auto_renew false, clears refresh_token, queues refresh_delete_pending and deletes aws-sso-refresh/<profile> when the vault is unlocked.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_auto_renew_off_route_clears_state_and_deletes_bundle turns Auto-renew off and asserts auto_renew and refresh_token false and aws-sso-refresh/portal removed; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Turn Auto-renew off on an approved synthetic portal profile through the auth route; assert auto_renew and refresh_token false and aws-sso-refresh/<p> removed.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:54Z @kj added
+  - log: 2026-12-27T20:53:31Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-504-AWS-CACHE` **Token cache and sync** - HIGH; The Token switch keeps cached credentials across restarts in ~/.cache/aws-authentication/cache.json, reports token_cached and vault_synced, and never writes static vault keys to the file.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_token_cache_route_persists_and_restores_across_restart enables cache on portal, SAML and static, clears memory, loads cache.json and asserts portal and SAML restore with token_cached and vault_synced true and static never written; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Enable cache on portal, SAML and static synthetic profiles and restart the server; assert portal and SAML restore, token_cached and vault_synced true, and static absent from cache.json.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:54Z @kj added
+  - log: 2026-12-27T20:53:32Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-505-AWS-GROUPS` **Group colours** - MEDIUM; Profiles group under stored group labels with six colour schemes and Default stored in reserved state key __group_colours__, surviving reload and restart.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_group_colours_route_persists_reserved_state_key asserts six colour schemes and Default clear stored under __group_colours__ across reads; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Choose Purple for a synthetic group through the auth route, restart and reload; assert __group_colours__ persists; assert the menu offers six schemes and Default.
+  - test-tags: INTEGRATION, E2E
+  - log: 2026-12-27T14:53:55Z @kj added
+  - log: 2026-12-27T20:53:44Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-506-AWS-CONFIG` **CONFIG screen** - HIGH; The CONFIG view edits each profile's method, setup link, group, vault category, region and auto-renew, saves with Save, renames inline, and removes after a 4-second confirm.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AWS-506-AWS-CONFIG saves group, region and vault category, renames inline, and asserts one Remove click sends nothing and two clicks remove with config kept; test_auth_routes.py test_configure_and_config_save_credential_helpers and test_rename_and_remove_routes_update_config_and_state; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: In Galata open CONFIG, save group, region and vault category edits and rename a profile; assert config and state updated; click Remove once, wait 5 s, assert nothing sent; click Remove twice and assert profile removed with config kept.
+  - test-tags: E2E
+  - log: 2026-12-27T14:53:55Z @kj added
+  - log: 2026-12-27T20:53:32Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-507-AWS-HELPERS` **Credential helpers** - HIGH; configure and set write credential_process pointing at the resolved session or static helper, and the bundled scripts/aws-session-credential-vault and scripts/aws-credential-vault print credential-process JSON from vault entries.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_configure_and_config_save_credential_helpers asserts configure writes credential_process to the resolved session and static helpers; baseline test_functional_cli_signin_saml_portal_and_credential_helpers runs scripts/aws-session-credential-vault and scripts/aws-credential-vault (byte-identical to shipped) for credential-process JSON; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Configure one SAML and one static profile in a temporary HOME; assert each credential_process names the resolved helper and run both helpers for valid JSON from synthetic entries.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:55Z @kj added
+  - log: 2026-12-27T20:53:32Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-508-AWS-AZLOGIN` **azlogin optional deps** - MEDIUM; azlogin needs the optional playwright, textual and rich packages; when one is missing it exits 1 naming that missing package.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_azlogin_names_a_missing_optional_package and test_auth_cli.py test_azlogin_names_a_missing_optional_package_in_subprocess assert exit 1 naming textual>=0.80 or playwright; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run azlogin --mode tui in an interpreter with one optional package missing; assert exit 1 and the missing package name on stderr.
+  - test-tags: UNIT
+  - log: 2026-12-27T14:53:56Z @kj added
+  - log: 2026-12-27T20:53:44Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-509-AWS-BASELINE` **Skill baseline green** - CRITICAL; The aws-authentication skill's 140 tracked acceptance criteria and its test suite remain the behaviour baseline after the move; the suite passes with zero failures and zero skips.
+  - evidence: manual home skill check: python3 -m pytest -q in ~/.agents/skills/aws-authentication gave 697 passed, 0 failed, 0 skipped; its docs/acc-crit.md shows 140 tracked criteria at 0 open (139 closed, 1 rejected); pytest 1635 passed, Jest 737 passed, Galata 110 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run python3 -m pytest -q in .agents/skills/aws-authentication with synthetic fixtures; assert zero failures and zero skips.
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-27T14:53:56Z @kj added
+  - log: 2026-12-27T20:53:21Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-510-AWS-PAYLOAD` **AWS bookmarklet origins** - HIGH; The AWS portal to lab and AWS SAML to lab bookmarklets deliver portal tokens or SAMLResponse payloads only from https://<name>.awsapps.com and https://<name>.portal.<region>.app.aws origins.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_page.py test_auth_page_bookmarklets_and_aws_payload_origins and test_auth_page_inert_message_origins_ignore_unknown_senders assert awsapps.com and portal.<region>.app.aws origin regexes accept allowed senders and ignore unknown ones; ui-tests/tests/auth.spec.ts ACC-AUTHUI-498-AUTHUI-BOOKMARKLET; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Post a synthetic portal token and SAMLResponse from an allowed AWS origin and an unknown origin; assert the allowed origin signs in and the unknown writes nothing.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:57Z @kj added
+  - log: 2026-12-27T20:53:33Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T20:54:06Z @kj edited evidence "jupyterlab_vault_extension/tests/test_auth_page.py test_auth_page_bookmarklets_and_aws_payload_origins and test_auth_page_inert_message_origins_ignore_unknown_senders assert awsapps.com and portal.<region>.app.aws origin regexes accept allowed senders and ignore unknown ones; ui-tests/tests/auth.spec.ts ACC-AUTHUI-498; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "jupyterlab_vault_extension/tests/test_auth_page.py test_auth_page_bookmarklets_and_aws_payload_origins and test_auth_page_inert_message_origins_ignore_unknown_senders assert awsapps.com and portal.<region>.app.aws origin regexes accept allowed senders and ignore unknown ones; ui-tests/tests/auth.spec.ts ACC-AUTHUI-498-AUTHUI-BOOKMARKLET; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+- [x] `ACC-AWS-511-AWS-PROFILES` **Profile model fields** - HIGH; The auth /profiles route returns each profile's name, kind, method, group, region, expires and issued, auto_renew, cache_token, token_cached, vault_synced, refresh_token, setup_link and canonical start_url; naive times become +00:00 ISO.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_profiles_route_reports_fields_and_four_methods asserts name, kind, method, group, region, expires, issued, auto_renew, cache_token, token_cached, vault_synced, refresh_token, setup_link and canonical start_url with naive times as +00:00; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Load synthetic state with a naive expires and a portal profile; assert each named field on the auth /profiles response and expires ends +00:00.
+  - test-tags: INTEGRATION, UNIT
+  - log: 2026-12-27T14:53:57Z @kj added
+  - log: 2026-12-27T20:53:33Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AWS-512-AWS-VERIFY` **Account and role check** - MEDIUM; A portal sign-in is refused unless sts get-caller-identity matches portal_account_id and role AWSReservedSSO_<portal_role_name>_; errors name the role, never the assumed-role ARN.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_routes.py test_account_and_role_check_refuses_and_names_only_the_role asserts 400, no vault write and errors naming the role without the assumed-role ARN; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Post a synthetic portal payload with a wrong account and an assumed-role ARN; assert 400, no vault write and an error naming only the role.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:53:57Z @kj added
+  - log: 2026-12-27T20:53:44Z @kj closed: verified in final gate and adversarial review SHIP
+
+## Generic SAML bridge `SAML`
+
+The generic SAML bridge view and relay: sign-in address, bookmarklet, paste form, validation, output formats and the 10 minute wait.
+
+- log: 2026-12-27T14:53:58Z @kj category created
+
+- [x] `ACC-SAML-513-SAML-ADDR` **SAML address** - HIGH; jupyterlab-vault auth relay saml takes a sign-in <address>, shows it in the Generic SAML bridge sign-in address field, and refuses another address while running.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_saml_address_is_fixed_while_running, test_auth_relay_routes.py test_relay_start_shows_saml_address_and_refuses_another and ui-tests/tests/auth.spec.ts ACC-SAML-513-SAML-ADDR assert the address is read-only and a second address is refused; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run relay saml against the test server; assert the page shows the address read-only and a second address POST returns an error.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:58Z @kj added
+  - log: 2026-12-27T20:53:33Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T20:54:07Z @kj edited evidence "jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_saml_address_is_fixed_while_running, test_auth_relay_routes.py test_relay_start_shows_saml_address_and_refuses_another and ui-tests/tests/auth.spec.ts ACC-SAML-513 assert the address is read-only and a second address is refused; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_saml_address_is_fixed_while_running, test_auth_relay_routes.py test_relay_start_shows_saml_address_and_refuses_another and ui-tests/tests/auth.spec.ts ACC-SAML-513-SAML-ADDR assert the address is read-only and a second address is refused; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+- [x] `ACC-SAML-514-SAML-BOOKMARKLET` **Bookmarklet capture** - HIGH; The Sign-in to lab bookmarklet on the page holding the SAML response sends the page's SAMLResponse and RelayState form fields back to the extension route.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-SAML-514-SAML-BOOKMARKLET clicks Sign-in to lab on a SAML response page and asserts SAMLResponse and RelayState reach the auth route; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Click Sign-in to lab on a mock SAML response page in Chromium; assert SAMLResponse and RelayState reach the auth route.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:53:58Z @kj added
+  - log: 2026-12-27T20:53:34Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SAML-515-SAML-PASTE` **Paste form** - HIGH; The 2. Paste the answer section accepts pasted base64 SAMLResponse text or a form body containing SAMLResponse=, and Deliver hands it to the waiting command.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-SAML-515/516 pastes base64 and form-bodied SAMLResponse into 2. Paste the answer and asserts the waiting command receives each; test_auth_relay_engine.py test_saml_answer_collects_base64_and_relay_state_once; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Paste base64 SAMLResponse text and separately a SAMLResponse= form body into 2. Paste the answer in Galata and click Deliver; assert the waiting saml command receives each.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:53:58Z @kj added
+  - log: 2026-12-27T20:53:34Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SAML-516-SAML-REFUSE` **Wrong answer refusal** - HIGH; A SAML answer that is not base64 or does not decode to XML with a Response root is refused with the reason shown, is not delivered, and leaves the command waiting.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_saml_response_forms and test_saml_refusal_leaves_the_cli_waiting, test_auth_relay_routes.py test_relay_saml_answer_refusal_leaves_waiting_and_delivers and ui-tests/tests/auth.spec.ts ACC-SAML-515/516 assert wrong answers refused with reason, not delivered and the command waiting; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Paste plain text and a non-Response XML body; assert each is refused with a reason shown, nothing delivered and the saml command still waiting.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:53:59Z @kj added
+  - log: 2026-12-27T20:53:35Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SAML-517-SAML-OUTPUT` **Output formats** - HIGH; saml prints the SAMLResponse as base64 on stdout by default; with --json it prints a JSON object holding SAMLResponse and RelayState, without checking the signature.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_saml_fixed_address_output_formats_and_answer_memory asserts base64 stdout by default and JSON SAMLResponse plus RelayState under --json; ui-tests/tests/auth.spec.ts ACC-SAML-517-SAML-OUTPUT; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Deliver an unsigned synthetic SAMLResponse with RelayState, then run saml with and without --json; assert base64 stdout and JSON fields.
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-27T14:53:59Z @kj added
+  - log: 2026-12-27T20:53:35Z @kj closed: verified in final gate and adversarial review SHIP
+  - log: 2026-12-27T20:54:07Z @kj edited evidence "jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_saml_fixed_address_output_formats_and_answer_memory asserts base64 stdout by default and JSON SAMLResponse plus RelayState under --json; ui-tests/tests/auth.spec.ts ACC-SAML-517; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP" -> "jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_saml_fixed_address_output_formats_and_answer_memory asserts base64 stdout by default and JSON SAMLResponse plus RelayState under --json; ui-tests/tests/auth.spec.ts ACC-SAML-517-SAML-OUTPUT; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP"
+- [x] `ACC-SAML-518-SAML-TIMEOUT` **Ten minute timeout** - MEDIUM; saml and oauth exit 1 after 10 minutes without an answer, with a terse no-answer error on stderr and nothing on stdout.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_wait_is_ten_minutes asserts WAIT 600 and test_relay_capture_timeouts_and_ctrl_c asserts saml and oauth exit 1 with empty stdout and the no-answer error; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run saml and oauth with valid synthetic addresses and the test clock advanced past 10 minutes with no answer; assert exit 1, empty stdout and the no-answer error on stderr.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:00Z @kj added
+  - log: 2026-12-27T20:53:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SAML-519-SAML-MEMORY` **Answer memory only** - CRITICAL; The SAML answer stays in server memory only: never in a log, state file, error string, argv or /tmp relay file.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_answer_stays_in_memory_only and test_auth_relay_routes.py test_relay_answer_text_is_not_logged_or_returned_in_state and test_relay_saml_answer_is_not_logged assert the SAML answer is absent from logs, state, errors and home files; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Deliver a synthetic SAMLResponse, then inspect logs, state, errors, captured argv and /tmp; assert no answer text appears.
+  - test-tags: INTEGRATION, UNIT
+  - log: 2026-12-27T14:54:00Z @kj added
+  - log: 2026-12-27T20:53:21Z @kj closed: verified in final gate and adversarial review SHIP
+
+## Generic OAuth bridge `OAUTH`
+
+The generic OAuth bridge view and relay: browser hook, localhost delivery, state check, provider errors, 10 minute timeout and memory-only stdout answer.
+
+- log: 2026-12-27T14:54:00Z @kj category created
+
+- [x] `ACC-OAUTH-520-OAUTH-TOOL` **Run with tool** - HIGH; jupyterlab-vault auth relay run -- <tool> starts the tool in the same terminal, sets BROWSER to the auth-relay-browser hook, and lets the tool fill the sign-in address.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_run_with_tool_uses_hook_and_delivers_once and test_auth_relay_engine.py test_oauth_run_tool_delivers_and_stops_after_one assert BROWSER is auth-relay-browser, the tool fills the address and receives the answer; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run relay run -- with a fake tool printing its BROWSER and address; assert the page shows the address and the tool receives the answer.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:54:00Z @kj added
+  - log: 2026-12-27T20:53:35Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-521-OAUTH-ANY` **Run without tool** - HIGH; jupyterlab-vault auth relay run with no tool keeps the page open for any number of sign-ins until Ctrl-C, accepting an address printed by any program in the lab.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_run_without_tool_delivers_repeatedly_and_ctrl_c and test_auth_relay_engine.py test_oauth_run_any_delivers_once_and_accepts_next_address assert two answers deliver in turn and Ctrl-C exits 130; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Start relay run with no tool, deliver two synthetic answers in turn; assert both deliver and Ctrl-C exits 130.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:54:01Z @kj added
+  - log: 2026-12-27T20:53:36Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-522-OAUTH-CMD` **OAuth command** - HIGH; jupyterlab-vault auth relay oauth <address> refuses an address without a redirect_uri query parameter, exiting 2 with a usage error naming redirect_uri.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_usage_errors_and_missing_tool runs relay oauth without redirect_uri and asserts exit 2 with a usage error naming redirect_uri; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run relay oauth with a sign-in address lacking redirect_uri; assert exit 2 and an error on stderr naming redirect_uri.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:01Z @kj added
+  - log: 2026-12-27T20:53:36Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-523-OAUTH-BROWSER` **BROWSER hook** - MEDIUM; The auth-relay-browser hook reads AUTH_RELAY_URL and AUTH_RELAY_TOKEN from its environment and hands the tool's sign-in address to the extension relay page.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_hook_reads_env_and_needs_jupyter_auth runs auth-relay-browser with AUTH_RELAY_URL and AUTH_RELAY_TOKEN and asserts the address reaches the relay route; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run auth-relay-browser with a sample address in a subprocess; assert the address reaches the relay route using AUTH_RELAY_TOKEN.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:02Z @kj added
+  - log: 2026-12-27T20:53:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-524-OAUTH-LOCALHOST` **Localhost delivery** - HIGH; For run with an http localhost redirect_uri, the relay requests the returned callback address inside the lab once, follows redirects only on the same port, and delivers the answer to the waiting tool.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_localhost_delivery_follows_redirects_only_on_the_same_port and test_auth_relay_cli.py test_relay_run_with_tool_uses_hook_and_delivers_once assert one callback request, same-port redirect only and delivery to the waiting tool; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: With a fake localhost callback server, start run -- and deliver its returned address; assert one relay request and the waiting tool receives the code.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:54:02Z @kj added
+  - log: 2026-12-27T20:53:36Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-525-OAUTH-STATE` **State and redirect checks** - CRITICAL; A returned address is refused unless its scheme, host, port and path match redirect_uri and its state matches the address state; localhost, 127.0.0.1 and ::1 count as one host.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_answer_must_match_the_caught_address, test_localhost_aliases_count_as_one_host and test_redirect_place_has_scheme_host_port_and_path assert wrong state, path, port and scheme refused and localhost, 127.0.0.1 and ::1 accepted as one host; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Deliver answers with wrong state, wrong path, wrong port and an aliased localhost host; assert only the aliased host is accepted.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:02Z @kj added
+  - log: 2026-12-27T20:53:21Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-526-OAUTH-ERROR` **Provider error delivery** - MEDIUM; For run, an answer carrying error= is delivered to the waiting tool and the page shows the provider error text, rather than being refused as malformed.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_engine.py test_provider_error_is_delivered_and_shown and test_provider_error_text assert error=access_denied is delivered to the waiting tool and shown as provider error text; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Deliver a synthetic callback address carrying error=access_denied to run; assert the waiting tool receives it and the status line shows the error.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:54:03Z @kj added
+  - log: 2026-12-27T20:53:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-527-OAUTH-BOOKMARKLET` **Unreachable page bookmarklet** - HIGH; On the browser page This site can not be reached, the Sign-in to lab bookmarklet sends the address the browser could not open back to the extension route.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-OAUTH-527-OAUTH-BOOKMARKLET clicks Sign-in to lab on an unreachable localhost callback and asserts the page address reaches the auth route; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Drive Chromium to an unreachable localhost callback and click Sign-in to lab; assert the page address reaches the auth route.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:54:03Z @kj added
+  - log: 2026-12-27T20:53:37Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-528-OAUTH-PASTE` **Paste address** - MEDIUM; The 2. Paste the answer field accepts the address of the last sign-in page, and Deliver submits it as the answer without the bookmarklet.
+  - evidence: ui-tests/tests/auth.spec.ts ACC-AUTHUI-494/ACC-OAUTH-528-OAUTH-PASTE pastes a synthetic localhost callback address into the OAuth paste field, clicks Deliver and asserts accepted with the Delivered marker; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Paste a synthetic localhost callback address into the OAuth paste field in Galata and click Deliver; assert the answer is accepted and the delivered marker shows.
+  - test-tags: E2E, FUNCTIONAL
+  - log: 2026-12-27T14:54:03Z @kj added
+  - log: 2026-12-27T20:53:46Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-OAUTH-529-OAUTH-STDOUT` **Stdout bearer only** - CRITICAL; oauth prints only the returned address on stdout after delivery; stderr holds the page address and errors, and the answer never enters a log, state file, error, argv or /tmp file.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_relay_cli.py test_relay_oauth_prints_only_the_returned_address asserts stdout is only the returned address, stderr holds the page address line, and the answer is absent from cmdline, log, state and home files; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Deliver a synthetic callback answer to oauth; inspect stdout, stderr, server log, state, captured argv and /tmp; assert stdout is only the answer and no other copy exists.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:04Z @kj added
+  - log: 2026-12-27T20:53:22Z @kj closed: verified in final gate and adversarial review SHIP
+
+## Auth CLI `CLI`
+
+The jupyterlab-vault auth commands and the kept aws-login-bridge, azlogin and auth-relay entry-point aliases calling the extension routes.
+
+- log: 2026-12-27T14:54:04Z @kj category created
+
+- [x] `ACC-CLI-530-CLI-ROUTES` **Auth commands same routes** - HIGH; jupyterlab-vault auth subcommands profiles, configure, sign-in, renew, token, relay run, relay saml and relay oauth call the same extension auth routes as the page.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_required_auth_commands_call_their_matching_routes and test_supporting_bridge_commands_call_their_matching_routes assert profiles, configure, sign-in, renew, token, relay run, relay saml, relay oauth and supporting commands call /jupyterlab-vault-extension/auth/ routes; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run each auth subcommand against the test server; assert it requests the matching /jupyterlab-vault-extension/auth/ route.
+  - test-tags: INTEGRATION, FUNCTIONAL
+  - log: 2026-12-27T14:54:04Z @kj added
+  - log: 2026-12-27T20:53:37Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-531-CLI-ALIAS` **Entry-point aliases** - HIGH; aws-login-bridge, azlogin and auth-relay stay installed entry points that dispatch to the extension auth module, so existing scripts run unchanged.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_entry_points_resolve_to_auth_adapters asserts pyproject scripts map aws-login-bridge, azlogin and auth-relay to auth.cli mains; test_kept_entry_points_delegate_against_test_server asserts each delegates; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Build the wheel; assert the three console scripts resolve to auth adapters, then run aws-login-bridge profiles, azlogin --help and auth-relay --help against the test server; assert each delegates.
+  - test-tags: UNIT, INTEGRATION
+  - mechanism: 2026-12-27T14:54:05Z @kj pyproject.toml keeps the three console scripts pointing at adapters in jupyterlab_vault_extension; jupyterlab-vault auth is the primary name.
+  - log: 2026-12-27T14:54:05Z @kj added
+  - log: 2026-12-27T20:53:38Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-532-CLI-EXIT` **Exit codes** - HIGH; Auth CLI commands exit 0 on success, 1 on a validation or action failure with one terse stderr line, and 2 on an argparse usage error.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_profiles_configure_and_exit_codes and test_validation_failures_exit_one_line_and_write_nothing assert exit 0 with JSON, exit 1 with one terse stderr line and exit 2 usage error; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run a valid profiles call, a refused configure and an unknown subcommand; assert exit 0 with JSON, exit 1 with one stderr line and exit 2 usage.
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-27T14:54:05Z @kj added
+  - log: 2026-12-27T20:53:38Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-533-CLI-OUTPUT` **Output hygiene** - CRITICAL; Only token, relay saml and relay oauth print secrets on stdout; no auth command writes a token, refresh token, client secret, device code, SAMLResponse or OAuth answer to stderr, log, state or argv.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_only_token_prints_the_cached_secret, test_saml_and_portal_commands_keep_secrets_out_of_text_and_files and test_auto_renew_enable_keeps_device_secrets_out_of_output_and_files assert only token and relay stdout carry secrets and stderr, logs, state and argv do not; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run the auth subcommands on synthetic fixtures, including one saml and one oauth delivery; grep stdout, stderr, logs, state and argv for fixture secrets; assert only token and relay stdout carry them.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:05Z @kj added
+  - log: 2026-12-27T20:53:22Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-534-CLI-TOKEN` **Token command** - HIGH; jupyterlab-vault auth token <profile> sends X-AWS-Bridge-Token: 1 and prints only the cached secret on stdout; without a cached secret it exits 1 with no secret on stderr.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_token_reads_cached_secret_and_fails_without_one and test_only_token_prints_the_cached_secret assert X-AWS-Bridge-Token arrives and stdout is only the cached secret, else exit 1 with empty stdout and one stderr line; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Call auth token for a cached synthetic profile and an uncached profile; assert the secret on stdout then exit 1 with empty stdout and a terse stderr line.
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-27T14:54:06Z @kj added
+  - log: 2026-12-27T20:53:38Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-535-CLI-LOCK` **Locked vault wait** - HIGH; An auth CLI call that needs the vault while it is locked raises the existing passkey:vault-unlock notification and waits; when the wait times out it exits 1 with the locked-vault error.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_locked_vault_sign_in_raises_unlock_and_times_out locks the vault, runs auth sign-in with --timeout 1 and asserts one passkey:vault-unlock notification and exit 1 naming the locked vault; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Lock the vault, run auth sign-in with a short --timeout; assert one passkey:vault-unlock notification raised, then exit 1 with one stderr line naming the locked vault.
+  - test-tags: INTEGRATION
+  - log: 2026-12-27T14:54:06Z @kj added
+  - log: 2026-12-27T20:53:39Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-CLI-536-CLI-SERVER` **Server stopped edge** - MEDIUM; When the Jupyter server is stopped or the auth route answers 404, an auth CLI command exits 1 with one line naming the unreachable auth route and writes nothing.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_cli.py test_cli_server_stopped_and_route_404_exit_one_line_and_write_nothing asserts exit 1 with one stderr line naming the unreachable auth route, empty stdout and no file written; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Run jupyterlab-vault auth profiles with no server and with the auth route removed; assert exit 1, one stderr line, empty stdout and no file written.
+  - test-tags: UNIT, INTEGRATION
+  - log: 2026-12-27T14:54:07Z @kj added
+  - log: 2026-12-27T20:53:46Z @kj closed: verified in final gate and adversarial review SHIP
+
+## Auth skill `SKILL`
+
+The aws-authentication skill shipped in the wheel beside the vault skill, pointing agents at the extension commands and Authentication page.
+
+- log: 2026-12-27T14:54:07Z @kj category created
+
+- [x] `ACC-SKILL-537-SKILL-PACKAGE` **Wheel ships skill** - CRITICAL; The wheel installs .agents/skills/aws-authentication beside the vault skill into share/jupyter/agents/skills/aws-authentication, with SKILL.md, references and scripts intact.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_skill.py test_wheel_shared_data_maps_the_auth_skill_beside_the_vault_skill asserts the wheel shared-data mapping and SKILL.md, references and three scripts; gate install line confirms the installed skill is identical and beside the vault skill; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Build and unpack the wheel; assert share/jupyter/agents/skills/aws-authentication matches .agents/skills/aws-authentication and sits beside the vault skill.
+  - test-tags: UNIT, INTEGRATION
+  - mechanism: 2026-12-27T14:54:07Z @kj pyproject.toml shared-data maps .agents/skills/aws-authentication to share/jupyter/agents/skills/aws-authentication, as jupyterlab-vault-extension is mapped.
+  - log: 2026-12-27T14:54:07Z @kj added
+  - log: 2026-12-27T20:53:22Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SKILL-538-SKILL-ENTRY` **Home entry point** - MEDIUM; The home skill at ~/.agents/skills/aws-authentication stays the entry point and points to the wheel-shipped auth skill and the extension Authentication commands.
+  - evidence: manual read of ~/.agents/skills/aws-authentication/SKILL.md confirms share/jupyter/agents/skills/aws-authentication, .agents/skills/aws-authentication and jupyterlab-vault auth; test_auth_skill.py test_home_skill_entry_point_points_to_the_shipped_skill_when_present; home baseline 697 passed, pytest 1635 passed, Jest 737 passed, Galata 110 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Read ~/.agents/skills/aws-authentication/SKILL.md; assert it names the extension auth skill path and jupyterlab-vault auth commands.
+  - test-tags: MANUAL
+  - log: 2026-12-27T14:54:07Z @kj added
+  - log: 2026-12-27T20:53:47Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SKILL-539-SKILL-DOC` **SKILL.md updated** - HIGH; The shipped SKILL.md names jupyterlab-vault auth as the primary CLI, the Authentication tab, the four Authentication palette commands and the /jupyterlab-vault-extension/auth/ routes.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_skill.py test_shipped_skill_names_the_cli_tab_commands_and_routes asserts jupyterlab-vault auth, Authentication tab, the four Open commands and /jupyterlab-vault-extension/auth/ in SKILL.md; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Read the shipped SKILL.md; assert it names jupyterlab-vault auth, the Authentication tab, Open authentication, Open AWS bridge, Open SAML bridge, Open OAuth bridge and the auth route prefix.
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-27T14:54:08Z @kj added
+  - log: 2026-12-27T20:53:39Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SKILL-540-SKILL-REFS` **References updated** - HIGH; The shipped references describe the extension auth routes, the vault panel Authentication tab and the relay views in place of the standalone HTTP servers and proxy URLs.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_skill.py test_references_describe_auth_routes_authentication_tab_and_relay_views and test_shipped_skill_and_references_have_no_manual_start_or_old_addresses assert no 127.0.0.1:8765 or proxy/8765 and document auth routes, tab and relay views; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Search the shipped references for 127.0.0.1:8765 and proxy/8765; assert both are absent and the auth routes, Authentication tab and relay views are documented.
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-27T14:54:08Z @kj added
+  - log: 2026-12-27T20:53:39Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SKILL-541-SKILL-TRIGGERS` **Triggers preserved** - HIGH; The shipped skill keeps the aws-authentication description triggers, including ExpiredToken, has no valid session, AWS portal to lab, AWS SAML to lab, auto-renew, azlogin, codex login, claude login, SAMLResponse and OAuth localhost callback.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_skill.py test_shipped_skill_description_keeps_every_trigger asserts ExpiredToken, has no valid session, AWS portal to lab, AWS SAML to lab, auto-renew, azlogin, codex login, claude login, SAMLResponse and OAuth localhost callback in the description; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Read the shipped SKILL.md frontmatter; assert every preserved trigger phrase appears in the description.
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-27T14:54:09Z @kj added
+  - log: 2026-12-27T20:53:40Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-SKILL-542-SKILL-START` **No manual bridge start** - MEDIUM; The skill documentation tells agents and users to open the Authentication tab or run jupyterlab-vault auth, and no longer starts or reuses a detached bridge process.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_skill.py test_shipped_skill_and_references_have_no_manual_start_or_old_addresses asserts no pgrep, setsid, nohup, --port 8765 in skill and references and names Authentication tab and jupyterlab-vault auth; pytest 1635 passed, Jest 737 passed, Galata 110 passed, baseline 697 passed; review wf_c5b29ae8-d42 SHIP
+  - test: Search the shipped skill and references for pgrep, setsid, nohup and --port 8765 bridge launches; assert none remain and the Authentication tab and jupyterlab-vault auth are named.
+  - test-tags: UNIT, MANUAL
+  - log: 2026-12-27T14:54:09Z @kj added
+  - log: 2026-12-27T20:53:47Z @kj closed: verified in final gate and adversarial review SHIP
+

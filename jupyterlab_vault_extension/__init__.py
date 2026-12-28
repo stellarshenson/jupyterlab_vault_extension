@@ -35,5 +35,15 @@ def _load_jupyter_server_extension(server_app):
     from .routes import setup_route_handlers
 
     setup_route_handlers(server_app.web_app)
+    from .auth.handlers import start_renewal_loop
+
+    start_renewal_loop(server_app)
     name = "jupyterlab_vault_extension"
     server_app.log.info(f"Registered {name} server extension")
+
+
+def _unload_jupyter_server_extension(server_app):
+    """Stop the auth renewal tick when the extension unloads."""
+    from .auth.handlers import stop_renewal_loop
+
+    stop_renewal_loop()

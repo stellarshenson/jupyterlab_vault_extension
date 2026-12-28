@@ -20,6 +20,8 @@ import { Message } from '@lumino/messaging';
 
 import { Widget } from '@lumino/widgets';
 
+import { AUTH_OPEN_COMMAND } from '../auth/plugin';
+
 import { writeClipboard } from '../copy';
 
 import { askSecret } from '../passphrase';
@@ -210,6 +212,8 @@ export interface IVaultPanelOptions {
   api: VaultApi;
   /** Opens the Settings Editor at the vault settings. */
   openSettings: () => void;
+  /** Runs an extension command by id; the authentication button opens the Authentication tab. */
+  execute?: (command: string) => unknown;
   /** The hostname passkeys are matched against; the tab's own by default. */
   host?: string;
   /** Called with each state the panel reads and the time that read began. */
@@ -260,6 +264,13 @@ const vaultIcon = new LabIcon({
   name: 'jupyterlab-vault-extension:vault',
   svgstr:
     '<svg xmlns="http://www.w3.org/2000/svg" width="16" viewBox="0 0 24 23"><path class="jp-icon3" fill="#616161" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg>'
+});
+
+/** The shield with checkmark of the header's Open authentication button. */
+const authShieldIcon = new LabIcon({
+  name: 'jupyterlab-vault-extension:auth-shield',
+  svgstr:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="jp-icon3" fill="#616161" d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>'
 });
 
 /**
@@ -342,6 +353,7 @@ export class VaultPanel extends Widget {
     super();
     this._api = options.api;
     this._openSettings = options.openSettings;
+    this._execute = options.execute;
     this._host = options.host ?? location.hostname;
     this._onRead = options.onRead;
 
@@ -352,11 +364,19 @@ export class VaultPanel extends Widget {
 
     const header = el('div', `${C}-header`);
     header.appendChild(el('span', `${C}-headerTitle`, 'Vault'));
-    this._lockButton = this._iconButton(lockIcon, 'Lock the vault', () =>
-      this._lock()
-    );
     this._addButton = this._iconButton(addIcon, 'Add an entry', () =>
       this._add()
+    );
+    // Same paint as the other header icons: jp-icon3 with fill #616161.
+    this._authButton = this._iconButton(
+      authShieldIcon,
+      'Open authentication',
+      () => {
+        void this._execute?.(AUTH_OPEN_COMMAND);
+      }
+    );
+    this._lockButton = this._iconButton(lockIcon, 'Lock the vault', () =>
+      this._lock()
     );
     this._filterButton = this._iconButton(filterIcon, 'Filter entries', () =>
       this._toggleFilter()
@@ -374,8 +394,9 @@ export class VaultPanel extends Widget {
       }
     );
     header.append(
-      this._lockButton,
       this._addButton,
+      this._authButton,
+      this._lockButton,
       this._filterButton,
       this._refreshButton,
       this._cogButton
@@ -2676,10 +2697,12 @@ export class VaultPanel extends Widget {
 
   private readonly _api: VaultApi;
   private readonly _openSettings: () => void;
+  private readonly _execute?: (command: string) => unknown;
   private readonly _host: string;
   private readonly _onRead?: (status: IStatus, since: number) => void;
   private readonly _lockButton: HTMLButtonElement;
   private readonly _addButton: HTMLButtonElement;
+  private readonly _authButton: HTMLButtonElement;
   private readonly _filterButton: HTMLButtonElement;
   private readonly _cogButton: HTMLButtonElement;
   private readonly _refreshButton: HTMLButtonElement;

@@ -2,6 +2,24 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.29] - 2026-12-28
+
+### Added
+
+- The authentication bridges are an independent part of the extension: the vault panel authentication button (shield with checkmark, title `Open authentication`) and the palette commands `passkey:auth-open`, `passkey:auth-aws`, `passkey:auth-saml` and `passkey:auth-oauth` open one Authentication tab holding the AWS Authentication Bridge, the Generic SAML bridge and the Generic OAuth bridge
+- AWS profiles sign in through the portal token (with auto-renew), Azure SAML passkey, static vault key or `azlogin`; the generic SAML and OAuth bridges carry a SAMLResponse or OAuth callback back to the lab; `jupyterlab-vault auth`, the kept `aws-login-bridge`, `azlogin` and `auth-relay` entry points, and the shipped `aws-authentication` skill use the same auth module and server routes under `/jupyterlab-vault-extension/auth/`
+- The authentication bridge turns off after 10 minutes without an auth route request while the Authentication tab is closed and starts again on the next request or tab open; `jupyterlab-vault auth --help` and the shipped skill explain the bridge and the turn-off
+
+### Changed
+
+- Opening the Authentication tab from the vault panel button, a palette command or the tab itself focuses its page so the JupyterLab current-tab bar moves to it
+- The How to sign in steps, hints and bookmarklet alerts are shorter and name the labels shown on the page
+
+### Fixed
+
+- SAML responses are parsed with `defusedxml`, refusing DOCTYPE declarations and entity expansion in the authenticated server; `defusedxml>=0.7,<1` is declared
+- The extension no longer sets `COLORTERM=truecolor` in the JupyterLab server process at import, so lab terminals inherit the server environment unchanged; the `jupyterlab-extension` and `text-user-interface` skills state the rule
+
 ## [1.2.28] - 2026-12-24
 
 ### Added

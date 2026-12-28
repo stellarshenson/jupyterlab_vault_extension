@@ -299,6 +299,37 @@ def _forget_server() -> None:
 _LOOPBACK = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
+def _loopback_call(url, headers, body, method, timeout):
+    """Call the local server's JSON route through _LOOPBACK.
+
+    Returns (raw, None) on success, or (None, (error, answer)) for an HTTP error
+    response, where answer is the decoded error body ({} when it is not a JSON object).
+    An OSError is raised after the server is forgotten.
+    """
+    data = json.dumps(body if body is not None else {}).encode() if method != "GET" else None
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with _LOOPBACK.open(req, timeout=timeout) as r:
+            return r.read(), None
+    except urllib.error.HTTPError as e:
+        try:
+            error_body = e.read()
+        except OSError:
+            error_body = b""
+        try:
+            answer = json.loads(error_body or b"{}")
+        except (ValueError, TypeError):
+            answer = {}
+        if not isinstance(answer, dict):
+            answer = {}
+        if e.code == 401 or (e.code == 403 and not answer.get("error")):
+            _forget_server()
+        return None, (e, answer)
+    except OSError:
+        _forget_server()
+        raise
+
+
 # The longest caller name a notification shows, and the name when none can be read.
 CALLER_MAX = 60
 NO_CALLER = "an unknown project"
@@ -1160,6 +1191,9 @@ examples:
     from .vault.cli import add_vault_parser
 
     add_vault_parser(sub, common, debugp)
+    from .auth.cli import add_auth_parser
+
+    add_auth_parser(sub, common, debugp)
     return p
 
 

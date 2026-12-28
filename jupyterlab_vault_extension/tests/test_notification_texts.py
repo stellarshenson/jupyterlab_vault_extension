@@ -187,23 +187,23 @@ SITES: tuple[Site, ...] = (
     # that browser_step calls for every vault notification. Its texts are the
     # messages its callers pass; a new caller must add its message here.
     Site(
-        key=f"{CLI}:488",
+        key=f"{CLI}:519",
         kind="cli",
         helper="_run",
         rows=(
             _cli_row(
                 "Register a passkey", "Register passkey",
-                message=Source(CLI, 533, '"Register a passkey"'),
-                label_from=Source(CLI, 533, '"Register passkey"'),
-                caller=Source(CLI, 531, "_run("),
+                message=Source(CLI, 564, '"Register a passkey"'),
+                label_from=Source(CLI, 564, '"Register passkey"'),
+                caller=Source(CLI, 562, "_run("),
                 origin="literal in cmd_create, passed to _run",
                 verb="Register", obj="passkey",
             ),
             _cli_row(
                 "Approve the passkey request", "Approve passkey",
-                message=Source(CLI, 555, '"Approve the passkey request"'),
-                label_from=Source(CLI, 555, '"Approve passkey"'),
-                caller=Source(CLI, 555, "_run("),
+                message=Source(CLI, 586, '"Approve the passkey request"'),
+                label_from=Source(CLI, 586, '"Approve passkey"'),
+                caller=Source(CLI, 586, "_run("),
                 origin="literal in cmd_get, passed to _run",
                 verb="Approve", obj="passkey",
             ),
@@ -217,60 +217,60 @@ SITES: tuple[Site, ...] = (
             ),
             _cli_row(
                 "Unlock the vault with your passkey", "Unlock vault",
-                message=Source(VCLIENT, 362, '"Unlock the vault with your passkey"'),
-                label_from=Source(VCLIENT, 365, '"Unlock vault"'),
-                caller=Source(VCLIENT, 365, "self._one_notification("),
+                message=Source(VCLIENT, 350, '"Unlock the vault with your passkey"'),
+                label_from=Source(VCLIENT, 353, '"Unlock vault"'),
+                caller=Source(VCLIENT, 353, "self._one_notification("),
                 origin="literal in the passkey branch of Vault.unlock",
                 verb="Unlock", obj="vault",
             ),
             _cli_row(
                 "Choose how to unlock the vault", "Unlock vault",
-                message=Source(VCLIENT, 364, '"Choose how to unlock the vault"'),
-                label_from=Source(VCLIENT, 365, '"Unlock vault"'),
-                caller=Source(VCLIENT, 365, "self._one_notification("),
+                message=Source(VCLIENT, 352, '"Choose how to unlock the vault"'),
+                label_from=Source(VCLIENT, 353, '"Unlock vault"'),
+                caller=Source(VCLIENT, 353, "self._one_notification("),
                 origin="literal in the no-passkey branch of Vault.unlock",
                 verb="Choose", obj="vault",
             ),
             _cli_row(
                 "Create the vault", "Set up vault",
-                message=Source(VCLIENT, 475, '"Create the vault"'),
-                label_from=Source(VCLIENT, 474, '"Set up vault"'),
-                caller=Source(VCLIENT, 474, "self._one_notification("),
+                message=Source(VCLIENT, 463, '"Create the vault"'),
+                label_from=Source(VCLIENT, 462, '"Set up vault"'),
+                caller=Source(VCLIENT, 462, "self._one_notification("),
                 origin="literal in Vault._setup",
                 verb="Create", obj="vault",
             ),
         ),
     ),
     Site(
-        key=f"{CLI}:596",
+        key=f"{CLI}:627",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Enter the secret", "Enter secret",
-                message=Source(CLI, 599, '"Enter the secret"'),
-                label_from=Source(CLI, 598, '"Enter secret"'),
+                message=Source(CLI, 630, '"Enter the secret"'),
+                label_from=Source(CLI, 629, '"Enter secret"'),
                 origin="false branch of the a.twice ternary in cmd_passphrase",
                 verb="Enter", obj="secret",
             ),
             _cli_row(
                 "Enter the passphrase", "Enter passphrase",
-                message=Source(CLI, 599, '"Enter the passphrase"'),
-                label_from=Source(CLI, 598, '"Enter passphrase"'),
+                message=Source(CLI, 630, '"Enter the passphrase"'),
+                label_from=Source(CLI, 629, '"Enter passphrase"'),
                 origin="true branch of the a.twice ternary in cmd_passphrase",
                 verb="Enter", obj="passphrase",
             ),
         ),
     ),
     Site(
-        key=f"{CLI}:741",
+        key=f"{CLI}:772",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Copy **example-secret**", "Copy to clipboard",
-                message=Source(CLI, 720, 'f"Copy **{a.label}**"'),
-                label_from=Source(CLI, 741, '"Copy to clipboard"'),
+                message=Source(CLI, 751, 'f"Copy **{a.label}**"'),
+                label_from=Source(CLI, 772, '"Copy to clipboard"'),
                 origin="f-string in cmd_copy; a.label is --label; sample example-secret",
                 verb="Copy", obj="example-secret", entry_name=True,
                 samples=(("a.label", "example-secret"),),
@@ -278,14 +278,14 @@ SITES: tuple[Site, ...] = (
         ),
     ),
     Site(
-        key=f"{CLI}:815",
+        key=f"{CLI}:846",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Show **example-secret**", "Show the code",
-                message=Source(CLI, 805, 'f"Show **{a.label}**"'),
-                label_from=Source(CLI, 815, '"Show the code"'),
+                message=Source(CLI, 836, 'f"Show **{a.label}**"'),
+                label_from=Source(CLI, 846, '"Show the code"'),
                 origin="f-string in cmd_show; a.label is --label; sample example-secret",
                 verb="Show", obj="example-secret", entry_name=True,
                 samples=(("a.label", "example-secret"),),
@@ -323,15 +323,15 @@ SITES: tuple[Site, ...] = (
     # Vault._stage raises the copy and show notifications of `vault copy`, `vault show`
     # and the Python Vault's copy and show; those two methods supply the message.
     Site(
-        key=f"{VCLIENT}:578",
+        key=f"{VCLIENT}:572",
         kind="cli",
         helper="_stage",
         rows=(
             _cli_row(
                 "Copy **example-entry**", "Copy to clipboard",
-                message=Source(VCLIENT, 587, 'f"Copy **{name}**"'),
-                label_from=Source(VCLIENT, 587, '"Copy to clipboard"'),
-                caller=Source(VCLIENT, 587, "self._stage("),
+                message=Source(VCLIENT, 581, 'f"Copy **{name}**"'),
+                label_from=Source(VCLIENT, 581, '"Copy to clipboard"'),
+                caller=Source(VCLIENT, 581, "self._stage("),
                 origin="literal in Vault.copy, passed to Vault._stage; name is the entry "
                        "name; sample example-entry",
                 verb="Copy", obj="example-entry", entry_name=True,
@@ -339,9 +339,9 @@ SITES: tuple[Site, ...] = (
             ),
             _cli_row(
                 "Show **example-entry**", "Show",
-                message=Source(VCLIENT, 591, 'f"Show **{name}**"'),
-                label_from=Source(VCLIENT, 591, '"Show"'),
-                caller=Source(VCLIENT, 591, "self._stage("),
+                message=Source(VCLIENT, 585, 'f"Show **{name}**"'),
+                label_from=Source(VCLIENT, 585, '"Show"'),
+                caller=Source(VCLIENT, 585, "self._stage("),
                 origin="literal in Vault.show, passed to Vault._stage; name is the entry "
                        "name; sample example-entry",
                 verb="Show", obj="example-entry", entry_name=True,
@@ -352,38 +352,38 @@ SITES: tuple[Site, ...] = (
     # _one_notification raises the vault unlock/set-up notification through
     # browser_step; its callers supply the message.
     Site(
-        key=f"{VCLIENT}:365",
+        key=f"{VCLIENT}:353",
         kind="cli",
         helper="_one_notification",
         rows=(
             _cli_row(
                 "Unlock the vault with your passkey", "Unlock vault",
-                message=Source(VCLIENT, 362, '"Unlock the vault with your passkey"'),
-                label_from=Source(VCLIENT, 365, '"Unlock vault"'),
-                caller=Source(VCLIENT, 365, "self._one_notification("),
+                message=Source(VCLIENT, 350, '"Unlock the vault with your passkey"'),
+                label_from=Source(VCLIENT, 353, '"Unlock vault"'),
+                caller=Source(VCLIENT, 353, "self._one_notification("),
                 origin="literal in the passkey branch of Vault.unlock",
                 verb="Unlock", obj="vault",
             ),
             _cli_row(
                 "Choose how to unlock the vault", "Unlock vault",
-                message=Source(VCLIENT, 364, '"Choose how to unlock the vault"'),
-                label_from=Source(VCLIENT, 365, '"Unlock vault"'),
-                caller=Source(VCLIENT, 365, "self._one_notification("),
+                message=Source(VCLIENT, 352, '"Choose how to unlock the vault"'),
+                label_from=Source(VCLIENT, 353, '"Unlock vault"'),
+                caller=Source(VCLIENT, 353, "self._one_notification("),
                 origin="literal in the no-passkey branch of Vault.unlock",
                 verb="Choose", obj="vault",
             ),
         ),
     ),
     Site(
-        key=f"{VCLIENT}:474",
+        key=f"{VCLIENT}:462",
         kind="cli",
         helper="_one_notification",
         rows=(
             _cli_row(
                 "Create the vault", "Set up vault",
-                message=Source(VCLIENT, 475, '"Create the vault"'),
-                label_from=Source(VCLIENT, 474, '"Set up vault"'),
-                caller=Source(VCLIENT, 474, "self._one_notification("),
+                message=Source(VCLIENT, 463, '"Create the vault"'),
+                label_from=Source(VCLIENT, 462, '"Set up vault"'),
+                caller=Source(VCLIENT, 462, "self._one_notification("),
                 origin="literal in Vault._setup",
                 verb="Create", obj="vault",
             ),
@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:318",
+        key=f"{PANEL_TS}:329",
         kind="page",
         helper="",
         rows=(
@@ -459,23 +459,23 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="created", obj="Vault",
                 origin="translated literal of the set-up notification's step, passed "
                        "to raiseSuccessToast once setupVault made a vault",
-                message=Source(PLUGIN_TS, 414, "trans.__('Vault created')"),
+                message=Source(PLUGIN_TS, 415, "trans.__('Vault created')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 414, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 415, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 825, 795, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 935, 917,
+            _panel_row("Vault created", "created", "Vault", 846, 816, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 956, 938,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 936, 917, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 957, 938, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 963, 949, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 993, 969,
+                       "authenticator app", 984, 970, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 1014, 990,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 1020, 1004, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2452, 2449, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 1041, 1025, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2473, 2470, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2474, 2471, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2495, 2492,
+                       "authenticator app", 2495, 2492, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2516, 2513,
                        "remove("),
             Row(
                 text="Copied example-entry",
@@ -483,10 +483,10 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="copied", obj="example-entry",
                 origin="template literal passed as done toward _act, which passes it "
                        "to raiseSuccessToast",
-                message=Source(PANEL_TS, 1138, "`Copied ${entry.name}`"),
+                message=Source(PANEL_TS, 1159, "`Copied ${entry.name}`"),
                 label_from=None,
                 samples=(("entry.name", "example-entry"),),
-                caller=Source(PANEL_TS, 1125, "this._act("),
+                caller=Source(PANEL_TS, 1146, "this._act("),
             ),
         ),
     ),
@@ -966,7 +966,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:318")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:329")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

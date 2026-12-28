@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""BROWSER of a tool that auth-relay runs: hands the sign-in address to the page of this run."""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+headers = {"Content-Type": "application/json", "X-Auth-Relay-Token": os.environ["AUTH_RELAY_TOKEN"]}
+# The relay-address route needs the Jupyter token too; the CLI passes the header value here.
+if os.environ.get("AUTH_RELAY_AUTHORIZATION"):
+    headers["Authorization"] = os.environ["AUTH_RELAY_AUTHORIZATION"]
+request = urllib.request.Request(
+    os.environ["AUTH_RELAY_URL"], json.dumps({"text": sys.argv[1]}).encode(), headers)
+try:
+    urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10).close()
+except urllib.error.HTTPError as e:
+    try:
+        error = json.load(e).get("error")
+    except Exception:
+        error = None
+    sys.exit("auth-relay: " + (error or f"the relay route answered HTTP {e.code}"))
+except OSError:
+    sys.exit("auth-relay: the relay of this command does not answer")

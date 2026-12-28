@@ -1487,3 +1487,33 @@ Failures of the GitHub Actions workflows
   - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: the test also sets XDG_CONFIG_HOME; HEAD fails and the fix passes under the runner condition; test_vault_git.py 190 passed; awaits a push
   - log: 2026-12-02T00:03:16Z @kj closed
 
+## Authentication UI `AUTHUI`
+
+Authentication tab, its bridge views and controls
+
+- log: 2026-12-27T21:52:16Z @kj category created
+
+- [x] `DEF-AUTHUI-160-TAB-BAR` **Active tab bar stays on the previous tab** - MEDIUM; Opening the Authentication tab from the vault panel authentication button or the palette leaves the JupyterLab current-tab bar on the previously focused main-area tab; the Authentication tab gets no bar and the previous tab keeps it
+  - evidence: src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-486-AUTHUI-REUSE assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP
+  - repro: Focus any main-area tab, click Open authentication in the vault panel: the brand top bar stays on the old tab while the Authentication content shows
+  - test-tags: E2E, UNIT
+  - root-cause: 2026-12-27T21:52:16Z @kj src/auth/plugin.ts adds and activates the Authentication widget without moving DOM focus into it; LabShell's FocusTracker sets jp-mod-current only on the main-area widget that most recently received focus
+  - log: 2026-12-27T21:52:16Z @kj added
+  - log: 2026-12-27T21:58:17Z @kj closed: fixed
+  - log: 2026-12-27T23:41:34Z @kj edited evidence "src/auth/plugin.ts focus() focuses the Authentication iframe after activation; Galata ACC-AUTHUI-485-AUTHUI-OPEN asserts jp-mod-current on the Authentication tab and no other main-area tab; Jest 738 passed including focuses the Authentication iframe when the open command activates the tab; Galata auth.spec 22 passed; lint clean" -> "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485 and ACC-AUTHUI-486 assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP"
+  - log: 2026-12-27T23:41:59Z @kj edited evidence "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485 and ACC-AUTHUI-486 assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP" -> "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-486-AUTHUI-REUSE assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP"
+
+## Authentication part `AUTH`
+
+The auth part of the extension: server environment, routes, relay, CLI and skills
+
+- log: 2026-12-28T00:17:48Z @kj category created
+
+- [x] `DEF-AUTH-161-COLORTERM` **Extension sets COLORTERM=truecolor for the whole server** - MEDIUM; Importing the vault extension sets COLORTERM=truecolor in the JupyterLab server process; every terminal opened afterwards inherits that value
+  - evidence: auth/azlogin.py and both home copies set no COLORTERM; test_importing_auth_does_not_set_colorterm passes; jupyterlab-extension and text-user-interface rules scope truecolor to a standalone entry point; gate wf_702fceb0-a02 pytest 1643 passed 0 skipped, Jest 738 passed, Galata 110 passed, baseline 697 passed; review wf_802e8dba-fc4 SHIP
+  - repro: After the extension loads open a JupyterLab terminal and run echo $COLORTERM: it prints truecolor though the server started without COLORTERM
+  - test-tags: UNIT
+  - root-cause: 2026-12-28T00:17:48Z @kj auth/azlogin.py ran os.environ.setdefault('COLORTERM', 'truecolor') at module top; the server extension imports azlogin through handlers and bridge, so loading it ran the line in the server process and terminal children inherited it
+  - log: 2026-12-28T00:17:48Z @kj added
+  - log: 2026-12-28T01:03:17Z @kj closed: fixed
+

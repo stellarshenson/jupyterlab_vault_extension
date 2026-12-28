@@ -37,7 +37,9 @@ dependencies = [
     "argon2-cffi>=25.1,<26",
     # Password and passkey: the WebAuthn check of a passkey with no PRF. Yubico's
     # library runs the verification steps; fido2 2.2 allows cryptography below 52.
-    "fido2>=2.2,<3"
+    "fido2>=2.2,<3",
+    # SAMLResponse XML parsing: refuse DTD declarations and entity expansion.
+    "defusedxml>=0.7,<1"
 ]
 dynamic = ["version", "description", "authors", "urls", "keywords"]
 
@@ -52,8 +54,17 @@ aws-credential-jupyterlab-vault = "jupyterlab_vault_extension.vault.awscred:main
 jupyterlab-passkey = "jupyterlab_vault_extension.cli:main"
 git-credential-jupyterlab-passkey = "jupyterlab_vault_extension.vault.gitcred:main"
 aws-credential-jupyterlab-passkey = "jupyterlab_vault_extension.vault.awscred:main"
+# The kept auth entry points: the same auth module and extension routes under the old names.
+aws-login-bridge = "jupyterlab_vault_extension.auth.cli:aws_login_bridge_main"
+azlogin = "jupyterlab_vault_extension.auth.cli:azlogin_main"
+auth-relay = "jupyterlab_vault_extension.auth.cli:auth_relay_main"
 
 [project.optional-dependencies]
+azlogin = [
+    "playwright",
+    "textual>=0.80",
+    "rich>=13",
+]
 dev = [
     "jupyterlab>=4.6,<5",
     "jupyter-builder>=1.2,<2",
@@ -83,6 +94,7 @@ exclude = [".github", "binder"]
 "install.json" = "share/jupyter/labextensions/@stellarshenson/jupyterlab-vault-extension/install.json"
 "jupyter-config/server-config" = "etc/jupyter/jupyter_server_config.d"
 ".agents/skills/jupyterlab-vault-extension" = "share/jupyter/agents/skills/jupyterlab-vault-extension"
+".agents/skills/aws-authentication" = "share/jupyter/agents/skills/aws-authentication"
 
 [tool.hatch.build.hooks.version]
 path = "jupyterlab_vault_extension/_version.py"

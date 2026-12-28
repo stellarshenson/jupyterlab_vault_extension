@@ -9,6 +9,89 @@ from tempfile import mkdtemp
 
 from jupyterlab.galata import configure_jupyter_server
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Auth bridge test state: a temporary HOME under the suite's swept scratch dir, so
+# no synthetic profile, state or cache touches the developer's ~/.aws or
+# ~/.cache/aws-authentication. The seed is also what the server loads into its
+# token cache at start-up; keep it in lockstep with ui-tests/tests/auth.spec.ts.
+_AUTH_HOME = os.path.join(_HERE, ".tmp-passkey-state", "auth-home")
+_AUTH_DATA = os.path.join(_AUTH_HOME, ".cache", "aws-authentication")
+os.environ["HOME"] = _AUTH_HOME
+os.environ["AWS_LOGIN_BRIDGE_DATA_DIR"] = _AUTH_DATA
+os.makedirs(os.path.join(_AUTH_HOME, ".aws"), exist_ok=True)
+os.makedirs(_AUTH_DATA, exist_ok=True)
+with open(os.path.join(_AUTH_HOME, ".aws", "config"), "w") as _f:
+    _f.write(
+        """[profile portal-cached]
+region = eu-north-1
+portal_account_id = 100000000004
+portal_role_name = AWSAdministratorAccess
+portal_start_url = https://acct.portal.eu-north-1.app.aws/start/
+
+[profile portal-bare]
+region = eu-north-1
+portal_account_id = 100000000004
+portal_role_name = AWSAdministratorAccess
+portal_start_url = https://bare.portal.eu-north-1.app.aws/start/
+
+[profile saml-one]
+region = eu-north-1
+azure_tenant_id = 11111111-2222-3333-4444-555555555555
+azure_app_id_uri = api://app
+azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
+azure_default_duration_hours = 12
+
+[profile static-one]
+region = eu-north-1
+credential_process = aws-credential-vault static/svc
+"""
+    )
+with open(
+    os.path.join(_AUTH_DATA, "aws-login-bridge-state.json"), "w"
+) as _f:
+    _f.write(
+        """{
+  "portal-cached": {
+    "token": true,
+    "auto_renew": false,
+    "expires": "2099-01-01T00:00:00+00:00",
+    "issued": "2026-01-01T00:00:00+00:00",
+    "sso_region": "eu-north-1",
+    "start_url": "https://acct.portal.eu-north-1.app.aws/start/",
+    "cache_token": true,
+    "group": "Demo",
+    "setup_link": "",
+    "method": "portal-token"
+  },
+  "portal-bare": {
+    "token": false,
+    "group": "Ops",
+    "method": "portal-token",
+    "cache_token": false
+  },
+  "saml-one": {
+    "method": "saml-passkey",
+    "group": "Dev",
+    "expires": "2099-01-01T00:00:00+00:00",
+    "issued": "2026-01-01T00:00:00+00:00",
+    "cache_token": false,
+    "vault_synced": true
+  },
+  "static-one": {
+    "added": true,
+    "method": "static-vault",
+    "group": "Dev"
+  }
+}
+"""
+    )
+with open(os.path.join(_AUTH_DATA, "cache.json"), "w") as _f:
+    _f.write(
+        '{"portal-cached": {"kind": "portal-token", '
+        '"token": "SYNTHETIC-PORTAL-TOKEN", "sso_region": "eu-north-1"}}\n'
+    )
+
 configure_jupyter_server(c)
 # The test server's own settings folder, so no settings write from a spec reaches the
 # developer's ~/.jupyter/lab/user-settings.
@@ -58,7 +141,6 @@ os.environ["JUPYTERLAB_PASSKEY_RELAY_BACKEND"] = "shm"
 # and state dir, and the process memory holder pinned so a run never touches this host's kernel
 # keyring or a gpg-agent. The keyctl and gpg-agent holders are covered by pytest
 # (test_vault_holders.py).
-_HERE = os.path.dirname(os.path.abspath(__file__))
 os.environ["JUPYTERLAB_PASSKEY_VAULT"] = os.path.join(_HERE, ".tmp-passkey-vault", "vault.json")
 os.environ["XDG_STATE_HOME"] = os.path.join(_HERE, ".tmp-passkey-state")
 os.environ["JUPYTERLAB_PASSKEY_VAULT_HOLDER"] = "memory"

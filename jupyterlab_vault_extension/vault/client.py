@@ -23,9 +23,7 @@ import json
 import os
 import secrets
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 from .. import cli as _cli
 from .. import relay
@@ -105,20 +103,14 @@ def request(method, action, body=None, params=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"token {token}"
-    data = json.dumps(body if body is not None else {}).encode() if method != "GET" else None
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with _cli._LOOPBACK.open(req, timeout=REQUEST_TIMEOUT) as r:
-            raw = r.read()
-    except urllib.error.HTTPError as e:
-        try:
-            answer = json.loads(e.read() or b"{}")
-            message, code = answer.get("error"), answer.get("code")
-        except (ValueError, AttributeError):
-            message = code = None
-        # A refused token, not a refused proof: the vault's own 403 carries an error.
-        if e.code == 401 or (e.code == 403 and not message):
-            _cli._forget_server()
+        raw, failure = _cli._loopback_call(url, headers, body, method, REQUEST_TIMEOUT)
+    except OSError as e:
+        reason = getattr(e, "reason", e)
+        raise VaultClientError(f"cannot reach {base} ({reason}) - is JupyterLab running?", "no-server")
+    if failure is not None:
+        e, answer = failure
+        message, code = answer.get("error"), answer.get("code")
         # An older server carries no code; its status still says the vault is locked.
         if code == "locked" or e.code == 423:
             raise VaultLocked(message or "the vault is locked", code or "locked")
@@ -129,10 +121,6 @@ def request(method, action, body=None, params=None):
         if code == "invalid" and _missing_vault(message):
             raise NoVault(message, "no-vault")
         raise VaultClientError(message or f"the vault answered {e.code} {e.reason}", code)
-    except OSError as e:
-        _cli._forget_server()
-        reason = getattr(e, "reason", e)
-        raise VaultClientError(f"cannot reach {base} ({reason}) - is JupyterLab running?", "no-server")
     try:
         return json.loads(raw) if raw else None
     except ValueError:
@@ -512,6 +500,12 @@ class Vault:
                 f"get does not read the headers - use `Vault().headers({name!r})`", "invalid")
         value = self._read(name, field)
         return to_netscape(value) if isinstance(value, list) else value
+
+    def export(self, name):
+        """The whole entry, secret values included; a locked vault unlocks first as `get` does."""
+        return self._unlocked(
+            lambda: request("POST", "export", {"name": name})
+        )["entry"]
 
     def cookies(self, name):
         """A cookie entry's unexpired cookies as an http.cookiejar.CookieJar, for

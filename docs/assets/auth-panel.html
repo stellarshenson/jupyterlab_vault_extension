@@ -1,0 +1,1442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>mockup - auth entry</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  /* Page chrome tokens; the mock surface carries its own JupyterLab tokens below. */
+  :root {
+    --bg: #f6f7f8;
+    --surface: #ffffff;
+    --ink: #1f2429;
+    --muted: #5c656d;
+    --line: #dfe4e8;
+    --accent: #1e88e5;
+    --danger: #c62828;
+    --stage: #eef1f3;
+    --scroll-thumb: #c3ccd4;
+    --accent-bg: #1565c0;
+    --accent-ink: #ffffff;
+    --pin-bg: #d32f2f;
+    --agent: #1565c0;
+    --agent-ink: #ffffff;
+    --grid-dot: rgba(23, 28, 33, 0.1);
+    --shadow-1: 0 1px 2px rgba(16, 24, 32, 0.06), 0 6px 18px rgba(16, 24, 32, 0.07);
+    --shadow-2: 0 12px 34px rgba(16, 24, 32, 0.18);
+    --radius: 4px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181b;
+      --surface: #1d2125;
+      --ink: #e7eaed;
+      --muted: #9aa4ad;
+      --line: #2b3238;
+      --accent: #64b5f6;
+      --danger: #ef9a9a;
+      --stage: #101315;
+      --scroll-thumb: #3a444d;
+      --accent-bg: #64b5f6;
+      --accent-ink: #0f1317;
+      --pin-bg: #ef5350;
+      --agent: #7aa9dd;
+      --agent-ink: #0f1317;
+      --grid-dot: rgba(232, 237, 241, 0.08);
+      --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 22px rgba(0, 0, 0, 0.35);
+      --shadow-2: 0 14px 40px rgba(0, 0, 0, 0.5);
+      color-scheme: dark;
+    }
+  }
+
+  html { scrollbar-color: var(--scroll-thumb) transparent; scrollbar-width: thin; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; corner-shape: squircle; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--scroll-thumb) 80%, var(--ink)); background-clip: padding-box; }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 28px 48px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  .masthead { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0 0 4px; font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+  .lede { margin: 0; max-width: 64ch; color: var(--muted); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 4px; corner-shape: squircle; overflow: hidden; background: var(--surface); }
+  .seg-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 7px 12px; background: transparent; color: var(--muted); border: 0; cursor: pointer; }
+  .seg-btn[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-ink); }
+  .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .btn {
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--accent-ink);
+    background: var(--accent-bg); border: 1px solid transparent; border-radius: 4px; corner-shape: squircle;
+    padding: 8px 14px; cursor: pointer; box-shadow: var(--shadow-1);
+  }
+  .btn.ghost { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: none; }
+  .btn:hover { filter: brightness(0.96); }
+  .btn.ghost:hover { filter: none; background: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+  .btn:focus-visible, .pin:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+  main.layout.jp-mod-comments-collapsed { grid-template-columns: minmax(0, 1fr); }
+  main.layout.jp-mod-comments-collapsed .sheet { display: none; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+  .stage {
+    position: relative;
+    background-color: var(--stage);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-size: 18px 18px;
+    border: 1px solid var(--line);
+    border-radius: 4px; corner-shape: squircle;
+    padding: 28px;
+    min-height: 460px;
+    cursor: crosshair;
+    box-shadow: var(--shadow-1);
+    min-width: 0;
+  }
+
+  /* ---------- mocked JupyterLab surface: real JupyterLab token values ---------- */
+  .mockwrap {
+    color-scheme: light;
+    --jp-ui-font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --jp-code-font-family: Menlo, Consolas, monospace;
+    --jp-ui-font-size0: 11px;
+    --jp-ui-font-size1: 13px;
+    --jp-ui-font-size2: 15px;
+    --jp-border-radius: 2px;
+    --jp-layout-color0: #ffffff;
+    --jp-layout-color1: #ffffff;
+    --jp-layout-color2: #eeeeee;
+    --jp-layout-color3: #bdbdbd;
+    --jp-layout-color4: #b0b0b0;
+    --jp-ui-font-color0: rgba(0, 0, 0, 1);
+    --jp-ui-font-color1: rgba(0, 0, 0, 0.87);
+    --jp-ui-font-color2: rgba(0, 0, 0, 0.54);
+    --jp-border-color1: #bdbdbd;
+    --jp-border-color2: #e0e0e0;
+    --jp-brand-color1: #1976d2;
+    --jp-brand-color2: #42a5f5;
+    --jp-success-color1: #388e3c;
+    --jp-error-color1: #d32f2f;
+    --jp-warn-color1: #f57c00;
+    color: var(--jp-ui-font-color1);
+    font: 13px/1.45 var(--jp-ui-font-family);
+  }
+  .mockwrap[data-theme='dark'] {
+    color-scheme: dark;
+    --jp-layout-color0: #272b31;
+    --jp-layout-color1: #31363e;
+    --jp-layout-color2: #444b53;
+    --jp-layout-color3: #5a636b;
+    --jp-layout-color4: #6b757d;
+    --jp-ui-font-color0: #ffffff;
+    --jp-ui-font-color1: rgba(255, 255, 255, 0.87);
+    --jp-ui-font-color2: rgba(255, 255, 255, 0.54);
+    --jp-border-color1: #4b535b;
+    --jp-border-color2: #3d434a;
+    --jp-brand-color1: #5f97ec;
+    --jp-brand-color2: #7fb0f5;
+    --jp-success-color1: #5c9452;
+    --jp-error-color1: #d16666;
+    --jp-warn-color1: #e39a45;
+  }
+
+  .mock-section + .mock-section { margin-top: 26px; }
+  .sec-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+  .sec-num { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--jp-ui-font-color2); border: 1px solid var(--jp-border-color1); border-radius: 2px; padding: 0 4px; line-height: 16px; }
+  .sec-title { font-size: 13px; font-weight: 650; color: var(--jp-ui-font-color0); }
+  .sec-note { margin-left: auto; font-size: 11px; color: var(--jp-ui-font-color2); }
+  .sec-lead { margin: 0 0 8px; font-size: 12px; color: var(--jp-ui-font-color2); }
+
+  .jl-win {
+    position: relative;
+    border: 1px solid var(--jp-border-color1);
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--jp-layout-color0);
+    color: var(--jp-ui-font-color1);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1), 0 18px 40px rgba(0, 0, 0, 0.12);
+    min-width: 0;
+  }
+  .jl-menu { display: flex; align-items: center; gap: 12px; height: 26px; padding: 0 8px; background: var(--jp-layout-color1); border-bottom: 1px solid var(--jp-border-color2); font-size: 12px; white-space: nowrap; overflow: hidden; }
+  .jl-menu .brand { font-weight: 600; margin-right: 2px; }
+  .jl-menu .spacer { margin-left: auto; color: var(--jp-ui-font-color2); font-size: 11px; display: flex; gap: 6px; align-items: center; }
+  .dev-chip { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; color: var(--jp-success-color1); border: 1px solid currentColor; border-radius: 2px; padding: 0 3px; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .jl-body { display: grid; grid-template-columns: 32px minmax(0, 1fr) 266px 32px; min-height: 330px; }
+  .jl-body.no-dock { grid-template-columns: 32px minmax(0, 1fr) 32px; }
+  .jl-rail { background: var(--jp-layout-color1); display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 2px; }
+  .jl-rail.left { border-right: 1px solid var(--jp-border-color2); }
+  .jl-rail.right { border-left: 1px solid var(--jp-border-color2); }
+  .jl-rail-btn { width: 28px; height: 28px; display: grid; place-items: center; color: var(--jp-ui-font-color2); border-radius: 2px; }
+  .jl-rail-btn.active { color: var(--jp-ui-font-color1); background: var(--jp-layout-color2); box-shadow: inset -2px 0 0 var(--jp-brand-color1); }
+  .jl-rail-btn svg { width: 16px; height: 16px; }
+  .jl-main { min-width: 0; display: flex; flex-direction: column; background: var(--jp-layout-color0); }
+  .jl-tabs { display: flex; align-items: stretch; height: 27px; background: var(--jp-layout-color2); border-bottom: 1px solid var(--jp-border-color2); font-size: 12px; overflow: hidden; }
+  .jl-tab { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--jp-ui-font-color2); border-right: 1px solid var(--jp-border-color2); min-width: 0; white-space: nowrap; }
+  .jl-tab.active { background: var(--jp-layout-color1); color: var(--jp-ui-font-color1); box-shadow: inset 0 2px 0 var(--jp-brand-color1); }
+  .jl-tab svg { width: 14px; height: 14px; flex: 0 0 auto; }
+  .jl-tab .x { color: var(--jp-ui-font-color2); font-size: 13px; margin-left: 4px; }
+
+  .launcher { flex: 1; padding: 18px 22px; position: relative; min-width: 0; }
+  .launcher h4 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--jp-ui-font-color1); }
+  .launcher-grid { display: grid; grid-template-columns: repeat(3, 74px); gap: 10px; }
+  .launcher-tile { height: 74px; border: 1px solid var(--jp-border-color1); background: var(--jp-layout-color1); border-radius: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 10px; color: var(--jp-ui-font-color1); text-align: center; padding: 4px; }
+  .launcher-tile svg { width: 24px; height: 24px; }
+
+  .palette { position: absolute; z-index: 3; top: 40px; left: 50%; transform: translateX(-50%); width: min(320px, calc(100% - 24px)); background: var(--jp-layout-color1); border: 1px solid var(--jp-border-color1); border-radius: 2px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25); overflow: hidden; font-size: 12px; }
+  .palette-search { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--jp-border-color2); background: var(--jp-layout-color1); }
+  .palette-search svg { width: 14px; height: 14px; color: var(--jp-ui-font-color2); flex: 0 0 auto; }
+  .palette-search .q { flex: 1; border: 1px solid var(--jp-brand-color1); border-radius: 2px; padding: 3px 6px; font-size: 12px; background: var(--jp-layout-color1); color: var(--jp-ui-font-color1); box-shadow: 0 0 0 2px color-mix(in srgb, var(--jp-brand-color1) 20%, transparent); }
+  .palette-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+  .palette-row.sel { background: color-mix(in srgb, var(--jp-brand-color1) 16%, var(--jp-layout-color1)); }
+  .palette-row .cmd { flex: 1; min-width: 0; }
+  .palette-row .cat { font-size: 11px; color: var(--jp-ui-font-color2); }
+
+  .jl-side { position: relative; background: var(--jp-layout-color1); border-left: 1px solid var(--jp-border-color2); display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+  .jl-side-header { display: flex; align-items: center; min-height: 24px; padding: 4px 4px; background: var(--jp-layout-color2); border-bottom: 1px solid var(--jp-border-color2); }
+  .jl-side-title { flex: 1; margin-left: 14px; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .jl-icon-btn { width: 24px; height: 24px; display: grid; place-items: center; color: var(--jp-ui-font-color2); border-radius: 2px; }
+  .jl-icon-btn svg { width: 14px; height: 14px; }
+  .jl-side-status { display: flex; align-items: center; gap: 6px; padding: 4px 4px; border-bottom: 1px solid var(--jp-layout-color3); font-size: 12px; }
+  .jl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--jp-layout-color4); flex: 0 0 auto; }
+  .jl-dot.ok { background: var(--jp-success-color1); }
+  .jl-dot.warn { background: var(--jp-warn-color1); }
+  .jl-side-holder { margin-left: auto; color: var(--jp-ui-font-color2); font-size: 11px; white-space: nowrap; }
+  .jl-band { padding: 4px 4px 4px 18px; background: var(--jp-layout-color2); color: var(--jp-ui-font-color1); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+  .jl-row { display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 4px 0 18px; background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: left; }
+  .jl-row.hover { background: color-mix(in srgb, var(--jp-layout-color2) 75%, var(--jp-layout-color1)); }
+  .jl-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jl-row .jl-chip { margin-left: auto; }
+  .jl-row-right { margin-left: auto; color: var(--jp-ui-font-color2); font-size: 10px; white-space: nowrap; }
+  .jl-row .meta { margin-left: auto; color: var(--jp-ui-font-color2); font-size: 11px; white-space: nowrap; }
+  .jl-side-hint { padding: 8px 8px 8px 18px; font-size: 11px; color: var(--jp-ui-font-color2); }
+
+  .jl-chip { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; padding: 1px 4px; border: 1px solid currentColor; border-radius: 2px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; line-height: 1.3; text-transform: uppercase; color: var(--jp-ui-font-color2); white-space: nowrap; }
+  .jl-chip.ok { color: var(--jp-success-color1); }
+  .jl-chip.warn { color: var(--jp-warn-color1); }
+  .jl-chip.err { color: var(--jp-error-color1); }
+  .gdot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+
+  /* ---------- Authentication page inside the tab ---------- */
+  .auth-page { display: grid; grid-template-columns: 204px minmax(0, 1fr); background: var(--jp-layout-color1); }
+  .al-nav { display: flex; flex-direction: column; gap: 3px; padding: 8px 6px; border-right: 1px solid var(--jp-border-color2); min-width: 0; }
+  .al-home { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; font-size: 12px; color: var(--jp-ui-font-color1); border: 1px solid transparent; border-radius: 2px; }
+  .al-home svg { width: 13px; height: 13px; color: var(--jp-ui-font-color2); }
+  .al-home-sub { margin-left: auto; font-size: 11px; color: var(--jp-ui-font-color2); }
+  .al-home.is-selected { background: color-mix(in srgb, var(--jp-brand-color1) 14%, var(--jp-layout-color1)); border-color: var(--jp-brand-color1); box-shadow: 0 0 0 1px var(--jp-brand-color1); }
+  .al-home .ico { width: 13px; height: 13px; flex: 0 0 auto; display: inline-flex; }
+  .al-home .ico svg { width: 13px; height: 13px; display: block; }
+  .page-title { font-size: 15px; font-weight: 600; color: var(--jp-ui-font-color0); }
+  .page-sub { font-size: 12px; color: var(--jp-ui-font-color2); margin: 2px 0 0; }
+  .chooser { padding: 18px 20px 20px; background: var(--jp-layout-color0); flex: 1; min-width: 0; }
+  .chooser .page-sub { margin: 3px 0 14px; }
+  .bridge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .bridge-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color1); min-width: 0; }
+  .bridge-top { display: flex; align-items: center; gap: 8px; }
+  .bridge-top svg { width: 20px; height: 20px; flex: 0 0 auto; }
+  .bridge-name { font-size: 12px; font-weight: 650; color: var(--jp-ui-font-color0); line-height: 1.3; }
+  .bridge-text { margin: 0; font-size: 11px; line-height: 1.4; color: var(--jp-ui-font-color2); flex: 1; }
+  .bridge-foot { display: flex; align-items: center; gap: 6px; }
+  .bridge-foot .al-btn { margin-left: auto; }
+  .relay-head { max-width: 440px; margin: 0 auto 10px; }
+  .al-group { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; --grp: var(--jp-brand-color1); --grp-text: color-mix(in srgb, var(--grp) 40%, var(--jp-ui-font-color0)); }
+  .al-group.example { --grp: var(--jp-success-color1); }
+  .al-group-head { display: flex; align-items: center; gap: 4px; padding: 2px 4px; font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--grp-text); }
+  .al-group-head .kind { margin-left: auto; font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--jp-ui-font-color2); }
+  .al-acct { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 5px 6px 5px 7px; text-align: left; color: var(--jp-ui-font-color1); background: color-mix(in srgb, var(--grp) 5%, var(--jp-layout-color1)); border: 1px solid color-mix(in srgb, var(--grp) 22%, var(--jp-border-color2)); border-left: 3px solid var(--grp); border-radius: 2px; }
+  .al-acct.is-selected { background: color-mix(in srgb, var(--grp) 14%, var(--jp-layout-color1)); border-color: var(--grp); box-shadow: 0 0 0 1px var(--grp); }
+  .al-acct-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .al-acct-name { font-family: var(--jp-code-font-family); font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .al-acct .jl-chip { margin-left: auto; }
+  .al-acct-sub { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--jp-ui-font-color2); }
+  .al-mini { flex: 1; height: 3px; background: color-mix(in srgb, var(--jp-layout-color3) 55%, transparent); border-radius: 2px; overflow: hidden; }
+  .al-mini > span { display: block; height: 100%; width: 70%; background: var(--jp-brand-color1); border-radius: 2px; }
+  .al-foot-link { display: flex; align-items: center; gap: 4px; margin-top: auto; padding: 5px 6px 2px; font-size: 10px; letter-spacing: 0.08em; color: var(--jp-ui-font-color2); }
+  .al-foot-link svg { width: 11px; height: 11px; }
+
+  .al-master { padding: 12px 16px 14px; min-width: 0; }
+  .al-view-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+  .al-view-title { font-family: var(--jp-code-font-family); font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .al-view-sub { color: var(--jp-ui-font-color2); font-size: 11px; margin-top: 2px; }
+  .al-view-head .jl-chip { margin-left: auto; }
+  .al-band { font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--jp-ui-font-color2); padding: 4px 0 3px; border-bottom: 1px solid var(--jp-border-color2); margin-top: 8px; }
+  .al-row { display: flex; align-items: center; gap: 8px; min-height: 24px; padding: 1px 0; font-size: 12px; }
+  .al-label { flex: 0 0 92px; color: var(--jp-ui-font-color2); font-size: 11px; }
+  .al-value { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .al-tag { display: inline-block; font-family: var(--jp-code-font-family); font-size: 10px; padding: 1px 4px; border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color2); }
+  .al-btn { font-size: 12px; font-weight: 600; color: #ffffff; background: var(--jp-brand-color1); border: 1px solid var(--jp-brand-color1); border-radius: 2px; padding: 3px 10px; white-space: nowrap; }
+  .al-btn.secondary { color: var(--jp-ui-font-color1); background: var(--jp-layout-color2); border-color: var(--jp-border-color1); }
+  .al-link { color: var(--jp-brand-color1); font-size: 11px; }
+  .al-sub { color: var(--jp-ui-font-color2); font-size: 11px; }
+  .al-meter { flex: 0 0 72px; height: 4px; background: color-mix(in srgb, var(--jp-layout-color3) 55%, transparent); border-radius: 2px; overflow: hidden; }
+  .al-meter > span { display: block; height: 100%; width: 68%; background: var(--jp-success-color1); border-radius: 2px; }
+  .al-switch { width: 24px; height: 12px; border-radius: 2px; background: var(--jp-layout-color3); position: relative; flex: 0 0 auto; display: inline-block; }
+  .al-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 8px; height: 8px; border-radius: 2px; background: var(--jp-layout-color1); }
+  .al-switch.on { background: var(--jp-brand-color1); }
+  .al-switch.on::after { left: 14px; }
+  .al-ico { display: inline-flex; color: var(--jp-success-color1); }
+  .al-ico svg { width: 12px; height: 12px; }
+  .al-steps { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--jp-ui-font-color1); }
+  .al-steps li { margin: 3px 0; padding-left: 2px; }
+  .bm-chip { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--jp-brand-color1); border-radius: 2px; background: color-mix(in srgb, var(--jp-brand-color1) 14%, transparent); color: var(--jp-brand-color1); font-size: 11px; font-weight: 600; white-space: nowrap; }
+
+  /* ---------- Generic bridge pages ---------- */
+  .relay-page { flex: 1; padding: 16px 20px; background: var(--jp-layout-color0); min-width: 0; }
+  .relay-card { max-width: 440px; margin: 0 auto; border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color1); overflow: hidden; }
+  .relay-status { display: flex; align-items: center; gap: 6px; padding: 7px 12px; background: var(--jp-layout-color2); border-bottom: 1px solid var(--jp-border-color2); font-size: 12px; }
+  .relay-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .relay-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .relay-field label { display: block; font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--jp-ui-font-color2); margin-bottom: 4px; }
+  .relay-row { display: flex; align-items: center; gap: 8px; }
+  .relay-input { flex: 1; min-width: 0; border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color1); padding: 4px 7px; font-family: var(--jp-code-font-family); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .relay-hint { margin: 5px 0 0; font-size: 11px; color: var(--jp-ui-font-color2); }
+  .relay-fold { border: 1px solid var(--jp-border-color2); border-radius: 2px; padding: 0 10px 10px; }
+  .relay-fold-head { display: flex; align-items: center; gap: 8px; padding: 7px 0; font-size: 12px; font-weight: 600; }
+  .relay-delivered { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--jp-success-color1); white-space: nowrap; }
+  .relay-textarea { border: 1px solid var(--jp-border-color1); border-radius: 2px; padding: 5px 7px; font-size: 11px; color: var(--jp-ui-font-color2); min-height: 34px; margin-bottom: 8px; background: var(--jp-layout-color0); }
+
+  /* ---------- How it works ---------- */
+  .flow { display: flex; flex-direction: column; }
+  .flow-lane { border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color1); padding: 9px 10px 10px; }
+  .flow-lane-title { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--jp-ui-font-color2); margin-bottom: 7px; }
+  .flow-boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .flow-box { border: 1px solid var(--jp-border-color2); border-radius: 2px; background: var(--jp-layout-color0); padding: 6px 8px; font-size: 11px; line-height: 1.35; min-width: 0; }
+  .flow-box b { display: block; font-size: 11px; font-weight: 650; margin-bottom: 2px; color: var(--jp-ui-font-color0); overflow-wrap: anywhere; }
+  .flow-box span { color: var(--jp-ui-font-color2); overflow-wrap: anywhere; }
+  .flow-arrow { padding: 6px 0; text-align: center; font-size: 10px; color: var(--jp-ui-font-color2); line-height: 1.35; }
+  .flow-note { margin: 8px 2px 0; font-size: 11px; color: var(--jp-ui-font-color2); }
+
+  .paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .path-card { border: 1px solid var(--jp-border-color1); border-radius: 2px; background: var(--jp-layout-color1); padding: 8px 10px; }
+  .path-k { display: block; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--jp-ui-font-color2); margin-bottom: 3px; }
+  .path-v { font-size: 11px; line-height: 1.4; }
+
+  .decisions { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; line-height: 1.45; }
+  .decisions li b { font-weight: 650; color: var(--jp-ui-font-color0); }
+
+  /* ---------- comments ---------- */
+  .sheet { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+  @media (max-width: 980px) { .sheet { position: static; } }
+  .sheet section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); corner-shape: squircle; box-shadow: var(--shadow-1); padding: 16px 18px; }
+  .sheet h2 { margin: 0 0 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .pill { color: var(--muted); font-weight: 700; letter-spacing: 0; font-size: 12px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  ol#list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  ol#list:empty { display: none; }
+  .comment { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: start; padding: 8px; border-radius: 4px; corner-shape: squircle; }
+  .comment:hover { background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
+  .comment .num { width: 22px; height: 22px; border-radius: 4px; corner-shape: squircle; background: var(--pin-bg); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .comment .body { min-width: 0; }
+  .comment .where { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .comment .what { font-size: 13px; overflow-wrap: anywhere; }
+  .comment .del, .agent-reply .del { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 3px; border-radius: 4px; corner-shape: squircle; }
+  .comment .del:hover, .agent-reply .del:hover { color: var(--danger); }
+
+  /* The mocked content may set its own z-index, so the annotation layer sits above the mock and below the composer. */
+  .pins { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .pin {
+    position: absolute; transform: translate(-50%, -50%);
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--pin-bg); color: #fff; border: 2px solid #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    font: 700 11px/1 system-ui, sans-serif; cursor: grab; pointer-events: auto;
+    display: grid; place-items: center; padding: 0; touch-action: none;
+  }
+  .pin:hover { filter: brightness(1.08); }
+  .pin.dragging { cursor: grabbing; filter: brightness(1.1); }
+  .pin.pending { background: transparent; border: 2px dashed var(--pin-bg); color: var(--pin-bg); box-shadow: none; opacity: 1; pointer-events: none; z-index: 5; }
+
+  /* Agent notes: a calm blue layer below the user's red pins. */
+  .agent-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  .agent-note { position: absolute; }
+  .agent-pin {
+    position: absolute; transform: translate(-50%, -50%);
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--agent); color: var(--agent-ink); border: 2px solid var(--surface);
+    font: 700 10px/1 system-ui, sans-serif; cursor: pointer; pointer-events: auto;
+    display: grid; place-items: center; padding: 0;
+  }
+  .agent-pin:hover { filter: brightness(1.06); }
+  .agent-box {
+    position: absolute; width: 200px; padding: 8px 10px;
+    background: var(--surface); border: 1px dashed var(--agent); border-radius: 4px; corner-shape: squircle;
+    box-shadow: var(--shadow-1); cursor: pointer; pointer-events: auto;
+  }
+  .agent-box .agent-label { display: block; margin-bottom: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .agent-box .agent-text { display: block; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+  .agent-note.jp-mod-collapsed .agent-box { display: none; }
+  .agent-group ol { list-style: none; margin: 0; padding: 0; }
+  .agent-group ol:empty { display: none; }
+  .agent-group .agent-item { padding: 8px; border-bottom: 1px dashed var(--line); }
+  .agent-group .agent-item:last-child { border-bottom: 0; }
+  .agent-group .agent-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+  .agent-group .agent-num { width: 22px; height: 22px; border-radius: 4px; corner-shape: squircle; background: var(--agent); color: var(--agent-ink); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+  .agent-group .agent-where { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .agent-group .agent-what { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .agent-group .agent-reply { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; margin-top: 8px; padding-left: 8px; border-left: 1px dashed var(--agent); }
+  .agent-group .agent-reply .del { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  .sync {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; padding: 3px 9px; border-radius: 4px; corner-shape: squircle;
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface)); color: var(--muted);
+    margin: -2px 0 12px;
+  }
+  .sync::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #9e9e9e; flex: 0 0 auto; }
+  .sync[data-state="ok"]::before { background: #2e7d32; }
+  .sync[data-state="local"]::before { background: #ed6c02; }
+  .sync[data-state="busy"]::before { background: #0288d1; }
+  .sync:empty { display: none; }
+
+  .composer {
+    position: absolute; z-index: 6; width: 280px; max-width: calc(100% - 16px);
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); corner-shape: squircle;
+    box-shadow: var(--shadow-2); padding: 12px; cursor: default;
+  }
+  .composer .where { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+  .composer textarea {
+    width: 100%; min-height: 66px; resize: vertical; font: inherit; font-size: 13px;
+    color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; corner-shape: squircle; padding: 7px 8px;
+  }
+  .composer textarea:focus { outline: none; border-color: var(--accent-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-bg) 20%, transparent); }
+  .composer .row-buttons { display: flex; gap: 8px; margin-top: 8px; }
+  .composer .btn { padding: 5px 10px; font-size: 12px; }
+  .composer .btn.danger { background: transparent; color: var(--danger); border-color: var(--line); margin-left: auto; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; padding: 16px; z-index: 20; }
+  .overlay .card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); corner-shape: squircle; box-shadow: var(--shadow-2); padding: 16px; width: min(680px, 100%); }
+  .overlay textarea { width: 100%; height: 220px; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; corner-shape: squircle; padding: 8px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .pin { transition: filter 120ms ease; }
+  }
+
+  @media (max-width: 760px) {
+    .stage { padding: 14px; }
+    .jl-body, .jl-body.no-dock { display: flex; flex-direction: column; }
+    .jl-rail { display: none; }
+    .jl-side { border-left: 0; border-top: 1px solid var(--jp-border-color2); }
+    .auth-page { grid-template-columns: 1fr; }
+    .al-nav { border-right: 0; border-bottom: 1px solid var(--jp-border-color2); }
+    .bridge-grid { grid-template-columns: 1fr; }
+    .flow-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .paths { grid-template-columns: 1fr; }
+    .launcher { padding: 12px; }
+    .palette { top: 44px; left: 8px; transform: none; width: calc(100% - 16px); }
+    .sec-note { margin-left: 0; }
+    .al-label { flex-basis: 68px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <h1>Authentication as an extension part</h1>
+      <p class="lede">Click anywhere on the stage to leave a comment; click a pin to edit or delete it. The mocked surface uses JupyterLab Light tokens (the Light/Dark switch previews the dark theme), and every profile, account and workspace shown is an example. The page shows one way to fold the AWS bridge, the generic SAML bridge and the generic OAuth bridge into jupyterlab_vault_extension, opened from the shield-with-checkmark authentication button in the existing Vault panel rather than a new sidebar panel; the authentication button opens a chooser of the three bridges.</p>
+    </div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Mockup theme">
+        <button class="seg-btn" type="button" data-mock="light" aria-pressed="true">Light</button>
+        <button class="seg-btn" type="button" data-mock="dark" aria-pressed="false">Dark</button>
+      </div>
+      <button class="btn" id="comments-toggle" type="button" aria-controls="comments-panel" aria-expanded="true">Hide comments (0)</button>
+      <button class="btn ghost" id="agent-toggle" type="button" aria-controls="agent-layer" aria-pressed="true" hidden>Hide agent notes</button>
+      <button class="btn" id="copy" type="button">Copy comments</button>
+      <button class="btn ghost" id="clear" type="button">Clear all</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" aria-label="Mockup, click to comment">
+      <div class="mockwrap" data-theme="light">
+
+        <div class="mock-section" data-label="screen 1: vault panel entry and JupyterLab command">
+          <div class="sec-head">
+            <span class="sec-num">1</span>
+            <span class="sec-title">Vault panel entry and the JupyterLab command</span>
+            <span class="sec-note">JupyterLab Light tokens, example entries</span>
+          </div>
+          <div class="jl-win" data-label="JupyterLab window with the Vault panel and its authentication button">
+            <div class="jl-menu">
+              <span class="brand">JupyterLab</span><span>File</span><span>Edit</span><span>View</span><span>Run</span><span>Kernel</span><span>Git</span><span>Tabs</span><span>Settings</span><span>Help</span>
+              <span class="spacer">Example workspace <span class="dev-chip">DEV</span></span>
+            </div>
+            <div class="jl-body">
+              <div class="jl-rail left" data-label="left activity bar">
+                <div class="jl-rail-btn active" title="File browser"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>
+                <div class="jl-rail-btn" title="Running"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v7H4zM13 14h7v7h-7z"/></svg></div>
+                <div class="jl-rail-btn" title="Command palette"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18h1.4a2.1 2.1 0 0 0 0-4.2h-.8a1.4 1.4 0 0 1 0-2.8H15A6 6 0 0 0 21 8c0-2.8-4-5-9-5zm-4.5 10a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zm1-4.8A1.2 1.2 0 1 1 9.7 5.8a1.2 1.2 0 0 1-1.2 1.2zm3.7-1.5a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zm3.4 2a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4z"/></svg></div>
+              </div>
+              <div class="jl-main">
+                <div class="jl-tabs">
+                  <div class="jl-tab active"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M26 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v2H6v20h20V16h2v10a2 2 0 0 1-2 2"/><path fill="currentColor" d="M20 2v2h6.586L18 12.586 19.414 14 28 5.414V12h2V2z"/></svg>Launcher</div>
+                </div>
+                <div class="launcher">
+                  <h4>Launcher</h4>
+                  <div class="launcher-grid" data-label="Launcher tiles">
+                    <div class="launcher-tile"><svg viewBox="0 0 22 22"><g fill="#EF6C00"><path d="M18.7 3.3v15.4H3.3V3.3zm1.5-1.5H1.8v18.3h18.3z"/><path d="m16.5 16.5-5.4-4.3-5.6 4.3v-11h11z"/></g></svg>Notebook</div>
+                    <div class="launcher-tile"><svg viewBox="-10 -10 131.161 132.389"><path fill="#306998" d="M54.919 0c-4.584.022-8.961.413-12.813 1.095C30.76 3.099 28.7 7.295 28.7 15.032v10.219h26.813v3.406H18.638c-7.793 0-14.616 4.684-16.75 13.594-2.462 10.213-2.571 16.586 0 27.25 1.905 7.938 6.457 13.594 14.25 13.594h9.218v-12.25c0-8.85 7.657-16.657 16.75-16.657h26.782c7.454 0 13.406-6.138 13.406-13.625v-25.53c0-7.267-6.13-12.726-13.406-13.938C64.282.328 59.502-.02 54.918 0m-14.5 8.22c2.77 0 5.031 2.298 5.031 5.125 0 2.816-2.262 5.093-5.031 5.093-2.78 0-5.031-2.277-5.031-5.093 0-2.827 2.251-5.125 5.03-5.125"/><path fill="#ffd43b" d="M85.638 28.657v11.906c0 9.231-7.826 17-16.75 17H42.106c-7.336 0-13.406 6.279-13.406 13.625V96.72c0 7.266 6.319 11.54 13.406 13.625 8.488 2.495 16.627 2.946 26.782 0 6.75-1.955 13.406-5.888 13.406-13.625V86.5H55.513v-3.405H95.7c7.793 0 10.696-5.436 13.406-13.594 2.8-8.399 2.68-16.476 0-27.25-1.925-7.758-5.604-13.594-13.406-13.594zM70.575 93.313c2.78 0 5.031 2.278 5.031 5.094 0 2.827-2.251 5.125-5.031 5.125-2.77 0-5.031-2.298-5.031-5.125 0-2.816 2.261-5.094 5.031-5.094"/></svg>Python File</div>
+                    <div class="launcher-tile"><svg viewBox="0 0 24 24"><path fill="#333" d="M2 2h20v20H2z"/><path fill="#fff" d="M9.01 14.762q0-.246-.077-.434a.9.9 0 0 0-.234-.351 1.6 1.6 0 0 0-.422-.288 5 5 0 0 0-.627-.263q-.592-.211-1.078-.446a3.5 3.5 0 0 1-.832-.544 2.2 2.2 0 0 1-.528-.721 2.4 2.4 0 0 1-.187-.985q0-.498.17-.908a2.1 2.1 0 0 1 .48-.72q.31-.306.75-.493.44-.188.979-.24V7.11h.937v1.272q.527.07.95.287.421.217.714.568.3.345.457.82.165.47.164 1.055H8.998q0-.709-.323-1.072-.322-.37-.873-.37-.299 0-.521.083a.9.9 0 0 0-.358.223.9.9 0 0 0-.21.334q-.066.194-.065.421 0 .23.064.41a.9.9 0 0 0 .229.329q.165.152.428.293.263.134.656.275.591.223 1.072.463.48.235.82.55.346.312.528.727.187.41.187.973 0 .515-.17.932-.17.41-.486.709t-.762.48a3.7 3.7 0 0 1-.996.229v1.148h-.931V17.1a4 4 0 0 1-.967-.217 2.6 2.6 0 0 1-.832-.504 2.4 2.4 0 0 1-.574-.826q-.217-.505-.217-1.207h1.635q0 .421.123.709.123.281.316.45.2.165.451.235.252.07.516.07.627 0 .949-.292a.98.98 0 0 0 .322-.756m8.36 3.51h-5.343V17h5.344z"/></svg>Terminal</div>
+                  </div>
+                  <div class="palette" data-label="command palette">
+                    <div class="palette-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.5 15.5 5 5"/></svg><span class="q">auth</span></div>
+                    <div class="palette-row sel" data-label="palette result: Open authentication"><span class="cmd">Open authentication</span><span class="cat">Authentication</span></div>
+                    <div class="palette-row" data-label="palette result: Open AWS bridge"><span class="cmd">Open AWS bridge</span><span class="cat">Authentication</span></div>
+                    <div class="palette-row" data-label="palette result: Open SAML bridge"><span class="cmd">Open SAML bridge</span><span class="cat">Authentication</span></div>
+                    <div class="palette-row" data-label="palette result: Open OAuth bridge"><span class="cmd">Open OAuth bridge</span><span class="cat">Authentication</span></div>
+                  </div>
+                </div>
+              </div>
+              <aside class="jl-side" data-label="VAULT sidebar panel with the authentication button">
+                <div class="jl-side-header" data-label="vault panel header">
+                  <span class="jl-side-title">Vault</span>
+                  <span class="jl-icon-btn" title="Add an entry"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></span>
+                  <span class="jl-icon-btn" title="Open authentication" data-label="new authentication button in the vault panel header"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg></span>
+                  <span class="jl-icon-btn" title="Lock the vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></span>
+                  <span class="jl-icon-btn" title="Filter entries"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h18l-7 8v5l-4 2v-7z"/></svg></span>
+                  <span class="jl-icon-btn" title="Refresh"><svg viewBox="0 0 18 18"><path fill="currentColor" d="M9 13.5c-2.49 0-4.5-2.01-4.5-4.5S6.51 4.5 9 4.5c1.24 0 2.36.52 3.17 1.33L10 8h5V3l-1.76 1.76A6 6 0 0 0 9 3C5.69 3 3.01 5.69 3.01 9S5.69 15 9 15a5.98 5.98 0 0 0 5.9-5h-1.52c-.46 2-2.24 3.5-4.38 3.5"/></svg></span>
+                  <span class="jl-icon-btn" title="Vault settings and security"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.09.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></span>
+                </div>
+                <div class="jl-side-status" data-label="vault status row">
+                  <span class="jl-dot ok"></span><span>Unlocked, 15m left</span><span class="jl-side-holder">gpg-agent</span>
+                </div>
+                <div class="jl-band">Demo (3)</div>
+                <div class="jl-row" data-label="vault entry row"><span class="name">Demo site password</span><span class="meta">demo-user 2h ago</span></div>
+                <div class="jl-row" data-label="vault entry row"><span class="name">Example API token</span><span class="meta">example-user 2h ago</span></div>
+                <div class="jl-row" data-label="vault entry row"><span class="name">Example web secret</span><span class="meta">example-web 2h ago</span></div>
+              </aside>
+              <div class="jl-rail right" data-label="right activity bar">
+                <div class="jl-rail-btn active" title="Vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></div>
+              </div>
+            </div>
+          </div>
+          <p class="sec-lead" data-label="caption: vault panel authentication button" style="margin: 8px 0 0">The shield-with-checkmark authentication button in the VAULT panel header opens the Authentication tab at the bridge chooser shown in screen 2. The panel keeps its current entries and no second sidebar panel is added.</p>
+        </div>
+
+        <div class="mock-section" data-label="screen 2: Authentication tab chooser">
+          <div class="sec-head">
+            <span class="sec-num">2</span>
+            <span class="sec-title">Authentication tab: choose a bridge</span>
+            <span class="sec-note">the authentication button opens this chooser</span>
+          </div>
+          <div class="jl-win" data-label="Authentication chooser window">
+            <div class="jl-menu">
+              <span class="brand">JupyterLab</span><span>File</span><span>Edit</span><span>View</span><span>Run</span><span>Kernel</span><span>Git</span><span>Tabs</span><span>Settings</span><span>Help</span>
+              <span class="spacer">Example workspace <span class="dev-chip">DEV</span></span>
+            </div>
+            <div class="jl-body no-dock">
+              <div class="jl-rail left">
+                <div class="jl-rail-btn active" title="File browser"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>
+                <div class="jl-rail-btn" title="Running"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v7H4zM13 14h7v7h-7z"/></svg></div>
+              </div>
+              <div class="jl-main">
+                <div class="jl-tabs">
+                  <div class="jl-tab active" data-label="Authentication tab"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg>Authentication<span class="x">×</span></div>
+                  <div class="jl-tab"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M26 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v2H6v20h20V16h2v10a2 2 0 0 1-2 2"/><path fill="currentColor" d="M20 2v2h6.586L18 12.586 19.414 14 28 5.414V12h2V2z"/></svg>Launcher<span class="x">×</span></div>
+                </div>
+                <div class="chooser" data-label="bridge chooser">
+                  <div class="page-title">Choose a bridge</div>
+                  <p class="page-sub">Each bridge keeps its own sign-in flow and its own page here.</p>
+                  <div class="bridge-grid">
+                    <div class="bridge-card" data-label="bridge choice: AWS bridge">
+                      <div class="bridge-top"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg><span class="bridge-name">AWS Authentication Bridge</span></div>
+                      <p class="bridge-text">Signs in the configured AWS profiles: access portal tokens, Azure SAML passkey and static keys.</p>
+                      <div class="bridge-foot"><span class="al-sub">4 profiles, 2 signed in</span><span class="al-btn">Open</span></div>
+                    </div>
+                    <div class="bridge-card" data-label="bridge choice: Generic SAML bridge">
+                      <div class="bridge-top"><svg viewBox="0 0 16 16"><path d="M3 0h8l4 4v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="#c2500a"/><path d="M11 0v4h4z" fill="#ffc49b"/><path d="M5.5 7 3 9.5 5.5 12M10.5 7 13 9.5 10.5 12M9 6 7 13" fill="none" stroke="#fff" stroke-width="1.3"/></svg><span class="bridge-name">Generic SAML bridge</span></div>
+                      <p class="bridge-text">Brings a SAMLResponse from a SAML provider back to a program in the lab.</p>
+                      <div class="bridge-foot"><span class="al-sub">No sign-in waiting</span><span class="al-btn">Open</span></div>
+                    </div>
+                    <div class="bridge-card" data-label="bridge choice: Generic OAuth bridge">
+                      <div class="bridge-top"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="2" fill="#1976d2"/><path d="M3 6h4v4H3zM7 8h7M10 8v3M13 8v4" fill="none" stroke="#fff" stroke-width="2"/></svg><span class="bridge-name">Generic OAuth bridge</span></div>
+                      <p class="bridge-text">Brings an OAuth sign-in answer back to a program waiting on a localhost callback.</p>
+                      <div class="bridge-foot"><span class="al-sub">codex login waiting</span><span class="al-btn">Open</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="jl-rail right">
+                <div class="jl-rail-btn" title="Vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></div>
+              </div>
+            </div>
+          </div>
+          <p class="sec-lead" data-label="caption: bridge chooser" style="margin: 8px 0 0">The authentication button and the palette command Open authentication open this chooser; the palette also has Open AWS bridge, Open SAML bridge and Open OAuth bridge, which go straight to one bridge.</p>
+        </div>
+
+        <div class="mock-section" data-label="screen 3: AWS bridge view">
+          <div class="sec-head">
+            <span class="sec-num">3</span>
+            <span class="sec-title">AWS bridge: profiles and the master view</span>
+            <span class="sec-note">the AWS bridge page inside the Authentication tab</span>
+          </div>
+          <div class="jl-win" data-label="Authentication tab window">
+            <div class="jl-menu">
+              <span class="brand">JupyterLab</span><span>File</span><span>Edit</span><span>View</span><span>Run</span><span>Kernel</span><span>Git</span><span>Tabs</span><span>Settings</span><span>Help</span>
+              <span class="spacer">Example workspace <span class="dev-chip">DEV</span></span>
+            </div>
+            <div class="jl-body no-dock">
+              <div class="jl-rail left">
+                <div class="jl-rail-btn active" title="File browser"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>
+                <div class="jl-rail-btn" title="Running"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v7H4zM13 14h7v7h-7z"/></svg></div>
+              </div>
+              <div class="jl-main">
+                <div class="jl-tabs">
+                  <div class="jl-tab active" data-label="Authentication tab"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg>Authentication<span class="x">×</span></div>
+                  <div class="jl-tab"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M26 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v2H6v20h20V16h2v10a2 2 0 0 1-2 2"/><path fill="currentColor" d="M20 2v2h6.586L18 12.586 19.414 14 28 5.414V12h2V2z"/></svg>Launcher<span class="x">×</span></div>
+                </div>
+                <div class="auth-page" data-label="Authentication page">
+                  <nav class="al-nav" data-label="bridge sidebar">
+                    <div class="al-home is-selected" data-label="bridge sidebar: AWS bridge"><span class="ico"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg></span><span>AWS bridge</span><span class="al-home-sub">4</span></div>
+                    <div class="al-home" data-label="bridge sidebar: Generic SAML bridge"><span class="ico"><svg viewBox="0 0 16 16"><path d="M3 0h8l4 4v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="#c2500a"/><path d="M11 0v4h4z" fill="#ffc49b"/><path d="M5.5 7 3 9.5 5.5 12M10.5 7 13 9.5 10.5 12M9 6 7 13" fill="none" stroke="#fff" stroke-width="1.3"/></svg></span><span>Generic SAML bridge</span></div>
+                    <div class="al-home" data-label="bridge sidebar: Generic OAuth bridge"><span class="ico"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="2" fill="#1976d2"/><path d="M3 6h4v4H3zM7 8h7M10 8v3M13 8v4" fill="none" stroke="#fff" stroke-width="2"/></svg></span><span>Generic OAuth bridge</span></div>
+                    <div class="al-group">
+                      <div class="al-group-head"><span>Acme</span><span class="kind">portal</span></div>
+                      <div class="al-acct is-selected" data-label="selected profile acme-dev">
+                        <div class="al-acct-top"><span class="al-acct-name">acme-dev</span><span class="jl-chip ok"><span class="gdot"></span>Signed in</span></div>
+                        <div class="al-acct-sub"><span class="al-mini"><span></span></span><span>expires 42m</span></div>
+                      </div>
+                      <div class="al-acct">
+                        <div class="al-acct-top"><span class="al-acct-name">acme-saml</span><span class="jl-chip ok"><span class="gdot"></span>Signed in</span></div>
+                        <div class="al-acct-sub"><span class="al-mini"><span></span></span><span>expires 51m</span></div>
+                      </div>
+                    </div>
+                    <div class="al-group example">
+                      <div class="al-group-head"><span>Example</span><span class="kind">mixed</span></div>
+                      <div class="al-acct">
+                        <div class="al-acct-top"><span class="al-acct-name">example-portal</span><span class="jl-chip warn"><span class="gdot"></span>Expired</span></div>
+                      </div>
+                      <div class="al-acct">
+                        <div class="al-acct-top"><span class="al-acct-name">example-static</span><span class="jl-chip">Ready</span></div>
+                      </div>
+                    </div>
+                    <div class="al-foot-link"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.09.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>CONFIG</div>
+                  </nav>
+                  <div class="al-master" data-label="profile master view">
+                    <div class="al-view-head">
+                      <div><div class="al-view-title">acme-dev</div><div class="al-view-sub">Acme · Access portal token</div></div>
+                      <span class="jl-chip ok"><span class="gdot"></span>Signed in</span>
+                    </div>
+                    <div class="al-band">Profile</div>
+                    <div class="al-row" data-label="account row"><span class="al-label">Account</span><span class="al-value"><span class="al-tag">111122223333</span></span></div>
+                    <div class="al-row"><span class="al-label">Role</span><span class="al-value">AWSAdministratorAccess</span></div>
+                    <div class="al-row"><span class="al-label">Region</span><span class="al-value"><span class="al-tag">eu-north-1</span></span></div>
+                    <div class="al-band">Authentication method</div>
+                    <div class="al-row"><span class="al-label">Best method</span><span class="al-value">Access portal token</span></div>
+                    <div class="al-row"><span class="al-label">Fallback</span><span class="al-value al-sub">Sign in again, or paste Access keys text</span></div>
+                    <div class="al-band">Session</div>
+                    <div class="al-row" data-label="session action row">
+                      <span class="al-label">Session</span>
+                      <span class="al-value"><span class="jl-chip ok"><span class="gdot"></span>Signed in</span><span class="al-sub">expires in 42 min</span></span>
+                      <span class="al-btn">Sign in</span>
+                    </div>
+                    <div class="al-row" data-label="credentials row">
+                      <span class="al-label">Credentials</span>
+                      <span class="al-value"><span class="al-meter"><span></span></span><span class="al-sub">expires in 42 min</span></span>
+                    </div>
+                    <div class="al-row" data-label="renewal row">
+                      <span class="al-label">Renewal</span>
+                      <span class="al-value"><span class="al-sub">renews 17 min before expiry</span><span class="al-link">renew now</span></span>
+                    </div>
+                    <div class="al-row" data-label="token cache row">
+                      <span class="al-label">Token</span>
+                      <span class="al-value"><span class="al-switch on"></span><span class="al-sub">On · cached and kept across bridge restarts</span><span class="al-ico" title="Cached"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="6.4" height="6.4" rx="1"/><rect x="4.8" y="4.8" width="2.4" height="2.4" rx=".4" fill="currentColor" stroke="none"/><path d="M4.4 1v1.8M7.6 1v1.8M4.4 9.2V11M7.6 9.2V11M1 4.4h1.8M1 7.6h1.8M9.2 4.4H11M9.2 7.6H11"/></svg></span><span class="al-ico" title="Synced to the vault"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 1.1 10 2.5v3.1c0 2.5-1.7 4.2-4 5.3-2.3-1.1-4-2.8-4-5.3V2.5L6 1.1z"/><path d="m4.1 6 1.4 1.4 2.5-2.6"/></svg></span></span>
+                    </div>
+                    <div class="al-row" data-label="auto-renew row">
+                      <span class="al-label">Auto-renew</span>
+                      <span class="al-value"><span class="al-switch"></span><span class="al-sub">Off - renewal ends when the portal session ends</span></span>
+                    </div>
+                    <div class="al-band">How to sign in</div>
+                    <ol class="al-steps" data-label="sign-in steps and bookmarklet">
+                      <li>Click <b>Sign in</b>, then sign in on the portal tab.</li>
+                      <li>On the portal page, click the bookmark <span class="bm-chip">AWS portal to lab</span> <span class="al-link">Copy</span></li>
+                    </ol>
+                  </div>
+                </div>
+              </div>
+              <div class="jl-rail right">
+                <div class="jl-rail-btn" title="Vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mock-section" data-label="screen 4: Generic SAML bridge view">
+          <div class="sec-head">
+            <span class="sec-num">4</span>
+            <span class="sec-title">Generic SAML bridge</span>
+            <span class="sec-note">a SAMLResponse from a provider to a program in the lab</span>
+          </div>
+          <div class="jl-win" data-label="Generic SAML bridge window">
+            <div class="jl-menu">
+              <span class="brand">JupyterLab</span><span>File</span><span>Edit</span><span>View</span><span>Run</span><span>Kernel</span><span>Git</span><span>Tabs</span><span>Settings</span><span>Help</span>
+              <span class="spacer">Example workspace <span class="dev-chip">DEV</span></span>
+            </div>
+            <div class="jl-body no-dock">
+              <div class="jl-rail left">
+                <div class="jl-rail-btn active" title="File browser"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>
+              </div>
+              <div class="jl-main">
+                <div class="jl-tabs">
+                  <div class="jl-tab active" data-label="Authentication tab"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg>Authentication<span class="x">×</span></div>
+                </div>
+                <div class="auth-page" data-label="Generic SAML bridge page">
+                  <nav class="al-nav" data-label="bridge sidebar">
+                    <div class="al-home" data-label="bridge sidebar: AWS bridge"><span class="ico"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg></span><span>AWS bridge</span><span class="al-home-sub">4</span></div>
+                    <div class="al-home is-selected" data-label="bridge sidebar: Generic SAML bridge"><span class="ico"><svg viewBox="0 0 16 16"><path d="M3 0h8l4 4v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="#c2500a"/><path d="M11 0v4h4z" fill="#ffc49b"/><path d="M5.5 7 3 9.5 5.5 12M10.5 7 13 9.5 10.5 12M9 6 7 13" fill="none" stroke="#fff" stroke-width="1.3"/></svg></span><span>Generic SAML bridge</span></div>
+                    <div class="al-home" data-label="bridge sidebar: Generic OAuth bridge"><span class="ico"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="2" fill="#1976d2"/><path d="M3 6h4v4H3zM7 8h7M10 8v3M13 8v4" fill="none" stroke="#fff" stroke-width="2"/></svg></span><span>Generic OAuth bridge</span></div>
+                    <div class="al-foot-link"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.09.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>CONFIG</div>
+                  </nav>
+                  <div class="relay-page" data-label="SAML bridge content">
+                    <div class="relay-head">
+                      <div class="page-title">Generic SAML bridge</div>
+                      <p class="page-sub">Bring a SAMLResponse from a SAML provider to a program in the lab.</p>
+                    </div>
+                    <div class="relay-card" data-label="SAML bridge card">
+                      <div class="relay-status" data-label="SAML bridge status line"><span class="jl-dot"></span><span class="relay-status-text">Waiting for a sign-in address.</span></div>
+                      <div class="relay-body">
+                        <div class="relay-field" data-label="SAML sign-in address">
+                          <label>Sign-in address</label>
+                          <div class="relay-row">
+                            <div class="relay-input">https://idp.example.com/saml/sso?SAMLRequest=example&amp;RelayState=example</div>
+                            <span class="al-btn">Sign in</span>
+                          </div>
+                          <p class="relay-hint">The command prints this address when a program needs a SAML sign-in.</p>
+                        </div>
+                        <div class="relay-field" data-label="SAML bookmarklet">
+                          <label>Bookmarklet</label>
+                          <div class="relay-row"><span class="bm-chip">Sign-in to lab</span><span class="al-link">Copy</span></div>
+                          <p class="relay-hint">Drag it to the bookmarks bar once. On the page that holds the SAML response, click it to send the SAMLResponse and RelayState back.</p>
+                        </div>
+                        <div class="relay-fold" data-label="SAML paste answer">
+                          <div class="relay-fold-head"><span>2. Paste the answer</span></div>
+                          <div class="relay-textarea">Paste the SAMLResponse, or the form body that holds it</div>
+                          <div class="relay-row"><span class="al-btn">Deliver</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="jl-rail right">
+                <div class="jl-rail-btn" title="Vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mock-section" data-label="screen 5: Generic OAuth bridge view">
+          <div class="sec-head">
+            <span class="sec-num">5</span>
+            <span class="sec-title">Generic OAuth bridge</span>
+            <span class="sec-note">an OAuth answer from a localhost callback to a program in the lab</span>
+          </div>
+          <div class="jl-win" data-label="Generic OAuth bridge window">
+            <div class="jl-menu">
+              <span class="brand">JupyterLab</span><span>File</span><span>Edit</span><span>View</span><span>Run</span><span>Kernel</span><span>Git</span><span>Tabs</span><span>Settings</span><span>Help</span>
+              <span class="spacer">Example workspace <span class="dev-chip">DEV</span></span>
+            </div>
+            <div class="jl-body no-dock">
+              <div class="jl-rail left">
+                <div class="jl-rail-btn active" title="File browser"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg></div>
+              </div>
+              <div class="jl-main">
+                <div class="jl-tabs">
+                  <div class="jl-tab active" data-label="Authentication tab"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg>Authentication<span class="x">×</span></div>
+                </div>
+                <div class="auth-page" data-label="Generic OAuth bridge page">
+                  <nav class="al-nav" data-label="bridge sidebar">
+                    <div class="al-home" data-label="bridge sidebar: AWS bridge"><span class="ico"><svg viewBox="0 0 32 32"><path fill="#ffb84d" d="M16 2.5 27.7 9.2 16 16 4.3 9.2z"/><path fill="#f90" d="M4.3 9.2 16 16v13.5L4.3 22.8z"/><path fill="#c76f00" d="M27.7 9.2 16 16v13.5l11.7-6.7z"/></svg></span><span>AWS bridge</span><span class="al-home-sub">4</span></div>
+                    <div class="al-home" data-label="bridge sidebar: Generic SAML bridge"><span class="ico"><svg viewBox="0 0 16 16"><path d="M3 0h8l4 4v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="#c2500a"/><path d="M11 0v4h4z" fill="#ffc49b"/><path d="M5.5 7 3 9.5 5.5 12M10.5 7 13 9.5 10.5 12M9 6 7 13" fill="none" stroke="#fff" stroke-width="1.3"/></svg></span><span>Generic SAML bridge</span></div>
+                    <div class="al-home is-selected" data-label="bridge sidebar: Generic OAuth bridge"><span class="ico"><svg viewBox="0 0 16 16"><rect width="16" height="16" rx="2" fill="#1976d2"/><path d="M3 6h4v4H3zM7 8h7M10 8v3M13 8v4" fill="none" stroke="#fff" stroke-width="2"/></svg></span><span>Generic OAuth bridge</span></div>
+                    <div class="al-foot-link"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.09.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>CONFIG</div>
+                  </nav>
+                  <div class="relay-page" data-label="OAuth bridge content">
+                    <div class="relay-head">
+                      <div class="page-title">Generic OAuth bridge</div>
+                      <p class="page-sub">Bring an OAuth sign-in answer to a program waiting on a localhost callback.</p>
+                    </div>
+                    <div class="relay-card" data-label="OAuth bridge card">
+                      <div class="relay-status" data-label="OAuth bridge status line"><span class="jl-dot ok"></span><span class="relay-status-text">Answer delivered. Continue in the terminal.</span></div>
+                      <div class="relay-body">
+                        <div class="relay-field" data-label="OAuth sign-in address">
+                          <label>Sign-in address</label>
+                          <div class="relay-row">
+                            <div class="relay-input">https://auth.example.com/authorize?client_id=example&amp;redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcallback&amp;state=example</div>
+                            <span class="al-btn">Sign in</span>
+                          </div>
+                          <p class="relay-hint">The program in the lab waits on a localhost port; the extension hands the returned address to it.</p>
+                        </div>
+                        <div class="relay-field" data-label="OAuth bookmarklet">
+                          <label>Bookmarklet</label>
+                          <div class="relay-row"><span class="bm-chip">Sign-in to lab</span><span class="al-link">Copy</span></div>
+                          <p class="relay-hint">Drag it to the bookmarks bar once. On the page that says it cannot connect, click it to send the address back.</p>
+                        </div>
+                        <div class="relay-fold" data-label="OAuth paste answer">
+                          <div class="relay-fold-head"><span>2. Paste the answer</span><span class="relay-delivered">✓ Delivered</span></div>
+                          <div class="relay-textarea">Paste the address of the last sign-in page</div>
+                          <div class="relay-row"><span class="al-btn">Deliver</span><span class="relay-delivered">✓ Delivered</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="jl-rail right">
+                <div class="jl-rail-btn" title="Vault"><svg viewBox="0 0 24 23"><path fill="currentColor" d="M12 17a2 2 0 0 0 2-2 2 2 0 0 0-2-2 2 2 0 0 0-2 2 2 2 0 0 0 2 2m6-9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h1V6a5 5 0 0 1 5-5 5 5 0 0 1 5 5v2zm-6-5a3 3 0 0 0-3 3v2h6V6a3 3 0 0 0-3-3"/></svg></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mock-section" data-label="screen 6: how the parts fit together">
+          <div class="sec-head">
+            <span class="sec-num">6</span>
+            <span class="sec-title">How the parts fit together</span>
+            <span class="sec-note">one auth module inside the extension</span>
+          </div>
+          <div class="flow" data-label="how it works diagram">
+            <div class="flow-lane">
+              <div class="flow-lane-title">Browser - JupyterLab tab</div>
+              <div class="flow-boxes">
+                <div class="flow-box"><b>Vault panel authentication button</b><span>in the VAULT header - opens the Authentication tab at the chooser</span></div>
+                <div class="flow-box"><b>Authentication chooser</b><span>AWS bridge, Generic SAML bridge, Generic OAuth bridge</span></div>
+                <div class="flow-box"><b>AWS bridge page</b><span>profiles, master view, CONFIG, AWS portal and AWS SAML bookmarklets</span></div>
+                <div class="flow-box"><b>SAML and OAuth bridge pages</b><span>address, Sign in, Sign-in to lab bookmarklet, paste answer</span></div>
+              </div>
+            </div>
+            <div class="flow-arrow">↓ same-origin requests under /jupyterlab-vault-extension/auth/ - session cookie and XSRF - no 127.0.0.1:8765 server, no proxy port</div>
+            <div class="flow-lane">
+              <div class="flow-lane-title">Jupyter server - jupyterlab_vault_extension - auth module</div>
+              <div class="flow-boxes">
+                <div class="flow-box"><b>auth routes</b><span>aws profiles and sign-in, saml and oauth relay, token</span></div>
+                <div class="flow-box"><b>renewal loop</b><span>every 60 s - renews 17 min ahead - refresh token</span></div>
+                <div class="flow-box"><b>vault routes + VaultService</b><span>aws-session, aws-sso-token, aws-sso-refresh entries</span></div>
+                <div class="flow-box"><b>state and cache</b><span>~/.cache/aws-authentication - 0700 dirs, 0600 files</span></div>
+              </div>
+            </div>
+            <div class="flow-arrow">↓ CLI, helpers and the skill call the same routes - a locked vault raises the existing unlock notification</div>
+            <div class="flow-lane">
+              <div class="flow-lane-title">Programs and agents</div>
+              <div class="flow-boxes">
+                <div class="flow-box"><b>jupyterlab-vault auth ...</b><span>profiles, configure, sign-in, renew, token, relay run|saml|oauth</span></div>
+                <div class="flow-box"><b>aws-authentication skill</b><span>rules, references and triggers - shipped with the extension</span></div>
+                <div class="flow-box"><b>azlogin and helpers</b><span>password + phone MFA - credential_process - kept entry-point aliases</span></div>
+                <div class="flow-box"><b>Same vault unlock</b><span>locked vault raises the aws · &lt;profile&gt; notification and waits</span></div>
+              </div>
+            </div>
+            <div class="flow-arrow">↓ azlogin drives Azure AD with headless Chrome - renewal calls AWS STS with the stored token or refresh token</div>
+            <div class="flow-lane">
+              <div class="flow-lane-title">Sign-in services</div>
+              <div class="flow-boxes">
+                <div class="flow-box"><b>Azure AD</b><span>passkey or password + phone MFA</span></div>
+                <div class="flow-box"><b>AWS IAM Identity Center access portal</b><span>portal token - auto-renew refresh token</span></div>
+                <div class="flow-box"><b>OAuth / SAML providers</b><span>codex login, claude login, any site needing a SAMLResponse</span></div>
+                <div class="flow-box"><b>AWS STS</b><span>assume-role-with-saml - role credentials</span></div>
+              </div>
+            </div>
+            <p class="flow-note">The bookmarklet path stays as it is: on the Azure page the user clicks AWS SAML to lab, on the AWS portal page AWS portal to lab, and the page sends the SAMLResponse or token straight to the extension route. The separate bridge server on port 8765 and the relay's ephemeral server become routes in the Jupyter server, and the generic SAML and OAuth bridges are two views over the same relay code.</p>
+          </div>
+        </div>
+
+        <div class="mock-section" data-label="three ways in">
+          <div class="sec-head">
+            <span class="sec-num">7</span>
+            <span class="sec-title">Three ways in, one code path</span>
+          </div>
+          <div class="paths">
+            <div class="path-card" data-label="path: UI vault panel"><span class="path-k">UI vault panel</span><span class="path-v">Click the authentication button in the VAULT panel header; the Authentication tab opens and asks which bridge: AWS, generic SAML or generic OAuth.</span></div>
+            <div class="path-card" data-label="path: JupyterLab command"><span class="path-k">JupyterLab command</span><span class="path-v">Palette: Authentication: Open authentication, or Open AWS bridge, Open SAML bridge, Open OAuth bridge.</span></div>
+            <div class="path-card" data-label="path: agent and CLI"><span class="path-k">Agent and CLI</span><span class="path-v">jupyterlab-vault auth ... from the aws-authentication skill, a terminal or an agent.</span></div>
+          </div>
+        </div>
+
+        <div class="mock-section" data-label="open decisions">
+          <div class="sec-head">
+            <span class="sec-num">?</span>
+            <span class="sec-title">Open decisions to comment on</span>
+          </div>
+          <ol class="decisions">
+            <li data-label="decision: where the renewal loop runs"><b>Where the renewal loop runs.</b> Proposal: inside the Jupyter server with the extension, so it starts and stops with the lab; today the bridge is a detached process. The cost: renewals stop while the Jupyter server is stopped.</li>
+            <li data-label="decision: how the skill is packaged"><b>How the skill is packaged.</b> Proposal: the wheel ships one auth skill beside the vault skill, and the home aws-authentication skill stays the entry point and points here. Alternative: fold auth into the existing jupyterlab-vault-extension skill.</li>
+            <li data-label="decision: which CLI names stay primary"><b>Which CLI names stay primary.</b> Proposal: jupyterlab-vault auth ... is primary, and aws-login-bridge, azlogin and auth-relay remain as entry-point aliases so existing scripts and the skill keep working.</li>
+          </ol>
+        </div>
+
+      </div>
+      <div class="pins" id="pins"></div>
+      <div class="agent-layer" id="agent-layer" aria-label="Agent notes"></div>
+      <span class="pin pending" id="pending" hidden></span>
+      <div class="composer" id="composer" hidden>
+        <span class="where" id="c-where">the stage</span>
+        <textarea id="c-text" placeholder="What should change here?"></textarea>
+        <div class="row-buttons">
+          <button class="btn" id="c-save" type="button">Save</button>
+          <button class="btn ghost" id="c-cancel" type="button">Cancel</button>
+          <button class="btn danger" id="c-delete" type="button" hidden>Delete</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sheet" id="comments-panel">
+      <section class="agent-group" id="agent-group" aria-label="Agent notes" hidden>
+        <h2>Agent notes <span class="pill" id="agent-count">(0)</span></h2>
+        <ol id="agent-list"></ol>
+      </section>
+      <section class="comments">
+        <h2>Comments <span class="pill" id="count">(0)</span></h2>
+        <p class="sync" id="sync"></p>
+        <ol id="list"></ol>
+        <p class="hint" id="hint">Click anywhere on the stage to leave the first comment.</p>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="card">
+    <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">Clipboard is blocked in this browser. Select the text and copy it yourself.</p>
+    <textarea id="fallback-text" readonly></textarea>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <button class="btn" id="overlay-close" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script id="agent-notes" type="application/json">
+[]
+</script>
+
+<script>
+(function () {
+  var file = location.pathname.split('/').pop();
+  var KEY = 'mockup-comments-v1:' + file;
+  var STORE = 'comments?p=' + encodeURIComponent(file);
+  var stage = document.getElementById('stage');
+  var pins = document.getElementById('pins');
+  var composer = document.getElementById('composer');
+  var where = document.getElementById('c-where');
+  var text = document.getElementById('c-text');
+  var deleteBtn = document.getElementById('c-delete');
+  var list = document.getElementById('list');
+  var count = document.getElementById('count');
+  var hint = document.getElementById('hint');
+  var overlay = document.getElementById('overlay');
+  var fallbackText = document.getElementById('fallback-text');
+  var layout = document.querySelector('main.layout');
+  var toggle = document.getElementById('comments-toggle');
+  var agentLayer = document.getElementById('agent-layer');
+  var agentGroup = document.getElementById('agent-group');
+  var agentList = document.getElementById('agent-list');
+  var agentCount = document.getElementById('agent-count');
+  var agentToggle = document.getElementById('agent-toggle');
+
+  var comments = [];
+  var deleted = [];
+  var editing = null;
+  var at = null;
+  var replyTo = null;
+  var syncLine = document.getElementById('sync');
+  var pending = document.getElementById('pending');
+  var notes = [];
+  try {
+    var noteData = document.getElementById('agent-notes');
+    var parsedNotes = JSON.parse(noteData ? noteData.textContent : '[]');
+    if (Array.isArray(parsedNotes)) {
+      notes = parsedNotes.filter(function (n) { return n && typeof n.id === 'string' && typeof n.x === 'number' && typeof n.y === 'number'; });
+    }
+  } catch (e) { notes = []; }
+  // Reading order: top to bottom, then left to right, so the pins number A1, A2...
+  notes.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+
+  function userComments() {
+    return comments.filter(function (c) { return !c.replyTo; });
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) { return; }
+      var data = JSON.parse(raw);
+      if (Array.isArray(data)) { comments = data; return; }
+      comments = data.comments || [];
+      deleted = data.deleted || [];
+    } catch (e) { comments = []; deleted = []; }
+  }
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify({ comments: comments, deleted: deleted })); }
+    catch (e) { setStatus('this browser blocks storage - press Copy comments'); }
+  }
+  function setStatus(s) {
+    syncLine.textContent = s;
+    syncLine.dataset.state = s.indexOf('saved') === 0 ? 'ok' : s.indexOf('stored') === 0 ? 'local' : 'busy';
+  }
+  function merge(list) {
+    var seen = {};
+    var out = [];
+    list.forEach(function (c) { if (c && c.deleted && deleted.indexOf(c.id) === -1) { deleted.push(c.id); } });
+    deleted.sort();
+    comments.concat(list).forEach(function (c) {
+      if (!c || !c.id || seen[c.id] || deleted.indexOf(c.id) !== -1) { return; }
+      seen[c.id] = true;
+      out.push(c);
+    });
+    return out;
+  }
+  // a deleted id travels as {id, deleted: true}, so the store keeps it deleted for every tab
+  function withDeleted(list) {
+    return list.concat(deleted.map(function (id) { return { id: id, deleted: true }; }));
+  }
+  function post(list) {
+    return fetch(STORE, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(withDeleted(list)), cache: 'no-store' })
+      .then(function (r) { if (!r.ok) { throw new Error('post'); } persist(); setStatus('saved to the project server'); })
+      .catch(function () { setStatus('stored in this browser only - press Copy comments'); });
+  }
+  function sync() {
+    setStatus('syncing...');
+    fetch(STORE, { credentials: 'include', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) { throw new Error('get'); } return r.json(); })
+      .then(function (server) {
+        if (!Array.isArray(server)) { throw new Error('shape'); }
+        var merged = merge(server);
+        comments = merged;
+        persist();
+        render();
+        if (JSON.stringify(withDeleted(merged)) !== JSON.stringify(server)) {
+          return post(merged);
+        }
+        setStatus('saved to the project server');
+      })
+      .catch(function () { setStatus('stored in this browser only - press Copy comments'); });
+  }
+  function uid() { return 'c' + Math.random().toString(36).slice(2, 9); }
+
+  function renderPins() {
+    pins.textContent = '';
+    userComments().forEach(function (c, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pin';
+      b.style.left = c.x + '%';
+      b.style.top = c.y + '%';
+      b.textContent = String(i + 1);
+      b.title = c.text;
+      b.setAttribute('aria-label', 'Comment ' + (i + 1) + ' on ' + c.label + '. Drag to move it.');
+      b.addEventListener('pointerdown', function (ev) { startDrag(ev, c, b); });
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (justDragged) { return; }
+        openComposer({ id: c.id, x: c.x, y: c.y, label: c.label, body: c.text });
+      });
+      pins.appendChild(b);
+    });
+  }
+
+  var drag = null;
+  var justDragged = false;
+
+  function startDrag(ev, c, el) {
+    if (ev.button !== undefined && ev.button !== 0) { return; }
+    ev.stopPropagation();
+    closeComposer();
+    var r = stage.getBoundingClientRect();
+    drag = { c: c, el: el, startX: ev.clientX, startY: ev.clientY, moved: false };
+    el.classList.add('dragging');
+    try { el.setPointerCapture(ev.pointerId); } catch (e) { /* pointer capture optional */ }
+    function move(e) {
+      if (!drag) { return; }
+      var dx = e.clientX - drag.startX;
+      var dy = e.clientY - drag.startY;
+      if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; }
+      if (!drag.moved) { return; }
+      var x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+      var y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+      drag.c.x = x;
+      drag.c.y = y;
+      el.style.left = x + '%';
+      el.style.top = y + '%';
+    }
+    function end() {
+      el.classList.remove('dragging');
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      if (drag && drag.moved) {
+        justDragged = true;
+        setTimeout(function () { justDragged = false; }, 120);
+        persist();
+        post(comments);
+        render();
+      }
+      drag = null;
+    }
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  function syncToggle() {
+    var open = !layout.classList.contains('jp-mod-comments-collapsed');
+    toggle.textContent = (open ? 'Hide comments (' : 'Show comments (') + userComments().length + ')';
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+  function setPanelOpen(open) {
+    layout.classList.toggle('jp-mod-comments-collapsed', !open);
+    syncToggle();
+  }
+
+  function renderList() {
+    list.textContent = '';
+    var users = userComments();
+    count.textContent = '(' + users.length + ')';
+    syncToggle();
+    hint.hidden = users.length > 0;
+    users.forEach(function (c, i) {
+      var li = document.createElement('li');
+      li.className = 'comment';
+      var num = document.createElement('span');
+      num.className = 'num';
+      num.textContent = String(i + 1);
+      var body = document.createElement('div');
+      body.className = 'body';
+      var w = document.createElement('div');
+      w.className = 'where';
+      w.textContent = c.label;
+      var t = document.createElement('div');
+      t.className = 'what';
+      t.textContent = c.text;
+      body.appendChild(w);
+      body.appendChild(t);
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '×';
+      del.title = 'Delete comment ' + (i + 1);
+      del.addEventListener('click', function () { remove(c.id); });
+      li.appendChild(num);
+      li.appendChild(body);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+  }
+
+  function render() { renderPins(); renderList(); renderAgentList(); }
+
+  function placeBox(box, note) {
+    var sw = stage.clientWidth, sh = stage.clientHeight;
+    // The wrapper is zero-width, so a percentage max-width would resolve against it;
+    // the stage bounds the box instead, and the clamp below uses the same width.
+    box.style.maxWidth = Math.max(0, sw - 16) + 'px';
+    var bw = box.offsetWidth, bh = box.offsetHeight;
+    var px = (note.x / 100) * sw, py = (note.y / 100) * sh;
+    var left = px - bw / 2;
+    left = Math.max(8, Math.min(left, sw - bw - 8));
+    box.style.left = (left - px) + 'px';
+    // Below the pin when the stage has room, above it otherwise, so the box never
+    // sits on top of the mocked control the pin marks.
+    var top = py + 20;
+    if (top + bh > sh - 8) { top = py - 20 - bh; }
+    top = Math.max(8, Math.min(top, sh - bh - 8));
+    box.style.top = (top - py) + 'px';
+  }
+
+  function renderAgentNotes() {
+    agentLayer.textContent = '';
+    notes.forEach(function (note, i) {
+      var wrap = document.createElement('div');
+      wrap.className = 'agent-note';
+      wrap.style.left = note.x + '%';
+      wrap.style.top = note.y + '%';
+      var pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'agent-pin';
+      pin.textContent = 'A' + (i + 1);
+      pin.title = note.text;
+      pin.setAttribute('aria-label', 'Agent note A' + (i + 1) + ' on ' + note.label + '. Click to reply.');
+      var box = document.createElement('div');
+      box.className = 'agent-box';
+      box.title = 'Click to reply';
+      var label = document.createElement('span');
+      label.className = 'agent-label';
+      label.textContent = note.label;
+      var body = document.createElement('span');
+      body.className = 'agent-text';
+      body.textContent = note.text;
+      box.appendChild(label);
+      box.appendChild(body);
+      function reply(ev) {
+        ev.stopPropagation();
+        wrap.classList.toggle('jp-mod-collapsed');
+        openComposer({ x: note.x, y: note.y, label: note.label, replyTo: note.id });
+      }
+      pin.addEventListener('click', reply);
+      box.addEventListener('click', reply);
+      wrap.appendChild(pin);
+      wrap.appendChild(box);
+      agentLayer.appendChild(wrap);
+      placeBox(box, note);
+    });
+  }
+
+  function renderAgentList() {
+    agentList.textContent = '';
+    agentGroup.hidden = notes.length === 0;
+    agentCount.textContent = '(' + notes.length + ')';
+    notes.forEach(function (note, i) {
+      var li = document.createElement('li');
+      li.className = 'agent-item';
+      var head = document.createElement('div');
+      head.className = 'agent-head';
+      var num = document.createElement('span');
+      num.className = 'agent-num';
+      num.textContent = 'A' + (i + 1);
+      var whereNote = document.createElement('span');
+      whereNote.className = 'agent-where';
+      whereNote.textContent = note.label;
+      var body = document.createElement('div');
+      body.className = 'agent-what';
+      body.textContent = note.text;
+      head.appendChild(num);
+      head.appendChild(whereNote);
+      li.appendChild(head);
+      li.appendChild(body);
+      comments.forEach(function (c) {
+        if (c.replyTo !== note.id) { return; }
+        var reply = document.createElement('div');
+        reply.className = 'agent-reply';
+        var replyHead = document.createElement('div');
+        replyHead.className = 'agent-where';
+        replyHead.textContent = 'reply';
+        var replyBody = document.createElement('div');
+        replyBody.className = 'agent-what';
+        replyBody.textContent = c.text;
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'del';
+        del.textContent = '×';
+        del.title = 'Delete reply';
+        del.addEventListener('click', function () { remove(c.id); });
+        reply.appendChild(replyHead);
+        reply.appendChild(replyBody);
+        reply.appendChild(del);
+        li.appendChild(reply);
+      });
+      agentList.appendChild(li);
+    });
+  }
+
+  function openComposer(opts) {
+    editing = opts.id || null;
+    replyTo = opts.replyTo || null;
+    at = { x: opts.x, y: opts.y };
+    where.textContent = opts.label;
+    text.value = opts.body || '';
+    deleteBtn.hidden = !editing;
+    composer.hidden = false;
+    if (editing) {
+      pending.hidden = true;
+    } else {
+      var n = userComments().length + 1;
+      pending.textContent = String(n);
+      pending.setAttribute('aria-label', 'New comment ' + n);
+      pending.style.left = opts.x + '%';
+      pending.style.top = opts.y + '%';
+      pending.hidden = false;
+    }
+    var sw = stage.clientWidth;
+    var sh = stage.clientHeight;
+    var cw = composer.offsetWidth;
+    var ch = composer.offsetHeight;
+    var px = (opts.x / 100) * sw;
+    var py = (opts.y / 100) * sh;
+    var left = px + 12;
+    if (left + cw > sw - 8) { left = px - 12 - cw; }
+    if (left < 8) { left = 8; }
+    var top = py + 12;
+    if (top + ch > sh - 8) { top = py - 12 - ch; }
+    if (top < 8) { top = 8; }
+    composer.style.left = left + 'px';
+    composer.style.top = top + 'px';
+    text.focus();
+  }
+
+  function closeComposer() {
+    composer.hidden = true;
+    pending.hidden = true;
+    editing = null;
+    at = null;
+    replyTo = null;
+  }
+
+  function remove(id) {
+    comments = comments.filter(function (c) { return c.id !== id; });
+    if (deleted.indexOf(id) === -1) { deleted.push(id); }
+    persist();
+    post(comments);
+    if (editing === id) { closeComposer(); }
+    render();
+  }
+
+  stage.addEventListener('click', function (e) {
+    var sel = window.getSelection();
+    if (sel && String(sel).trim().length > 0) { return; }
+    if (e.target.closest('#composer, .pin, .agent-pin, .agent-box, .btn, a, button')) { return; }
+    if (!composer.hidden) { closeComposer(); return; }
+    var r = stage.getBoundingClientRect();
+    var x = ((e.clientX - r.left) / r.width) * 100;
+    var y = ((e.clientY - r.top) / r.height) * 100;
+    if (x < 0 || y < 0 || x > 100 || y > 100) { return; }
+    var holder = e.target.closest('[data-label]');
+    openComposer({ x: x, y: y, label: holder ? holder.getAttribute('data-label') : 'the stage' });
+  });
+
+  function saveComment() {
+    var body = text.value.trim();
+    if (!body) { text.focus(); return; }
+    if (editing) {
+      comments.forEach(function (c) { if (c.id === editing) { c.text = body; } });
+    } else if (at) {
+      var rec = { id: uid(), x: at.x, y: at.y, label: where.textContent, text: body, time: new Date().toISOString() };
+      if (replyTo) { rec.replyTo = replyTo; }
+      comments.push(rec);
+    }
+    persist();
+    post(comments);
+    closeComposer();
+    render();
+  }
+  document.getElementById('c-save').addEventListener('click', saveComment);
+
+  document.getElementById('c-cancel').addEventListener('click', closeComposer);
+  deleteBtn.addEventListener('click', function () { if (editing) { remove(editing); } });
+  text.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeComposer(); } });
+
+  function summary() {
+    var head = 'Mockup comments';
+    if (!comments.length) { return head + '\n(no comments)'; }
+    return head + '\n' + comments.map(function (c, i) {
+      return (i + 1) + '. [' + c.label + '] ' + c.text + ' (pinned at ' + Math.round(c.x) + '%, ' + Math.round(c.y) + '%)';
+    }).join('\n');
+  }
+
+  function flash(label) {
+    var btn = document.getElementById('copy');
+    var old = btn.textContent;
+    btn.textContent = label;
+    setTimeout(function () { btn.textContent = old; }, 1400);
+  }
+
+  document.getElementById('copy').addEventListener('click', function () {
+    if (!comments.length) { flash('No comments yet'); return; }
+    var t = summary();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { flash('Copied'); }, function () { fallbackText.value = t; overlay.hidden = false; fallbackText.select(); });
+    } else {
+      fallbackText.value = t; overlay.hidden = false; fallbackText.select();
+    }
+  });
+
+  var clearArmed = false;
+  var clearTimer = null;
+  document.getElementById('clear').addEventListener('click', function () {
+    var btn = this;
+    if (!comments.length) { return; }
+    if (!clearArmed) {
+      clearArmed = true;
+      btn.textContent = 'Confirm clear';
+      clearTimer = setTimeout(function () { clearArmed = false; btn.textContent = 'Clear all'; }, 4000);
+      return;
+    }
+    clearTimeout(clearTimer);
+    clearArmed = false;
+    btn.textContent = 'Clear all';
+    comments.forEach(function (c) { if (deleted.indexOf(c.id) === -1) { deleted.push(c.id); } });
+    comments = [];
+    persist();
+    post(comments);
+    closeComposer();
+    render();
+  });
+
+  document.getElementById('overlay-close').addEventListener('click', function () { overlay.hidden = true; });
+
+  var wrap = document.querySelector('.mockwrap');
+  var segBtns = Array.prototype.slice.call(document.querySelectorAll('.seg-btn'));
+  function setMockTheme(t) {
+    wrap.setAttribute('data-theme', t);
+    segBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mock') === t)); });
+    try { localStorage.setItem('mockup-theme', t); } catch (e) { /* storage optional */ }
+  }
+  segBtns.forEach(function (b) {
+    b.addEventListener('click', function () { setMockTheme(b.getAttribute('data-mock')); });
+  });
+  try {
+    var savedTheme = localStorage.getItem('mockup-theme');
+    if (savedTheme) { setMockTheme(savedTheme); }
+  } catch (e) { /* storage optional */ }
+
+  toggle.addEventListener('click', function () {
+    var open = layout.classList.contains('jp-mod-comments-collapsed');
+    setPanelOpen(open);
+    try { localStorage.setItem('mockup-comments-open', open ? '1' : '0'); } catch (e) { /* storage optional */ }
+  });
+  try {
+    setPanelOpen(localStorage.getItem('mockup-comments-open') !== '0');
+  } catch (e) { setPanelOpen(true); }
+
+  function setAgentVisible(open) {
+    agentLayer.hidden = !open;
+    agentToggle.textContent = open ? 'Hide agent notes' : 'Show agent notes';
+    agentToggle.setAttribute('aria-pressed', String(open));
+    try { localStorage.setItem('mockup-agent-notes', open ? '1' : '0'); } catch (e) { /* storage optional */ }
+  }
+  agentToggle.addEventListener('click', function () { setAgentVisible(agentLayer.hidden); });
+
+  load();
+  render();
+  renderAgentNotes();
+  try {
+    setAgentVisible(localStorage.getItem('mockup-agent-notes') !== '0');
+  } catch (e) { setAgentVisible(true); }
+  sync();
+})();
+</script>
+<script>
+(function () {
+  'use strict';
+  // An open tab reloads itself when its own page file changes; the first answer is
+  // the baseline, and a focused text field postpones the reload so a draft survives.
+  var file = location.pathname.split('/').pop();
+  var base = null;
+  var stopped = false;
+  function poll() {
+    if (stopped || document.visibilityState !== 'visible') { return; }
+    var el = document.activeElement;
+    if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) { return; }
+    fetch('__version?p=' + encodeURIComponent(file), { cache: 'no-store', credentials: 'include' })
+      .then(function (r) { if (!r.ok) { throw new Error('version'); } return r.json(); })
+      .then(function (data) {
+        if (typeof data.version !== 'string') { throw new Error('shape'); }
+        if (base === null) { base = data.version; return; }
+        if (data.version !== base) { stopped = true; location.reload(); }
+      })
+      .catch(function () { /* a probe failure never disturbs the page */ });
+  }
+  var timer = setInterval(poll, 2000);
+  window.addEventListener('pagehide', function () { stopped = true; clearInterval(timer); });
+  poll();
+})();
+</script>
+</body>
+</html>

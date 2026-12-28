@@ -257,3 +257,7 @@ def setup_route_handlers(web_app):
     from .vault.handlers import setup_vault_handlers
 
     setup_vault_handlers(web_app)
+
+    from .auth.handlers import setup_auth_handlers
+
+    setup_auth_handlers(web_app)

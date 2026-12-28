@@ -222,6 +222,7 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
           // The title in schema/vault.json, which the Settings Editor searches.
           query: 'Vault Extension'
         }),
+      execute: command => app.commands.execute(command),
       onRead: watch
     });
     // An added one starts the poll; the last one gone, by a press or a dismissal, stops it.

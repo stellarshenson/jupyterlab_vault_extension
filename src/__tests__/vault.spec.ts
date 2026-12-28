@@ -7081,8 +7081,9 @@ describe('VaultPanel', () => {
           `button[title="${title}"]`
         ) as HTMLButtonElement;
       const titles = [
-        'Lock the vault',
         'Add an entry',
+        'Open authentication',
+        'Lock the vault',
         'Filter entries',
         'Refresh',
         'Vault settings and security'
@@ -7092,6 +7093,7 @@ describe('VaultPanel', () => {
         expect(button(title).style.visibility).toBe('');
       }
       expect(button('Add an entry').disabled).toBe(true);
+      expect(button('Open authentication').disabled).toBe(false);
       expect(button('Filter entries').disabled).toBe(true);
       expect(button('Lock the vault').disabled).toBe(false);
       expect(button('Refresh').disabled).toBe(false);
@@ -7124,8 +7126,9 @@ describe('VaultPanel', () => {
           `button[title="${title}"]`
         ) as HTMLButtonElement;
       const titles = [
-        'Lock the vault',
         'Add an entry',
+        'Open authentication',
+        'Lock the vault',
         'Filter entries',
         'Refresh',
         'Vault settings and security'
@@ -7136,6 +7139,7 @@ describe('VaultPanel', () => {
       }
       expect(button('Lock the vault').disabled).toBe(true);
       expect(button('Add an entry').disabled).toBe(true);
+      expect(button('Open authentication').disabled).toBe(false);
       expect(button('Filter entries').disabled).toBe(true);
       expect(button('Refresh').disabled).toBe(false);
       expect(button('Vault settings and security').disabled).toBe(false);

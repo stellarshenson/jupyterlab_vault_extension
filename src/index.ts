@@ -17,6 +17,8 @@ import type { IShowArgs } from './show';
 
 import { setTranslator, trans } from './trans';
 
+import { authPlugin } from './auth/plugin';
+
 import { vaultPlugin } from './vault/plugin';
 
 const COMMAND_ID = 'passkey:run';
@@ -181,4 +183,4 @@ const plugin: JupyterFrontEndPlugin<void> = {
   }
 };
 
-export default [plugin, vaultPlugin];
+export default [plugin, vaultPlugin, authPlugin];

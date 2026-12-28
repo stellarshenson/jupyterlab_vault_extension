@@ -22,15 +22,19 @@ import { runShow } from '../show';
 jest.mock('../vault/plugin', () => ({
   vaultPlugin: { id: '@stellarshenson/jupyterlab-vault-extension:vault' }
 }));
+jest.mock('../auth/plugin', () => ({
+  authPlugin: { id: '@stellarshenson/jupyterlab-vault-extension:auth' }
+}));
 import { ITranslator } from '@jupyterlab/translation';
 import plugins from '../index';
 
 const plugin = plugins[0];
 
-it('exports the bridge plugin and the vault plugin', () => {
+it('exports the bridge, vault and authentication plugins', () => {
   expect(plugins.map(p => p.id)).toEqual([
     '@stellarshenson/jupyterlab-vault-extension:plugin',
-    '@stellarshenson/jupyterlab-vault-extension:vault'
+    '@stellarshenson/jupyterlab-vault-extension:vault',
+    '@stellarshenson/jupyterlab-vault-extension:auth'
   ]);
 });
 
