@@ -4096,6 +4096,97 @@ The vault panel authentication button, the Authentication tab chooser, the three
   - mechanism: 2026-12-27T14:58:25Z @kj Command ids follow the passkey: namespace and match the jupyterlab_commands_extension default allowedCommands released in 1.1.29 so jupyterlab-commands execute can launch them
   - log: 2026-12-27T14:58:25Z @kj added
   - log: 2026-12-27T20:53:40Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-546-CFG-MODAL` **Add configuration modal overlay** - MEDIUM; Add configuration opens the form in a centred modal dialog over a dimmed backdrop covering the Authentication tab; title Add configuration, role dialog, aria-modal true; fields, method switching, prefill and Add work as before; focus moves in on open and stays inside
+  - evidence: ACC-AUTHUI-546-CFG-MODAL and test_auth_page_add_configuration_modal_help_labels_and_chip assert the modal overlay, role dialog, aria-modal, title Add configuration, full backdrop and Tab focus trap; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - test: Open AWS CONFIG, click Add configuration, assert the dialog role, title and backdrop cover the tab, Tab stays inside and the fields work
+  - mechanism: 2026-12-28T10:08:05Z @kj the form moves into a fixed overlay dialog with role dialog and aria-modal; focus enters on open and a Tab trap keeps focus inside
+  - log: 2026-12-28T10:08:05Z @kj added
+  - log: 2026-12-28T12:56:27Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:44Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-547-CFG-CANCEL` **Add configuration Cancel** - MEDIUM; The modal footer shows Cancel; Cancel closes the modal, sends no configure request, discards typed values and returns focus to Add configuration; reopening shows an empty form
+  - evidence: ACC-AUTHUI-546-CFG-MODAL Galata test asserts Cancel hides the modal with no /auth/configure request, returns focus to Add configuration and reopens an empty form; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E
+  - test: Open the modal, type a profile name, click Cancel, assert no /configure request, the modal hidden, focus on Add configuration and an empty form on reopen
+  - mechanism: 2026-12-28T10:08:06Z @kj Cancel hides the overlay, resets the form fields and method, clears the modal error and refocuses the Add configuration button
+  - log: 2026-12-28T10:08:06Z @kj added
+  - log: 2026-12-28T12:56:27Z @kj edited test-tags added "E2E"
+  - log: 2026-12-28T12:56:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-548-CANCEL-KEYS` **Escape and backdrop cancel the modal** - MEDIUM; Escape with no dropdown open and a click on the backdrop close the Add configuration modal like Cancel; Escape with a combobox list open closes only the list
+  - evidence: ACC-AUTHUI-546-CFG-MODAL Galata test asserts Escape and backdrop close the modal with no request, and Escape with the combobox list open closes only the list; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E
+  - test: Open the modal, press Escape and click the backdrop: each closes without a request; open a combobox list and press Escape: only the list closes
+  - mechanism: 2026-12-28T10:09:05Z @kj a document keydown handler closes the modal on Escape after the combo handler declined it, and a click on the overlay backdrop runs the same close path as Cancel
+  - log: 2026-12-28T10:09:05Z @kj added
+  - log: 2026-12-28T10:09:20Z @kj requested code CFG-CANCEL-KEYS; pm-tools allows one or two hyphen-separated code segments, filed as CANCEL-KEYS
+  - log: 2026-12-28T12:56:28Z @kj edited test-tags added "E2E"
+  - log: 2026-12-28T12:56:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [-] `ACC-AUTHUI-549-CFG-HELP` **Add configuration help** - MEDIUM; The modal footer shows Help; Help opens a help dialog that states where each field value comes from for Azure SAML, access portal and static key profiles; Close, Escape or the backdrop returns to the form with typed values intact
+  - overridden-by: ACC-AUTHUI-553-FIELD-HELP
+  - test: Open the modal, type a profile name, open Help, assert the origin text for every field and the form value is still there after closing
+  - mechanism: 2026-12-28T10:09:07Z @kj a second overlay dialog above the form shows static help text per method; closing it hides only the help overlay so the form draft stays
+  - log: 2026-12-28T10:09:07Z @kj added
+  - log: 2026-12-28T10:19:23Z @kj rejected: replaced by ACC-AUTHUI-553-FIELD-HELP: Help is a link beside every modal field, not a footer button
+- [x] `ACC-AUTHUI-550-HELP-ANON` **Help examples are anonymised** - MEDIUM; Help shows the example table Profile name, Method, Group / Vault category, Azure tenant id, Azure app id URI, Azure username, Azure vault service, Default role ARN, Duration / Remember / Region; examples are anonymised and no DeLaval name, email, id, account or vault entry appears
+  - evidence: test_auth_page_add_configuration_modal_help_labels_and_chip asserts example rows acme-dev-readonly, example.com and placeholder GUIDs with no DeLaval values; ACC-AUTHUI-546-CFG-MODAL asserts the anonymised examples; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - test: Read the page source and the help dialog: the example table rows are present with example.com, example and placeholder GUID values; no DeLaval name, email, tenant id, app id URI, account id, vault entry or profile name appears
+  - mechanism: 2026-12-28T10:09:09Z @kj help text uses placeholder UUIDs, example.com and acme names and contains no real organisation values
+  - log: 2026-12-28T10:09:09Z @kj added
+  - log: 2026-12-28T10:09:21Z @kj requested code CFG-HELP-ANON; pm-tools allows one or two hyphen-separated code segments, filed as HELP-ANON
+  - log: 2026-12-28T12:56:28Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:45Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-551-METHOD-LABEL` **Profile card method label** - MEDIUM; Profiles on saml-passkey and saml-azlogin both show Azure SAML in the card footer; portal-token profiles show Portal token and static-vault profiles show Static key
+  - evidence: test_auth_page_add_configuration_modal_help_labels_and_chip asserts saml-passkey and saml-azlogin short labels are Azure SAML; ACC-AUTHUI-546-CFG-MODAL asserts both card footers show Azure SAML and not azlogin; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - test: Open the AWS bridge view with one profile on each method; assert the card footer labels Azure SAML, Azure SAML, Portal token and Static key
+  - mechanism: 2026-12-28T10:09:12Z @kj the card footer prints the method short label; the short label of both Azure SAML methods is Azure SAML
+  - log: 2026-12-28T10:09:12Z @kj added
+  - log: 2026-12-28T12:56:28Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:46Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-552-CFG-CHIP` **Configured chip for external sign-in methods** - MEDIUM; A Configuration row shows READY when its profile has a group and either a saved setup link or a method that signs in outside the bridge page (saml-azlogin, static-vault); saml-passkey and portal-token still need a saved setup link; no group stays UNCONFIGURED
+  - evidence: test_auth_page_add_configuration_modal_help_labels_and_chip asserts configured() requires setup_link_set only for saml-passkey and portal-token; ACC-AUTHUI-546-CFG-MODAL asserts READY and UNCONFIGURED chips; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - test: Open CONFIG: a saml-azlogin or static-vault profile with a group shows READY, a saml-passkey or portal-token profile with a group and no saved setup link shows UNCONFIGURED, a profile with no group shows UNCONFIGURED
+  - mechanism: 2026-12-28T10:09:14Z @kj configured(p) checks groupKey(p) and then requires setup_link_set only when methodKeyOf(p) is saml-passkey or portal-token
+  - log: 2026-12-28T10:09:14Z @kj added
+  - log: 2026-12-28T12:56:29Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:46Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-553-FIELD-HELP` **Help link beside every modal field** - MEDIUM; Every field in the Add configuration modal has a Help link beside its label; the link opens the help dialog at that field's entry stating where to get the value; Close, Escape or the backdrop returns to the form with typed values intact
+  - evidence: test_auth_page_add_configuration_modal_help_labels_and_chip asserts a Help link and origin entry per field; ACC-AUTHUI-546-CFG-MODAL clicks the Default role ARN Help link, checks the scrolled target entry and keeps typed values; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - overrides: ACC-AUTHUI-549-CFG-HELP
+  - overridden-by: ACC-AUTHUI-556-HELP-FIELDS
+  - test: Open the Add configuration modal, assert a Help link beside every field label, click the link beside Default role ARN, assert the help dialog shows and scrolls to the Default role ARN origin entry, close and assert the typed name stays
+  - mechanism: 2026-12-28T10:19:20Z @kj each field label in the modal carries a Help button with a data-help key; clicking it opens the one help dialog and scrolls to and marks the matching help entry; the close path hides only the help dialog
+  - log: 2026-12-28T10:19:20Z @kj added
+  - log: 2026-12-28T12:56:29Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:47Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-554-SIDEBAR-SCROLL` **Scrollable AWS bridge account list** - MEDIUM; In the AWS bridge view the sidebar account list scrolls on its own only when profiles exceed the viewport height; with few profiles it shows no scrollbar; the bridge rows and CONFIG footer stay visible; the scrollbar follows the theme in light and dark
+  - evidence: ACC-AUTHUI-554-SIDEBAR-SCROLL and test_auth_page_sidebar_profile_list_scrolls_inside_the_viewport assert the viewport cap, #groups overflow-y auto and thin theme scrollbar, no scrollbar for four profiles and scroll with CONFIG footer visible; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: E2E, UNIT
+  - test: Seed enough profiles to overflow the sidebar in Galata, open the AWS view, scroll the list to the last profile and assert the CONFIG footer stays inside the viewport; assert the four-profile seed shows no scrollbar
+  - mechanism: 2026-12-28T10:24:17Z @kj #groups is a flex child with overflow-y auto and min-height 0 inside .al-side limited to the viewport height; it keeps its natural height with no scrollbar when content fits, and only scrolls when profiles exceed the available height
+  - log: 2026-12-28T10:24:17Z @kj added
+  - log: 2026-12-28T12:56:30Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T12:56:47Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-555-METHOD-NOTE` **Short method note in the master view** - LOW; Each Authentication method note in the master view is one sentence of at most 20 words; the Access portal token note reads 'The bookmarklet sends the portal token; auto-renew renews credentials until the portal session ends.'
+  - evidence: test_auth_page_method_notes_are_one_short_sentence asserts four METHODS why notes are one sentence of at most 20 words and the shortened portal-token sentence; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - test-tags: UNIT
+  - test: Read the four METHODS why notes in page.py and the master view note; assert each is one sentence of at most 20 words and the portal-token text is the shortened sentence
+  - mechanism: 2026-12-28T10:34:48Z @kj METHODS[key].why holds one short sentence per method; the portal-token and saml-azlogin notes are shortened to 16 words or fewer
+  - log: 2026-12-28T10:34:48Z @kj added
+  - log: 2026-12-28T12:56:30Z @kj edited test-tags added "UNIT"
+  - log: 2026-12-28T12:56:48Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTHUI-556-HELP-FIELDS` **Help links only on difficult method fields** - MEDIUM; Only the difficult method fields show a lowercase help link: Azure tenant id, Azure app id URI, Azure vault service, Default role ARN, Portal account id, Portal role name, Portal start URL and Static Vault service; the common fields, Azure username, Duration hours, Remember me and Region show none
+  - evidence: test_auth_page_add_configuration_modal_help_labels_and_chip asserts lowercase help links on the eight difficult fields and no links on the other fields; ACC-AUTHUI-546-CFG-MODAL exercises them; 26 unit tests and targeted Galata passed
+  - test-tags: E2E, UNIT
+  - overrides: ACC-AUTHUI-553-FIELD-HELP
+  - test: Open the modal on each method: assert a lowercase help link appears only beside Azure tenant id, Azure app id URI, Azure vault service, Default role ARN, Portal account id, Portal role name, Portal start URL and Static Vault service, and nowhere else; click one and assert the help dialog opens at its entry
+  - mechanism: 2026-12-28T13:20:53Z @kj addLabelRow renders the lowercase help button only when given a help key; fields without a key render a plain label; openHelpDialog and the entry anchors stay unchanged
+  - log: 2026-12-28T13:20:53Z @kj added; reason: the test names all eight difficult field labels so a reviewer asserts the exact set
+  - log: 2026-12-28T13:25:01Z @kj edited test-tags added "E2E, UNIT"
+  - log: 2026-12-28T13:25:02Z @kj closed: verified with tests and targeted Galata
 
 ## AWS Authentication Bridge `AWS`
 

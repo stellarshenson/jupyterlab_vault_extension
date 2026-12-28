@@ -54,8 +54,10 @@ body{padding:16px 12px 40px}
 border:1px solid var(--jp-border-color1);border-radius:var(--jp-border-radius);
 box-shadow:0 2px 6px rgba(0,0,0,.1),0 18px 44px rgba(0,0,0,.12)}
 .al-layout{display:grid;grid-template-columns:288px minmax(0,1fr);min-height:540px}
-.al-side{display:flex;flex-direction:column;gap:10px;padding:10px 8px 8px;border-right:1px solid var(--jp-border-color2);min-width:0;background:var(--jp-layout-color1)}
-#groups{display:flex;flex-direction:column;gap:10px}
+.al-side{display:flex;flex-direction:column;gap:10px;padding:10px 8px 8px;border-right:1px solid var(--jp-border-color2);min-width:0;max-height:calc(100vh - 56px);background:var(--jp-layout-color1)}
+.al-side>.al-home,.al-side>.al-side-foot{flex:0 0 auto}
+#groups{display:flex;flex-direction:column;gap:10px;flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--jp-ui-font-color2) var(--jp-layout-color1)}
+@media (max-width:800px){.al-side{max-height:min(calc(100vh - 56px),580px)}}
 .al-home{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;text-align:left;font:inherit;color:var(--jp-ui-font-color1);background:transparent;border:1px solid transparent;border-radius:var(--jp-border-radius);cursor:pointer}
 .al-home:hover{background:color-mix(in srgb,var(--jp-layout-color2) 70%,transparent)}
 .al-home.is-selected{background:color-mix(in srgb,var(--jp-brand-color1) 16%,transparent);border-color:color-mix(in srgb,var(--jp-brand-color1) 40%,transparent)}
@@ -296,11 +298,31 @@ button.al-dash-row:hover{background:transparent}
 .al-config-foot{margin:2px 0 0;font-size:var(--jp-ui-font-size0);color:var(--jp-ui-font-color2)}
 .al-cfg-addbar{display:flex;justify-content:flex-start}
 .al-cfg-addbtn{height:24px;padding:0 10px;font-size:var(--jp-ui-font-size0)}
-.al-cfg-add{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px 10px;border:1px solid var(--jp-border-color2);border-radius:var(--jp-border-radius);background:var(--jp-layout-color1)}
-.al-cfg-add-fields{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 8px;align-items:center;min-width:0}
-.al-add-label{font-size:var(--jp-ui-font-size0);color:var(--jp-ui-font-color2)}
-.al-cfg-add-actions{display:flex;justify-content:flex-end;gap:8px;position:relative;z-index:31;pointer-events:none}
-.al-cfg-add-actions .al-btn{pointer-events:auto}
+.al-cfg-overlay{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 16px;background:color-mix(in srgb,black 45%,transparent);scrollbar-width:thin;scrollbar-color:var(--jp-ui-font-color2) var(--jp-layout-color1)}
+.al-cfg-help-overlay{z-index:75}
+body.al-modal-open{overflow:hidden}
+.al-cfg-add{position:relative;flex:0 0 auto;width:min(640px,100%);margin:auto;display:flex;flex-direction:column;gap:8px;min-width:0;padding:14px 16px;border:1px solid var(--jp-border-color1);border-radius:4px;corner-shape:squircle;background:var(--jp-layout-color1);color:var(--jp-ui-font-color1);box-shadow:0 4px 12px color-mix(in srgb,var(--jp-ui-font-color0) 18%,transparent);outline:none}
+.al-cfg-add-fields{display:grid;grid-template-columns:170px minmax(0,1fr);gap:6px 8px;align-items:center;min-width:0}
+.al-add-label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:var(--jp-ui-font-size0);color:var(--jp-ui-font-color2)}
+.al-help-link{display:inline-flex;align-items:center;height:16px;padding:0 2px;border:0;background:transparent;font:inherit;font-size:10px;line-height:1;color:var(--jp-brand-color1);text-decoration:none;border-radius:2px;cursor:pointer}
+.al-help-link:hover{text-decoration:underline}
+.al-help-link:focus-visible{outline:2px solid var(--jp-brand-color1);outline-offset:1px}
+.al-cfg-add-title{margin:0;font-size:var(--jp-ui-font-size2);font-weight:600;color:var(--jp-ui-font-color0)}
+.al-cfg-add-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.al-cfg-add-foot{display:flex;align-items:center;gap:8px;margin-top:2px;position:relative;z-index:31;pointer-events:none}
+.al-cfg-add-foot .al-btn{pointer-events:auto}
+#cfg-add-cancel{margin-left:auto}
+.al-cfg-help{max-height:calc(100vh - 48px);overflow:hidden}
+.al-cfg-help-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px;font-size:var(--jp-ui-font-size1);line-height:1.5;overflow-wrap:anywhere;color:var(--jp-ui-font-color1);scrollbar-width:thin;scrollbar-color:var(--jp-ui-font-color2) var(--jp-layout-color1)}
+.al-cfg-help-body h3{margin:12px 0 4px;font-size:var(--jp-ui-font-size1);font-weight:600;color:var(--jp-ui-font-color0)}
+.al-cfg-help-body p{margin:0 0 6px}
+.al-cfg-help-body ul{margin:0;padding-left:18px}
+.al-cfg-help-body li{margin:3px 0;border-radius:var(--jp-border-radius)}
+.al-cfg-help-body li.is-target{background:color-mix(in srgb,var(--jp-brand-color1) 12%,transparent);outline:2px solid color-mix(in srgb,var(--jp-brand-color1) 45%,transparent);outline-offset:2px}
+.al-cfg-help-body code{font-family:var(--jp-code-font-family);font-size:var(--jp-ui-font-size0);padding:0 3px;border-radius:2px;background:color-mix(in srgb,var(--jp-ui-font-color0) 7%,var(--jp-layout-color1))}
+.al-help-table{width:100%;border-collapse:collapse;font-size:var(--jp-ui-font-size0)}
+.al-help-table th,.al-help-table td{padding:4px 6px;text-align:left;vertical-align:top;border-bottom:1px solid var(--jp-border-color2);overflow-wrap:anywhere}
+.al-help-table th{font-weight:600;color:var(--jp-ui-font-color2)}
 .al-foot{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:4px 8px;border-top:1px solid var(--jp-border-color2);border-radius:0 0 var(--jp-border-radius) var(--jp-border-radius)}
 .al-foot-link{display:inline-flex;align-items:center;justify-content:center;gap:3px;padding:0 5px;height:18px;font:inherit;font-size:9px;color:var(--jp-brand-color1);background:transparent;border:1px solid transparent;border-radius:var(--jp-border-radius);corner-shape:squircle;cursor:pointer}
 .al-foot-link:hover{background:color-mix(in srgb,var(--jp-brand-color1) 9%,var(--jp-layout-color1));border-color:var(--jp-border-color1);text-decoration:none}
@@ -604,12 +626,12 @@ const METHODS = {
   'saml-passkey': {label: 'Azure SAML · passkey (bridge)', short: 'Azure SAML',
     fallback: 'Azure SAML · password + MFA (azlogin), only for a password + phone MFA account',
     why: 'The Azure account demands a passkey; the bridge receives the SAML response from the bookmarklet.'},
-  'saml-azlogin': {label: 'Azure SAML · password + MFA (azlogin)', short: 'azlogin',
+  'saml-azlogin': {label: 'Azure SAML · password + MFA (azlogin)', short: 'Azure SAML',
     fallback: 'Azure SAML · passkey (bridge), only for a passkey-only Azure account',
-    why: 'azlogin drives headless Chrome with the Azure password from the vault and the phone MFA prompt; the bridge is not involved.'},
+    why: 'azlogin runs headless Chrome with the Azure password and phone MFA; the bridge is not involved.'},
   'portal-token': {label: 'Access portal · token (bridge)', short: 'Portal token',
     fallback: 'Access keys: duration set in AWS, no renewal',
-    why: 'The bookmarklet sends the access portal bearer token; while auto-renew is on, the bridge renews the role credentials from it until the portal session ends.'},
+    why: 'The bookmarklet sends the portal token; auto-renew renews credentials until the portal session ends.'},
   'static-vault': {label: 'Static key · vault', short: 'Static key',
     fallback: 'Azure SAML or access portal token through the bridge',
     why: 'The static key lives in the passkey vault and is read by aws-credential-vault; no session or renewal.'}
@@ -625,7 +647,8 @@ const USER_KEY = ['azure', 'default', 'username'].join('_');
 let profiles = [], selected = null, configOpen = false, updatedAt = null, pasteDraft = '', loadFailed = '';
 let groupColours = {};
 let vaultCategories = [];  // category names of the vault, empty while it is locked
-let candidates = [], addOpen = false, addMethod = 'saml-passkey';
+let candidates = [], addOpen = false, addMethod = 'saml-passkey', helpOpen = false, helpTrigger = null;
+let suppressComboFocus = false;
 const signing = {};
 const renewing = new Set();  // profiles with a POST /renew request pending
 const CACHED_ICON_LABEL = 'Cached secret in bridge memory - click to copy';
@@ -671,7 +694,11 @@ function normGroup(g) { return String(g == null ? '' : g).trim().replace(/\s+/g,
 function groupKey(p) { return normGroup(p.group).toLowerCase(); }  // empty: the profile is not configured
 function groupLabel(key) { return normGroup(profiles.find(p => groupKey(p) === key).group); }
 function grouped() { return profiles.filter(groupKey); }
-function configured(p) { return !!(p.setup_link_set && groupKey(p)); }
+function configured(p) {
+  if (!groupKey(p)) return false;
+  const m = methodKeyOf(p);
+  return !!p.setup_link_set || m === 'saml-azlogin' || m === 'static-vault';
+}
 function groupOptions() {
   return [...new Set(groups().map(g => g.label))];
 }
@@ -1459,32 +1486,38 @@ function autoControlHtml(p, on) {
   return `<label class="al-cfg-flabel" for="cfg-auto-${esc(p.name)}">Auto-renew</label>` +
     `<span class="al-cfg-auto"><button class="jp-switch" id="cfg-auto-${esc(p.name)}" type="button" role="switch" aria-checked="${on}" aria-label="Auto-renew for ${esc(p.name)}" title="Renews portal-token profiles from the stored portal token while the portal session lasts"><div class="jp-switch-track" aria-hidden="true"></div></button><span class="al-cfg-auto-text${state === 'off' ? '' : ' ' + state}">${text}</span></span>`;
 }
-function addField(label, id, title, placeholder) {
-  return `<label class="al-add-label" for="${id}">${esc(label)}</label>` +
+function addLabelRow(label, forId, helpKey) {
+  if (!helpKey) return `<div class="al-add-label"><label for="${esc(forId)}">${esc(label)}</label></div>`;
+  const text = esc('help: where to get ' + label);
+  return `<div class="al-add-label"><label for="${esc(forId)}">${esc(label)}</label>` +
+    `<button class="al-help-link" type="button" data-help="${esc(helpKey)}" title="${text}" aria-label="${text}">help</button></div>`;
+}
+function addField(label, id, title, placeholder, helpKey) {
+  return addLabelRow(label, id, helpKey) +
     `<input class="al-input" id="${id}" type="text" placeholder="${esc(placeholder || '')}" aria-label="${esc(label)}" title="${esc(title)}">`;
 }
 function addRegionCombo(id, title) {
-  return `<label class="al-add-label" for="${esc(id)}">Region</label>` +
+  return addLabelRow('Region', id) +
     textComboHtml('region', REGION_PLACEHOLDER, id, id + '-list', 'Region', title, '', 'al-input');
 }
 function addFieldsHtml(method) {
   const f = addField;
   if (method === 'portal-token') return [
-    f('Portal account id', 'cfg-add-portal-account', '12-digit AWS account id of the access portal role', '123456789012'),
-    f('Portal role name', 'cfg-add-portal-role', 'IAM Identity Center permission set name without the AWSReservedSSO_ prefix', 'AWSAdministratorAccess'),
-    f('Portal start URL', 'cfg-add-portal-start', 'Access portal start URL, https://<id>.awsapps.com/start/', 'https://d-xxxxxxxxxx.awsapps.com/start/'),
+    f('Portal account id', 'cfg-add-portal-account', '12-digit AWS account id of the access portal role', '123456789012', 'portal-account'),
+    f('Portal role name', 'cfg-add-portal-role', 'IAM Identity Center permission set name without the AWSReservedSSO_ prefix', 'AWSAdministratorAccess', 'portal-role'),
+    f('Portal start URL', 'cfg-add-portal-start', 'Access portal start URL, https://<id>.awsapps.com/start/', 'https://d-xxxxxxxxxx.awsapps.com/start/', 'portal-start'),
     addRegionCombo('cfg-add-portal-region', 'AWS region for the profile, for example eu-central-1'),
   ].join('');
   if (method === 'static-vault') return [
-    f('Vault service', 'cfg-add-static-service', 'Vault entry name for aws-credential-vault; optional, defaults to the profile name', 'profile name'),
+    f('Vault service', 'cfg-add-static-service', 'Vault entry name for aws-credential-vault; optional, defaults to the profile name', 'profile name', 'static-service'),
     addRegionCombo('cfg-add-static-region', 'AWS region for the profile; optional for static keys'),
   ].join('');
   return [
-    f('Azure tenant id', 'cfg-add-azure-tenant', 'Azure AD tenant id (GUID) for the SAML sign-in', 'tenant GUID'),
-    f('Azure app id URI', 'cfg-add-azure-app', 'Azure SAML application identifier URI of the federated app', 'api://app'),
+    f('Azure tenant id', 'cfg-add-azure-tenant', 'Azure AD tenant id (GUID) for the SAML sign-in', 'tenant GUID', 'azure-tenant'),
+    f('Azure app id URI', 'cfg-add-azure-app', 'Azure SAML application identifier URI of the federated app', 'api://app', 'azure-app'),
     f('Azure username', 'cfg-add-azure-user', 'Azure account username for azlogin password plus MFA', 'user@example.com'),
-    f('Azure vault service', 'cfg-add-azure-vault', 'Vault entry holding the Azure password used by azlogin', 'azure/username'),
-    f('Default role ARN', 'cfg-add-azure-role', 'AWS IAM role ARN assumed after the SAML sign-in', 'role ARN'),
+    f('Azure vault service', 'cfg-add-azure-vault', 'Vault entry holding the Azure password used by azlogin', 'azure/username', 'azure-vault'),
+    f('Default role ARN', 'cfg-add-azure-role', 'AWS IAM role ARN assumed after the SAML sign-in', 'role ARN', 'azure-role'),
     f('Duration hours', 'cfg-add-azure-duration', 'Session lifetime in hours; optional positive number, default 1', '12'),
     f('Remember me', 'cfg-add-azure-remember', 'Azure remember-me flag passed to azlogin; true or false, leave empty to omit', 'true'),
     addRegionCombo('cfg-add-saml-region', 'AWS region for the profile, for example eu-north-1'),
@@ -1554,14 +1587,95 @@ function prefillAddFromCandidate() {
   else if (ctl) addMethod = methodValue(ctl);
   renderAddFields(c);
 }
+function setAddModal(open) {
+  addOpen = open;
+  if (!open) { helpOpen = false; helpTrigger = null; const hl = $('cfg-add-help-layer'); if (hl) hl.hidden = true; }
+  const layer = $('cfg-add-layer'), form = $('cfg-add'), btn = $('cfg-add-toggle');
+  if (layer) layer.hidden = !open;
+  if (form) form.hidden = !open;
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('al-modal-open', addOpen || helpOpen);
+}
+function clearAddError() {
+  const err = $('cfg-add-error');
+  if (err) { err.held = []; setReasons(err, []); }
+}
+function resetAddForm() {
+  for (const id of ['cfg-add-profile', 'cfg-add-group', 'cfg-add-category']) { const el = $(id); if (el) el.value = ''; }
+  addMethod = 'saml-passkey';
+  setMethodValue($('cfg-add-method'), addMethod);
+  renderAddFields(null);
+  clearAddError();
+  closeAllCombos();
+}
+function closeAddModal() {
+  setAddModal(false);
+  resetAddForm();
+  const btn = $('cfg-add-toggle');
+  if (btn) btn.focus();
+}
+function openHelpDialog(key, trigger) {
+  const layer = $('cfg-add-help-layer'), dialog = $('cfg-add-help-dialog');
+  if (!layer || !dialog) return;
+  closeAllCombos();
+  helpTrigger = trigger || null;
+  helpOpen = true;
+  layer.hidden = false;
+  document.body.classList.add('al-modal-open');
+  const body = layer.querySelector('.al-cfg-help-body');
+  if (body) {
+    for (const el of body.querySelectorAll('.is-target')) el.classList.remove('is-target');
+    const entry = key ? body.querySelector('[data-help-entry="' + key + '"]') : null;
+    if (entry) {
+      entry.classList.add('is-target');
+      entry.scrollIntoView({block: 'center'});
+      entry.focus({preventScroll: true});
+      return;
+    }
+  }
+  dialog.focus();
+}
+function closeHelpDialog() {
+  helpOpen = false;
+  const layer = $('cfg-add-help-layer');
+  if (layer) layer.hidden = true;
+  document.body.classList.toggle('al-modal-open', addOpen);
+  const trigger = helpTrigger;
+  helpTrigger = null;
+  if (trigger && trigger.isConnected && trigger.getClientRects().length) { trigger.focus(); return; }
+  const dialog = $('cfg-add');
+  if (dialog && addOpen) dialog.focus();
+}
+function comboListOpen() {
+  return [...document.querySelectorAll('.al-combo-list')].some(l => !l.hidden && l.getClientRects().length > 0);
+}
+function focusableIn(dialog) {
+  return [...dialog.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')].filter(el =>
+    !el.disabled && el.tabIndex >= 0 && !el.closest('[hidden]') && el.getClientRects().length > 0);
+}
+function trapFocus(dialog, e) {
+  if (!dialog) return;
+  const items = focusableIn(dialog);
+  if (!items.length) { e.preventDefault(); return; }
+  const active = document.activeElement;
+  if (!items.includes(active)) { e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0].focus(); return; }
+  if (e.shiftKey && active === items[0]) { e.preventDefault(); items[items.length - 1].focus(); }
+  else if (!e.shiftKey && active === items[items.length - 1]) { e.preventDefault(); items[0].focus(); }
+}
 async function toggleAddConfig() {
   const btn = $('cfg-add-toggle'), form = $('cfg-add'); if (!btn || !form) return;
-  addOpen = btn.getAttribute('aria-expanded') !== 'true';
-  btn.setAttribute('aria-expanded', String(addOpen));
-  form.hidden = !addOpen;
-  if (!addOpen) return;
+  if (addOpen) { closeAddModal(); return; }
   clearBanners(true);
-  showCandidatesError(await loadCandidates());
+  clearAddError();
+  setAddModal(true);
+  closeAllCombos();
+  const profile = $('cfg-add-profile');
+  if (profile) {
+    suppressComboFocus = true;
+    try { profile.focus(); } finally { suppressComboFocus = false; }
+  }
+  const why = await loadCandidates();
+  if (addOpen && why) showReason($('cfg-add-error'), why);
 }
 function addPayload() {
   const method = methodValue($('cfg-add-method'));
@@ -1575,7 +1689,7 @@ function addPayload() {
   return payload;
 }
 async function onAddConfig(btn) {
-  const err = $('cfg-error');
+  const err = $('cfg-add-error');
   holdReasons(err);
   btn.disabled = true;
   let added = false;
@@ -1588,13 +1702,62 @@ async function onAddConfig(btn) {
     added = true;
     await loadProfiles();
     const why = await loadCandidates();
-    addOpen = false; addMethod = 'saml-passkey';
+    setAddModal(false);
+    resetAddForm();
     renderAll();
+    const toggle = $('cfg-add-toggle'); if (toggle) toggle.focus();
     showCandidatesError(why);
   } catch (e) {
     showReason(err, (added ? 'Configuration added; the list could not be reloaded: ' : 'Configuration not added: ') + e, added);
   } finally { if (btn.isConnected) btn.disabled = false; if (err) err.scrollIntoView({block: 'nearest'}); }
 }
+const ADD_HELP_HTML = `
+<p>All fields are non-secret except the Azure password, which stays in the vault. An existing profile's values are in <code>~/.aws/config</code>; picking an existing profile name in the form prefills them.</p>
+<h3>Common fields</h3>
+<ul>
+<li id="help-profile" data-help-entry="profile" tabindex="-1"><b>Profile name</b>: a name you choose for the AWS profile; it becomes the <code>[profile &lt;name&gt;]</code> section in <code>~/.aws/config</code>. Example <code>acme-dev-readonly</code>.</li>
+<li id="help-method" data-help-entry="method" tabindex="-1"><b>Authentication method</b>: the sign-in method for the profile: Azure SAML passkey (bridge) signs in to Azure SAML with a passkey in the browser through the bridge; Azure SAML password + MFA (azlogin) runs <code>azlogin</code> in headless Chrome with the Azure password from the vault and phone MFA; Access portal token (bridge) signs in through the IAM Identity Center access portal and keeps the portal token; Static key vault reads static access keys from the vault. Example <code>Azure SAML</code>.</li>
+<li id="help-group" data-help-entry="group" tabindex="-1"><b>Group</b>: sidebar group; pick an existing group or type a new one. Example <code>Acme</code>.</li>
+<li id="help-category" data-help-entry="category" tabindex="-1"><b>Vault category</b>: vault category for the profile's stored session entries; pick one from the vault or type one. Example <code>Work/Acme</code>.</li>
+</ul>
+<h3>Azure SAML fields</h3>
+<ul>
+<li id="help-azure-tenant" data-help-entry="azure-tenant" tabindex="-1"><b>Azure tenant id</b>: Microsoft Entra admin center or Azure portal → Microsoft Entra ID → Overview → Tenant ID (Directory ID); also <code>aws configure get azure_tenant_id --profile &lt;existing&gt;</code> from an existing SAML profile in <code>~/.aws/config</code>. Example <code>11111111-2222-3333-4444-555555555555</code>.</li>
+<li id="help-azure-app" data-help-entry="azure-app" tabindex="-1"><b>Azure app id URI</b>: Azure portal → Microsoft Entra ID → Enterprise applications → the AWS SAML application → Single sign-on → Basic SAML Configuration → Identifier (Entity ID) or the app registration Application ID URI; also <code>aws configure get azure_app_id_uri --profile &lt;existing&gt;</code>. Example <code>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</code>.</li>
+<li id="help-azure-username" data-help-entry="azure-username" tabindex="-1"><b>Azure username</b>: the Azure account you sign in with (e-mail address). Example <code>user@example.com</code>.</li>
+<li id="help-azure-vault" data-help-entry="azure-vault" tabindex="-1"><b>Azure vault service</b>: vault entry holding your Azure password, read by <code>azlogin</code> only; add it with <code>jupyterlab-vault vault add</code>. Example <code>azure/example</code>.</li>
+<li id="help-azure-role" data-help-entry="azure-role" tabindex="-1"><b>Default role ARN</b>: the AWS IAM role assumed after SAML sign-in, from the AWS account IAM Roles or the SAML app role mapping; also <code>aws configure get azure_default_role_arn --profile &lt;existing&gt;</code>. Example <code>arn:aws:iam::100000000003:role/AdministratorAccess</code>.</li>
+<li id="help-azure-duration" data-help-entry="azure-duration" tabindex="-1"><b>Duration hours</b>: session lifetime in hours; optional, default 1. Example <code>12</code>.</li>
+<li id="help-azure-remember" data-help-entry="azure-remember" tabindex="-1"><b>Remember me</b>: <code>true</code> or <code>false</code>; empty omits it. Example <code>true</code>.</li>
+<li id="help-azure-region" data-help-entry="azure-region" tabindex="-1"><b>Region</b>: AWS region of the account. Example <code>eu-north-1</code>.</li>
+</ul>
+<h3>Access portal fields</h3>
+<ul>
+<li id="help-portal-account" data-help-entry="portal-account" tabindex="-1"><b>Portal account id</b>: 12-digit AWS account id of the role, from the AWS access portal account list or IAM Identity Center console → Accounts; also <code>aws configure get portal_account_id --profile &lt;existing&gt;</code> (or <code>sso_account_id</code>). Example <code>123456789012</code>.</li>
+<li id="help-portal-role" data-help-entry="portal-role" tabindex="-1"><b>Portal role name</b>: IAM Identity Center permission set name without the <code>AWSReservedSSO_</code> prefix; also <code>aws configure get portal_role_name --profile &lt;existing&gt;</code> (or <code>sso_role_name</code>). Example <code>AWSAdministratorAccess</code>.</li>
+<li id="help-portal-start" data-help-entry="portal-start" tabindex="-1"><b>Portal start URL</b>: IAM Identity Center access portal start URL from your access portal address or IAM Identity Center console → Settings; also <code>aws configure get portal_start_url --profile &lt;existing&gt;</code> (or <code>sso_start_url</code>). Example <code>https://d-xxxxxxxxxx.awsapps.com/start/</code>.</li>
+<li id="help-portal-region" data-help-entry="portal-region" tabindex="-1"><b>Region</b>: AWS region of the account. Example <code>eu-north-1</code>.</li>
+</ul>
+<h3>Static key fields</h3>
+<ul>
+<li id="help-static-service" data-help-entry="static-service" tabindex="-1"><b>Vault service</b>: vault entry holding the static access key (entry <code>aws/&lt;name&gt;</code>: username Access key ID, password Secret access key); optional and defaults to the profile name; add it with <code>jupyterlab-vault vault add</code>. Example <code>acme-static</code>.</li>
+<li id="help-static-region" data-help-entry="static-region" tabindex="-1"><b>Region</b>: AWS region of the account; optional for static keys. Example <code>eu-north-1</code>.</li>
+</ul>
+<h3>Example profile: acme-dev-readonly</h3>
+<table class="al-help-table">
+<thead><tr><th>Field</th><th>Example value</th></tr></thead>
+<tbody>
+<tr><td>Profile name</td><td>acme-dev-readonly</td></tr>
+<tr><td>Method</td><td>Azure SAML</td></tr>
+<tr><td>Group / Vault category</td><td>Acme / Work/Acme</td></tr>
+<tr><td>Azure tenant id</td><td>11111111-2222-3333-4444-555555555555</td></tr>
+<tr><td>Azure app id URI</td><td>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</td></tr>
+<tr><td>Azure username</td><td>user@example.com</td></tr>
+<tr><td>Azure vault service</td><td>azure/example</td></tr>
+<tr><td>Default role ARN</td><td>arn:aws:iam::100000000003:role/AdministratorAccess</td></tr>
+<tr><td>Duration / Remember / Region</td><td>12 / true / eu-north-1</td></tr>
+</tbody>
+</table>`;
 function renderConfig() {
   if (!METHODS[addMethod]) addMethod = 'saml-passkey';
   const rows = [];
@@ -1651,30 +1814,46 @@ function renderConfig() {
       `<div class="al-cfg-headrow" aria-hidden="true"><span>Authentication method</span><span>Setup link</span><span>Auto-renew</span></div>` +
       rows.join('') +
       `<div class="al-cfg-addbar"><button class="al-btn al-cfg-addbtn" id="cfg-add-toggle" type="button" aria-expanded="${addOpen}" aria-controls="cfg-add">Add configuration</button></div>` +
-      `<div class="al-cfg-add" id="cfg-add"${addOpen ? '' : ' hidden'}>` +
+      `<div class="al-banner" id="cfg-error" role="alert" hidden></div>` +
+      `<p class="al-config-foot">Setup link: what Sign in opens. Auto-renew works only for Access portal · token profiles with a stored portal token; SAML cannot auto-renew.</p>` +
+    `</div>` +
+    `<div class="al-cfg-overlay" id="cfg-add-layer"${addOpen ? '' : ' hidden'}>` +
+      `<div class="al-cfg-add" id="cfg-add" role="dialog" aria-modal="true" aria-labelledby="cfg-add-title" tabindex="-1"${addOpen ? '' : ' hidden'}>` +
+        `<h2 class="al-cfg-add-title" id="cfg-add-title">Add configuration</h2>` +
         `<div class="al-cfg-add-fields">` +
-          `<label class="al-add-label" for="cfg-add-profile">Profile name</label>` +
+          addLabelRow('Profile name', 'cfg-add-profile') +
           `<div class="al-combo" data-combo="profile">` +
             `<input class="al-input" id="cfg-add-profile" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="cfg-add-profile-list" placeholder="Pick a configured profile or type a new name" aria-label="Profile name" title="AWS config profile name: pick an existing profile or type a new name using letters, digits, _ . -">` +
             `<button class="al-combo-toggle" type="button" aria-label="Show profile options" title="Show profile options" aria-expanded="false" aria-controls="cfg-add-profile-list"><span aria-hidden="true">▾</span></button>` +
             `<ul class="al-combo-list" id="cfg-add-profile-list" role="listbox" aria-label="Profile options" hidden></ul>` +
           `</div>` +
-          `<label class="al-add-label" for="cfg-add-method">Authentication method</label>` +
+          addLabelRow('Authentication method', 'cfg-add-method') +
           methodComboHtml('cfg-add-method', 'cfg-add-method-list', addMethod, 'Authentication method', 'Authentication method: SAML passkey, SAML azlogin, portal token or static vault') +
-          `<label class="al-add-label" for="cfg-add-group">Group</label>` +
+          addLabelRow('Group', 'cfg-add-group') +
           `<div class="al-combo" data-combo="group">` +
             `<input class="al-input" id="cfg-add-group" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="cfg-add-group-list" placeholder="${esc(GROUP_PLACEHOLDER)}" aria-required="true" aria-label="Group" title="Profile group: pick an existing group or type a new group name">` +
             `<button class="al-combo-toggle" type="button" aria-label="Show group options" title="Show group options" aria-expanded="false" aria-controls="cfg-add-group-list"><span aria-hidden="true">▾</span></button>` +
             `<ul class="al-combo-list" id="cfg-add-group-list" role="listbox" aria-label="Group options" hidden></ul>` +
           `</div>` +
-          `<label class="al-add-label" for="cfg-add-category">Vault category</label>` +
+          addLabelRow('Vault category', 'cfg-add-category') +
           textComboHtml('category', CATEGORY_PLACEHOLDER, 'cfg-add-category', 'cfg-add-category-list', 'Vault category', CATEGORY_TITLE) +
         `</div>` +
         `<div class="al-cfg-add-fields" id="cfg-add-fields">${addFieldsHtml(addMethod)}</div>` +
-        `<div class="al-cfg-add-actions"><button class="al-btn accept" id="cfg-add-submit" type="button">Add</button></div>` +
+        `<div class="al-banner" id="cfg-add-error" role="alert" hidden></div>` +
+        `<div class="al-cfg-add-foot">` +
+          `<button class="al-btn" id="cfg-add-cancel" type="button">Cancel</button>` +
+          `<button class="al-btn accept" id="cfg-add-submit" type="button">Add</button>` +
+        `</div>` +
       `</div>` +
-      `<div class="al-banner" id="cfg-error" role="alert" hidden></div>` +
-      `<p class="al-config-foot">Setup link: what Sign in opens. Auto-renew works only for Access portal · token profiles with a stored portal token; SAML cannot auto-renew.</p>` +
+    `</div>` +
+    `<div class="al-cfg-overlay al-cfg-help-overlay" id="cfg-add-help-layer"${helpOpen ? '' : ' hidden'}>` +
+      `<div class="al-cfg-add al-cfg-help" id="cfg-add-help-dialog" role="dialog" aria-modal="true" aria-labelledby="cfg-add-help-title" tabindex="-1">` +
+        `<div class="al-cfg-add-head">` +
+          `<h2 class="al-cfg-add-title" id="cfg-add-help-title">Where to get the values</h2>` +
+          `<button class="al-btn accept" id="cfg-add-help-close" type="button">Close</button>` +
+        `</div>` +
+        `<div class="al-cfg-help-body">${ADD_HELP_HTML}</div>` +
+      `</div>` +
     `</div>`;
   if (kept) $('cfg-error').replaceWith(kept);
 }
@@ -1686,6 +1865,8 @@ function renderAll() {
   $('view-config').hidden = !configOpen;
   if (configOpen) renderConfig();
   else {
+    setAddModal(false);
+    resetAddForm();
     $('view-config').innerHTML = '';  // no configuration fields on the dashboard or master view
     if (selected) renderMaster();
     else renderDashboard();
@@ -2188,14 +2369,14 @@ let acts = 0;  // user actions that have not ended
 async function act(action) {  // when the last one ends, a reason that no failure returned has been acted on
   acts++;
   try { await action; } finally {
-    if (!--acts) for (const id of ['error', 'cfg-error']) { const err = $(id); if (err) err.held = []; }
+    if (!--acts) for (const id of ['error', 'cfg-error', 'cfg-add-error']) { const err = $(id); if (err) err.held = []; }
   }
 }
 function clearBanners(acting, name) {  // only the user's request or navigation clears a reason; a render the user did not start keeps it
   const row = $('go-link-row'), link = $('go-link');
   if (row) row.hidden = true;
   if (link) link.removeAttribute('href');
-  for (const id of ['error', 'cfg-error']) { const err = $(id); holdReasons(err, name); if (err && !acting) err.held = []; }
+  for (const id of ['error', 'cfg-error', 'cfg-add-error']) { const err = $(id); holdReasons(err, name); if (err && !acting) err.held = []; }
 }
 async function onRenewNow() {
   const p = current(), btn = $('renew-now'); if (!p || !btn) return;
@@ -2412,6 +2593,7 @@ document.addEventListener('change', e => {
   setCfgChip(row);
 });
 document.addEventListener('focusin', e => {
+  if (suppressComboFocus) return;
   const input = e.target.closest && e.target.closest('.al-combo [role="combobox"]');
   if (input) openCombo(input);
 });
@@ -2424,8 +2606,10 @@ document.addEventListener('input', e => {
   else { delete parts.list.dataset.active; renderCombo(input); }
   parts.list.scrollTop = 0;
 });
+let modalPressId = '';
 document.addEventListener('mousedown', e => {
   const t = e.target;
+  modalPressId = t.id === 'cfg-add-layer' || t.id === 'cfg-add-help-layer' ? t.id : '';
   if (t.closest && t.closest('.al-combo-opt, .al-combo-toggle')) { e.preventDefault(); return; }
   if (!(t.closest && t.closest('.al-combo'))) closeAllCombos();
 });
@@ -2483,6 +2667,8 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('click', e => act(onClick(e)));
 async function onClick(e) {
+  if (e.target.id === 'cfg-add-help-layer' && modalPressId === 'cfg-add-help-layer') { modalPressId = ''; closeHelpDialog(); return; }
+  if (e.target.id === 'cfg-add-layer' && modalPressId === 'cfg-add-layer') { modalPressId = ''; closeAddModal(); return; }
   const copy = e.target.closest('.al-copy');
   if (copy) {
     const src = $(copy.dataset.copy);
@@ -2522,6 +2708,10 @@ async function onClick(e) {
   const pick = e.target.closest('[data-pick]');
   if (pick) { selectAccount(pick.dataset.pick); return; }
   if (e.target.closest('#nav-config')) { showConfig(); return; }
+  const helpLink = e.target.closest('.al-help-link');
+  if (helpLink) { openHelpDialog(helpLink.dataset.help, helpLink); return; }
+  if (e.target.closest('#cfg-add-help-close')) { closeHelpDialog(); return; }
+  if (e.target.closest('#cfg-add-cancel')) { closeAddModal(); return; }
   const addToggle = e.target.closest('#cfg-add-toggle');
   if (addToggle) { await toggleAddConfig(); return; }
   const addSubmit = e.target.closest('#cfg-add-submit');
@@ -2643,6 +2833,16 @@ document.addEventListener('keydown', e => {
       return;
     }
     return;
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && !comboListOpen()) {
+    if (helpOpen) { e.preventDefault(); closeHelpDialog(); return; }
+    if (addOpen) { e.preventDefault(); closeAddModal(); return; }
+  }
+  if (e.key === 'Tab') {
+    if (helpOpen) trapFocus($('cfg-add-help-dialog'), e);
+    else if (addOpen) trapFocus($('cfg-add'), e);
   }
 });
 const VIEWS = ['chooser', 'aws', 'saml', 'oauth'];

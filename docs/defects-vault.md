@@ -1502,6 +1502,20 @@ Authentication tab, its bridge views and controls
   - log: 2026-12-27T21:58:17Z @kj closed: fixed
   - log: 2026-12-27T23:41:34Z @kj edited evidence "src/auth/plugin.ts focus() focuses the Authentication iframe after activation; Galata ACC-AUTHUI-485-AUTHUI-OPEN asserts jp-mod-current on the Authentication tab and no other main-area tab; Jest 738 passed including focuses the Authentication iframe when the open command activates the tab; Galata auth.spec 22 passed; lint clean" -> "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485 and ACC-AUTHUI-486 assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP"
   - log: 2026-12-27T23:41:59Z @kj edited evidence "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485 and ACC-AUTHUI-486 assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP" -> "src/auth/plugin.ts onActivateRequest focuses the Authentication iframe on every tab activation; Galata ACC-AUTHUI-485-AUTHUI-OPEN and ACC-AUTHUI-486-AUTHUI-REUSE assert jp-mod-current on the Authentication tab, no other main-area tab, and iframe focus; Jest 738 passed; Galata auth.spec 22 passed; lint clean; review wf_f271776b-612 SHIP"
+- [x] `DEF-AUTHUI-162-METHOD-LABEL` **Profile card shows azlogin while other Azure SAML profiles show Azure SAML** - MINOR; delaval-dev-readonly card shows azlogin and delaval-dev-saml, delaval-prod-saml, delaval-stg-saml show Azure SAML though all sign in through Azure SAML; cause: the card footer prints the method short label, azlogin for saml-azlogin and Azure SAML for saml-passkey; fix: both show Azure SAML
+  - evidence: page.py sets the saml-azlogin short label to Azure SAML; test_auth_page_add_configuration_modal_help_labels_and_chip and ACC-AUTHUI-546-CFG-MODAL assert both SAML labels; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - repro: Open the AWS bridge view with one profile saved on saml-passkey and one on saml-azlogin: their cards show Azure SAML and azlogin
+  - test-tags: E2E, UNIT
+  - root-cause: 2026-12-28T10:07:57Z @kj renderSidebar prints METHODS[p.method].short; the saml-azlogin short label is azlogin while saml-passkey is Azure SAML
+  - log: 2026-12-28T10:07:57Z @kj added
+  - log: 2026-12-28T12:56:36Z @kj closed: fixed
+- [x] `DEF-AUTHUI-163-UNCONFIGURED` **Configured azlogin and static profiles show UNCONFIGURED** - MEDIUM; A profile with a group on method saml-azlogin or static-vault shows UNCONFIGURED in Configuration although it is configured; cause: configured() requires a saved Setup link for every method and those methods have none; fix: require it only for saml-passkey and portal-token
+  - evidence: page.py requires setup_link_set only for saml-passkey and portal-token; test_auth_page_add_configuration_modal_help_labels_and_chip asserts the configured() rule and ACC-AUTHUI-546-CFG-MODAL asserts READY for saml-azlogin; gate wf_e19a6f95-167 Jest 738, pytest 1646, Galata 112 passed; review wf_645eede0-0f7 SHIP
+  - repro: Open CONFIG for a profile with a group on method saml-azlogin: its chip reads UNCONFIGURED
+  - test-tags: E2E, UNIT
+  - root-cause: 2026-12-28T10:07:59Z @kj configured(p) returns setup_link_set && groupKey(p); saml-azlogin and static-vault never store a setup link
+  - log: 2026-12-28T10:07:59Z @kj added
+  - log: 2026-12-28T12:56:37Z @kj closed: fixed
 
 ## Authentication part `AUTH`
 

@@ -2,6 +2,27 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.30] - 2026-12-28
+
+### Added
+
+- Add configuration opens in a modal overlay closed with Cancel, Escape or a click on the backdrop; closing discards the draft and returns focus to `Add configuration`
+- Only the difficult method-specific fields in the Add configuration modal have a lowercase `help` link beside the label: Azure tenant id, Azure app id URI, Azure vault service, Default role ARN, Portal account id, Portal role name, Portal start URL and Vault service; each opens the Help dialog at that field's entry, which states where to get the value; the common fields, Azure username, Duration hours, Remember me and Region show none
+- The Help dialog shows an anonymised example profile table with placeholder tenant id, app id URI, username, vault service, role ARN, duration, remember-me and region
+- The AWS bridge sidebar account list scrolls on its own only when profiles exceed the viewport height, keeping the bridge rows and CONFIG footer visible
+
+### Changed
+
+- Profile cards show `Azure SAML` for both `saml-passkey` and `saml-azlogin` profiles
+- Configuration shows `READY` for configured `saml-azlogin` and `static-vault` profiles instead of `UNCONFIGURED`
+- The master view Authentication method notes are one short sentence each, for example `The bookmarklet sends the portal token; auto-renew renews credentials until the portal session ends.`
+
+### Fixed
+
+- Help links use the visible word `help` in their accessible name, and a successful Add returns focus to `Add configuration`
+- Dragging from inside the Add configuration or Help dialog to the backdrop no longer closes the dialog, and leaving CONFIG clears the modal state and scroll lock
+- The modal backdrop dims in the dark theme, long Help examples wrap at narrow widths, and combobox lists stay below the modal footer buttons
+
 ## [1.2.29] - 2026-12-28
 
 ### Added

@@ -338,6 +338,191 @@ async def test_auth_page_route_errors_are_one_terse_line(jp_fetch):
     assert html.count("await fetch(") == 1  # the wrapper itself is the only raw fetch call
 
 
+async def test_auth_page_add_configuration_modal_help_labels_and_chip(jp_fetch):
+    html = await page_html(jp_fetch)
+    for text in (
+        'class="al-cfg-overlay" id="cfg-add-layer"',
+        'class="al-cfg-add" id="cfg-add" role="dialog" aria-modal="true" aria-labelledby="cfg-add-title" tabindex="-1"',
+        'id="cfg-add-title">Add configuration<',
+        'id="cfg-add-cancel" type="button">Cancel<',
+        'id="cfg-add-submit" type="button">Add<',
+        'id="cfg-add-error" role="alert"',
+        'class="al-cfg-overlay al-cfg-help-overlay" id="cfg-add-help-layer"',
+        'id="cfg-add-help-title">Where to get the values<',
+        'id="cfg-add-help-close" type="button">Close<',
+        'id="cfg-add-help-dialog" role="dialog" aria-modal="true" aria-labelledby="cfg-add-help-title" tabindex="-1"',
+        ".al-cfg-overlay{position:fixed;inset:0;z-index:70;",
+        "background:color-mix(in srgb,black 45%,transparent);",
+        ".al-cfg-help-overlay{z-index:75}",
+        ".al-cfg-add-fields{display:grid;grid-template-columns:170px minmax(0,1fr);",
+        ".al-help-link{display:inline-flex;",
+        ".al-help-link:hover{text-decoration:underline}",
+        ".al-help-link:focus-visible{outline:2px solid var(--jp-brand-color1);outline-offset:1px}",
+        ".al-cfg-help-body li.is-target{background:color-mix(in srgb,var(--jp-brand-color1) 12%,transparent);",
+        ".al-cfg-add-fields{grid-template-columns:1fr}",
+    ):
+        assert text in html, text
+    # The footer holds only Cancel and Add; help links live beside difficult method fields.
+    assert 'id="cfg-add-help"' not in html
+    assert '<button class="al-btn" id="cfg-add-help"' not in html
+    assert '<button class="al-btn" id="cfg-add-cancel" type="button">Cancel<' in html
+    assert '<button class="al-btn accept" id="cfg-add-submit" type="button">Add<' in html
+    for text in (
+        "function addLabelRow(label, forId, helpKey) {",
+        'if (!helpKey) return `<div class="al-add-label"><label for="${esc(forId)}">${esc(label)}</label></div>`;',
+        "const text = esc('help: where to get ' + label);",
+        'class="al-help-link" type="button" data-help="${esc(helpKey)}" title="${text}" aria-label="${text}">help</button>',
+        "function addField(label, id, title, placeholder, helpKey) {",
+        "function addRegionCombo(id, title) {",
+        "addLabelRow('Profile name', 'cfg-add-profile')",
+        "addLabelRow('Authentication method', 'cfg-add-method')",
+        "addLabelRow('Group', 'cfg-add-group')",
+        "addLabelRow('Vault category', 'cfg-add-category')",
+        "f('Azure tenant id', 'cfg-add-azure-tenant', 'Azure AD tenant id (GUID) for the SAML sign-in', 'tenant GUID', 'azure-tenant')",
+        "f('Azure app id URI', 'cfg-add-azure-app', 'Azure SAML application identifier URI of the federated app', 'api://app', 'azure-app')",
+        "f('Azure username', 'cfg-add-azure-user', 'Azure account username for azlogin password plus MFA', 'user@example.com')",
+        "f('Azure vault service', 'cfg-add-azure-vault', 'Vault entry holding the Azure password used by azlogin', 'azure/username', 'azure-vault')",
+        "f('Default role ARN', 'cfg-add-azure-role', 'AWS IAM role ARN assumed after the SAML sign-in', 'role ARN', 'azure-role')",
+        "f('Duration hours', 'cfg-add-azure-duration', 'Session lifetime in hours; optional positive number, default 1', '12')",
+        "f('Remember me', 'cfg-add-azure-remember', 'Azure remember-me flag passed to azlogin; true or false, leave empty to omit', 'true')",
+        "addRegionCombo('cfg-add-saml-region', 'AWS region for the profile, for example eu-north-1')",
+        "f('Portal account id', 'cfg-add-portal-account', '12-digit AWS account id of the access portal role', '123456789012', 'portal-account')",
+        "f('Portal role name', 'cfg-add-portal-role', 'IAM Identity Center permission set name without the AWSReservedSSO_ prefix', 'AWSAdministratorAccess', 'portal-role')",
+        "f('Portal start URL', 'cfg-add-portal-start', 'Access portal start URL, https://<id>.awsapps.com/start/', 'https://d-xxxxxxxxxx.awsapps.com/start/', 'portal-start')",
+        "addRegionCombo('cfg-add-portal-region', 'AWS region for the profile, for example eu-central-1')",
+        "f('Vault service', 'cfg-add-static-service', 'Vault entry name for aws-credential-vault; optional, defaults to the profile name', 'profile name', 'static-service')",
+        "addRegionCombo('cfg-add-static-region', 'AWS region for the profile; optional for static keys')",
+        "const helpLink = e.target.closest('.al-help-link');",
+        "if (helpLink) { openHelpDialog(helpLink.dataset.help, helpLink); return; }",
+        "function openHelpDialog(key, trigger) {",
+        "helpTrigger = trigger || null;",
+        "for (const el of body.querySelectorAll('.is-target')) el.classList.remove('is-target');",
+        'const entry = key ? body.querySelector(\'[data-help-entry="\' + key + \'"]\') : null;',
+        "entry.classList.add('is-target');",
+        "entry.scrollIntoView({block: 'center'});",
+        "entry.focus({preventScroll: true});",
+        "const trigger = helpTrigger;",
+        "if (trigger && trigger.isConnected && trigger.getClientRects().length) { trigger.focus(); return; }",
+        "const dialog = $('cfg-add');",
+        "if (dialog && addOpen) dialog.focus();",
+    ):
+        assert text in html, text
+    # Only the eight difficult method fields pass a help key.
+    for key in ('azure-tenant', 'azure-app', 'azure-vault', 'azure-role',
+                'portal-account', 'portal-role', 'portal-start', 'static-service'):
+        assert f"'{key}')" in html, key
+    # Profile name, Authentication method, Group, Vault category, Azure username,
+    # Duration hours, Remember me and Region pass no help key.
+    for no_help in (
+        "addLabelRow('Profile name', 'cfg-add-profile',",
+        "addLabelRow('Authentication method', 'cfg-add-method',",
+        "addLabelRow('Group', 'cfg-add-group',",
+        "addLabelRow('Vault category', 'cfg-add-category',",
+        "'azure-username')",
+        "'azure-duration')",
+        "'azure-remember')",
+        "'azure-region')",
+        "'portal-region')",
+        "'static-region')",
+        "function addRegionCombo(id, title, helpKey) {",
+    ):
+        assert no_help not in html, no_help
+    # The help link's accessible name keeps the visible lowercase word help.
+    assert "'Where to get ' + label" not in html
+    assert "'Help: where to get ' + label" not in html
+    # Both modal overlays share the dark scrim that stays dark in light and dark themes.
+    overlay_rule = re.search(r"\.al-cfg-overlay\{([^}]*)\}", html)
+    assert overlay_rule and "background:color-mix(in srgb,black 45%,transparent)" in overlay_rule.group(1)
+    assert "color-mix(in srgb,var(--jp-ui-font-color0) 45%,transparent)" not in html
+    # The Help body wraps long inline examples inside the dialog.
+    help_body_rule = re.search(r"\.al-cfg-help-body\{([^}]*)\}", html)
+    assert help_body_rule and "overflow-wrap:anywhere" in help_body_rule.group(1)
+    # Common fields have their own section before the Azure SAML fields, and
+    # Authentication method names all four choices.
+    headings = (
+        "<h3>Common fields</h3>",
+        "<h3>Azure SAML fields</h3>",
+        "<h3>Access portal fields</h3>",
+        "<h3>Static key fields</h3>",
+    )
+    positions = [html.index(heading) for heading in headings]
+    assert positions == sorted(positions), positions
+    common = html.split(headings[0], 1)[1].split(headings[1], 1)[0]
+    for key in ('profile', 'method', 'group', 'category'):
+        assert f'id="help-{key}" data-help-entry="{key}" tabindex="-1"' in common, key
+    azure = html.split(headings[1], 1)[1].split(headings[2], 1)[0]
+    assert 'id="help-profile"' not in azure and 'id="help-method"' not in azure
+    assert 'id="help-azure-tenant"' in azure
+    for choice in (
+        "Azure SAML passkey (bridge)",
+        "Azure SAML password + MFA (azlogin)",
+        "Access portal token (bridge)",
+        "Static key vault",
+    ):
+        assert choice in html, choice
+    # A successful Add returns focus to the Add configuration button after renderAll().
+    add_config = html.split("async function onAddConfig(btn) {", 1)[1].split("\nconst ADD_HELP_HTML", 1)[0]
+    assert add_config.index("renderAll();") < add_config.index("const toggle = $('cfg-add-toggle'); if (toggle) toggle.focus();")
+    assert "e.target.closest('#cfg-add-help')" not in html
+    assert "const btn = $('cfg-add-help');" not in html
+    help_keys = (
+        'profile', 'method', 'group', 'category',
+        'azure-tenant', 'azure-app', 'azure-username', 'azure-vault',
+        'azure-role', 'azure-duration', 'azure-remember', 'azure-region',
+        'portal-account', 'portal-role', 'portal-start', 'portal-region',
+        'static-service', 'static-region',
+    )
+    for key in help_keys:
+        assert f'id="help-{key}" data-help-entry="{key}" tabindex="-1"' in html, key
+    for origin in (
+        "Microsoft Entra ID",
+        "Tenant ID",
+        "Application ID URI",
+        "Enterprise applications",
+        "Microsoft Entra admin center",
+        "IAM Identity Center",
+        "aws configure get azure_tenant_id",
+        "aws configure get azure_app_id_uri",
+        "aws configure get azure_default_role_arn",
+        "aws configure get portal_account_id",
+        "aws configure get portal_role_name",
+        "aws configure get portal_start_url",
+        "jupyterlab-vault vault add",
+        "portal_account_id",
+        "portal_role_name",
+        "portal_start_url",
+    ):
+        assert origin in html, origin
+    for example in (
+        "Example profile: acme-dev-readonly",
+        "<tr><td>Profile name</td><td>acme-dev-readonly</td></tr>",
+        "<tr><td>Method</td><td>Azure SAML</td></tr>",
+        "<tr><td>Group / Vault category</td><td>Acme / Work/Acme</td></tr>",
+        "<tr><td>Azure tenant id</td><td>11111111-2222-3333-4444-555555555555</td></tr>",
+        "<tr><td>Azure app id URI</td><td>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</td></tr>",
+        "<tr><td>Azure username</td><td>user@example.com</td></tr>",
+        "<tr><td>Azure vault service</td><td>azure/example</td></tr>",
+        "<tr><td>Default role ARN</td><td>arn:aws:iam::100000000003:role/AdministratorAccess</td></tr>",
+        "<tr><td>Duration / Remember / Region</td><td>12 / true / eu-north-1</td></tr>",
+        "123456789012",
+        "AWSAdministratorAccess",
+        "https://d-xxxxxxxxxx.awsapps.com/start/",
+        "acme-static",
+    ):
+        assert example in html, example
+    assert "'saml-passkey': {label: 'Azure SAML · passkey (bridge)', short: 'Azure SAML'," in html
+    assert "'saml-azlogin': {label: 'Azure SAML · password + MFA (azlogin)', short: 'Azure SAML'," in html
+    assert "short: 'azlogin'" not in html
+    assert "function configured(p) {" in html
+    assert "if (!groupKey(p)) return false;" in html
+    assert "const m = methodKeyOf(p);" in html
+    assert "return !!p.setup_link_set || m === 'saml-azlogin' || m === 'static-vault';" in html
+    lowered = html.lower()
+    for real in ("delaval", "konrad", "jelenext", "be55e3d7", "5da1c951", "azure/delaval",
+                 "456104590726", "348800178202", "482903906870"):
+        assert real not in lowered, real
+
+
 async def test_auth_page_accessibility_and_theme_tokens(jp_fetch):
     html = await page_html(jp_fetch)
     for text in (
@@ -380,6 +565,40 @@ async def test_auth_page_accessibility_and_theme_tokens(jp_fetch):
     assert "color:#" not in added
     assert not re.search(r"#[0-9a-fA-F]{3,6}\b", added)
     assert not re.search(r"\brgba?\(", added)
+
+
+async def test_auth_page_sidebar_profile_list_scrolls_inside_the_viewport(jp_fetch):
+    html = await page_html(jp_fetch)
+    side = re.search(r"\.al-side\{([^}]*)\}", html)
+    assert side and "max-height:calc(100vh - 56px)" in side.group(1)
+    assert ".al-side>.al-home,.al-side>.al-side-foot{flex:0 0 auto}" in html
+    groups = re.search(r"#groups\{([^}]*)\}", html)
+    assert groups
+    rule = groups.group(1)
+    for prop in (
+        "flex:0 1 auto",
+        "min-height:0",
+        "overflow-y:auto",
+        "overscroll-behavior:contain",
+        "scrollbar-width:thin",
+        "scrollbar-color:var(--jp-ui-font-color2) var(--jp-layout-color1)",
+    ):
+        assert prop in rule, prop
+    assert "@media (max-width:800px){.al-side{max-height:min(calc(100vh - 56px),580px)}}" in html
+
+
+def test_auth_page_method_notes_are_one_short_sentence():
+    from jupyterlab_vault_extension.auth import page
+
+    whys = re.findall(r"why: '([^']*)'", page.PAGE)
+    assert len(whys) == 4
+    for why in whys:
+        assert why.endswith(".") and why.count(".") == 1, why
+        assert len(why.split()) <= 20, why
+    portal = "The bookmarklet sends the portal token; auto-renew renews credentials until the portal session ends."
+    assert portal in whys
+    assert "access portal bearer token" not in page.PAGE
+    assert "while auto-renew is on" not in page.PAGE
 
 
 async def test_auth_page_inert_message_origins_ignore_unknown_senders(jp_fetch):

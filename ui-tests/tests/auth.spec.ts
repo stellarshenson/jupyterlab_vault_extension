@@ -843,6 +843,113 @@ test('ACC-AUTHUI-490-AUTHUI-SIDEBAR - every bridge view has three rows, CONFIG, 
   await expect(frame.locator('#nav-config')).toBeVisible();
 });
 
+test('ACC-AUTHUI-554-SIDEBAR-SCROLL - the AWS sidebar account list scrolls on its own while the bridge rows and CONFIG footer stay visible', async ({
+  page
+}) => {
+  await openLab(page);
+  const frame = authFrame(page);
+  await openAuthView(page, 'aws');
+  const fit = await frame.locator('#groups').evaluate((el: HTMLElement) => ({
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight
+  }));
+  expect(fit.scrollHeight).toBeLessThanOrEqual(fit.clientHeight + 1);
+  await expect(frame.locator('#nav-config')).toBeVisible();
+
+  const manyConfig = Array.from(
+    { length: 30 },
+    (_, i) =>
+      `[profile many-${i + 1}]
+region = eu-north-1
+portal_account_id = 100000000004
+portal_role_name = AWSAdministratorAccess
+portal_start_url = https://many.portal.eu-north-1.app.aws/start/${i + 1}
+`
+  ).join('\n');
+  fs.appendFileSync(AUTH_CONFIG, '\n' + manyConfig);
+  const seededState = JSON.parse(fs.readFileSync(AUTH_STATE, 'utf8'));
+  for (let i = 1; i <= 30; i++) {
+    seededState[`many-${i}`] = {
+      token: false,
+      group: 'Many',
+      method: 'portal-token',
+      cache_token: false
+    };
+  }
+  fs.writeFileSync(AUTH_STATE, JSON.stringify(seededState, null, 2) + '\n');
+
+  // Switch view and back so the iframe reloads the appended profiles from disk.
+  await openAuthView(page, 'chooser');
+  await openAuthView(page, 'aws');
+  await expect(
+    frame.locator('.al-acct[data-profile="many-30"]')
+  ).toBeAttached();
+  const layout = await frame.locator('body').evaluate(() => {
+    const rect = (id: string) => {
+      const r = (
+        document.getElementById(id) as HTMLElement
+      ).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    const groups = document.getElementById('groups') as HTMLElement;
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      nav: ['nav-aws', 'nav-saml', 'nav-oauth', 'nav-config'].map(id => ({
+        id,
+        ...rect(id)
+      })),
+      scrollHeight: groups.scrollHeight,
+      clientHeight: groups.clientHeight
+    };
+  });
+  expect(layout.scrollHeight).toBeGreaterThan(layout.clientHeight);
+  expect(
+    layout.nav.filter(
+      row =>
+        row.top < 0 ||
+        row.bottom > layout.height ||
+        row.left < 0 ||
+        row.right > layout.width
+    )
+  ).toEqual([]);
+
+  await frame.locator('#groups').evaluate((el: HTMLElement) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const scrolled = await frame.locator('body').evaluate(() => {
+    const groups = document.getElementById('groups') as HTMLElement;
+    const g = groups.getBoundingClientRect();
+    const card = (
+      document.querySelector('.al-acct[data-profile="many-30"]') as HTMLElement
+    ).getBoundingClientRect();
+    const cfg = (
+      document.getElementById('nav-config') as HTMLElement
+    ).getBoundingClientRect();
+    return {
+      scrollTop: groups.scrollTop,
+      group: { top: g.top, bottom: g.bottom, left: g.left, right: g.right },
+      card: {
+        top: card.top,
+        bottom: card.bottom,
+        left: card.left,
+        right: card.right
+      },
+      config: { top: cfg.top, bottom: cfg.bottom },
+      height: window.innerHeight
+    };
+  });
+  expect(scrolled.scrollTop).toBeGreaterThan(0);
+  expect(scrolled.card.top).toBeGreaterThanOrEqual(scrolled.group.top - 1);
+  expect(scrolled.card.bottom).toBeLessThanOrEqual(scrolled.group.bottom + 1);
+  expect(scrolled.card.left).toBeGreaterThanOrEqual(scrolled.group.left - 1);
+  expect(scrolled.card.right).toBeLessThanOrEqual(scrolled.group.right + 1);
+  expect(scrolled.config.top).toBeGreaterThanOrEqual(0);
+  expect(scrolled.config.bottom).toBeLessThanOrEqual(scrolled.height);
+  await expect(frame.locator('.al-acct[data-profile="many-30"]')).toBeVisible();
+  await expect(frame.locator('#nav-config')).toBeVisible();
+});
+
 test('ACC-AUTHUI-491-AUTHUI-MASTER - the AWS master view shows the four bands and ten row labels', async ({
   page
 }) => {
@@ -1876,4 +1983,361 @@ test('ACC-AWS-506-AWS-CONFIG - CONFIG saves group, region and vault category edi
   );
   const finalState = JSON.parse(fs.readFileSync(AUTH_STATE, 'utf8'));
   expect(finalState['portal-renamed'].excluded).toBe(true);
+});
+
+test('ACC-AUTHUI-546-CFG-MODAL - Add configuration is a modal with Cancel, Escape, backdrop and Help while labels and chips follow the method', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  fs.appendFileSync(
+    AUTH_CONFIG,
+    `\n[profile saml-azlogin-one]
+region = eu-north-1
+azure_tenant_id = 11111111-2222-3333-4444-555555555555
+azure_app_id_uri = api://app
+azure_default_username = user@example.com
+azure_vault_service = azure/example
+azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
+`
+  );
+  const seededState = JSON.parse(fs.readFileSync(AUTH_STATE, 'utf8'));
+  seededState['saml-azlogin-one'] = {
+    method: 'saml-azlogin',
+    group: 'Dev',
+    expires: '2099-01-01T00:00:00+00:00',
+    issued: '2026-01-01T00:00:00+00:00'
+  };
+  fs.writeFileSync(AUTH_STATE, JSON.stringify(seededState, null, 2) + '\n');
+
+  await openAuthView(page, 'aws');
+  const frame = authFrame(page);
+  await expect(
+    frame.locator('.al-acct[data-profile="saml-azlogin-one"] .al-acct-foot')
+  ).toContainText('Azure SAML');
+  await expect(
+    frame.locator('.al-acct[data-profile="saml-azlogin-one"] .al-acct-foot')
+  ).not.toContainText('azlogin');
+  await expect(
+    frame.locator('.al-acct[data-profile="saml-one"] .al-acct-foot')
+  ).toContainText('Azure SAML');
+
+  await frame.locator('#nav-config').click();
+  await expect(frame.locator('#view-config')).toBeVisible();
+  await expect(
+    frame.locator('.al-cfg-row[data-cfg-row="saml-azlogin-one"] .al-cfg-chip')
+  ).toHaveText('READY');
+  await expect(
+    frame.locator('.al-cfg-row[data-cfg-row="saml-one"] .al-cfg-chip')
+  ).toHaveText('UNCONFIGURED');
+
+  await frame.locator('#cfg-add-toggle').click();
+  const dialog = frame.locator('#cfg-add');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('role', 'dialog');
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(frame.locator('#cfg-add-title')).toHaveText('Add configuration');
+  const backdrop = await frame.locator('#cfg-add-layer').evaluate((el: any) => {
+    const r = el.getBoundingClientRect();
+    return {
+      top: r.top,
+      left: r.left,
+      right: r.right,
+      bottom: r.bottom,
+      width: document.documentElement.clientWidth,
+      height: document.documentElement.clientHeight
+    };
+  });
+  expect(backdrop.top).toBeLessThanOrEqual(0);
+  expect(backdrop.left).toBeLessThanOrEqual(0);
+  expect(backdrop.right).toBeGreaterThanOrEqual(backdrop.width);
+  expect(backdrop.bottom).toBeGreaterThanOrEqual(backdrop.height);
+  await expect(frame.locator('#cfg-add-profile')).toBeFocused();
+  await frame.locator('#cfg-add-profile').press('Shift+Tab');
+  await expect(frame.locator('#cfg-add-submit')).toBeFocused();
+  await frame.locator('#cfg-add-submit').press('Tab');
+  await expect(frame.locator('#cfg-add-profile')).toBeFocused();
+
+  await expect(frame.locator('#cfg-add-help')).toHaveCount(0);
+  const samlHelp: [string, string, string][] = [
+    ['azure-tenant', 'Azure tenant id', 'cfg-add-azure-tenant'],
+    ['azure-app', 'Azure app id URI', 'cfg-add-azure-app'],
+    ['azure-vault', 'Azure vault service', 'cfg-add-azure-vault'],
+    ['azure-role', 'Default role ARN', 'cfg-add-azure-role']
+  ];
+  for (const [key, label, forId] of samlHelp) {
+    const link = frame.locator(`.al-help-link[data-help="${key}"]`);
+    await expect(link).toBeVisible();
+    await expect(link).toHaveText('help');
+    await expect(link).toHaveAttribute('type', 'button');
+    await expect(link).toHaveAttribute('class', 'al-help-link');
+    await expect(link).toHaveAttribute('title', `help: where to get ${label}`);
+    await expect(link).toHaveAttribute(
+      'aria-label',
+      `help: where to get ${label}`
+    );
+    const row = frame.locator('.al-add-label').filter({ has: link });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator(`label[for="${forId}"]`)).toHaveText(label);
+  }
+  await expect(dialog.locator('.al-help-link')).toHaveCount(4);
+  const samlNoHelp: [string, string][] = [
+    ['profile', 'cfg-add-profile'],
+    ['method', 'cfg-add-method'],
+    ['group', 'cfg-add-group'],
+    ['category', 'cfg-add-category'],
+    ['azure-username', 'cfg-add-azure-user'],
+    ['azure-duration', 'cfg-add-azure-duration'],
+    ['azure-remember', 'cfg-add-azure-remember'],
+    ['azure-region', 'cfg-add-saml-region']
+  ];
+  for (const [key, forId] of samlNoHelp) {
+    await expect(
+      frame.locator(`.al-help-link[data-help="${key}"]`)
+    ).toHaveCount(0);
+    await expect(frame.locator(`label[for="${forId}"]`)).toHaveCount(1);
+  }
+
+  await frame.locator('#cfg-add-profile').fill('acme-test-profile');
+  const roleLink = frame.locator('.al-help-link[data-help="azure-role"]');
+  await roleLink.click();
+  const help = frame.locator('#cfg-add-help-dialog');
+  const helpLayer = frame.locator('#cfg-add-help-layer');
+  const roleEntry = frame.locator('#help-azure-role');
+  await expect(helpLayer).toBeVisible();
+  await expect(help).toBeVisible();
+  await expect(help).toHaveAttribute('role', 'dialog');
+  await expect(help).toContainText('Where to get the values');
+  await expect(roleEntry).toHaveClass(/is-target/);
+  await expect(roleEntry).toHaveAttribute('data-help-entry', 'azure-role');
+  await expect(roleEntry).toBeFocused();
+  await expect(frame.locator('.al-cfg-help-body .is-target')).toHaveCount(1);
+  const roleInView = await roleEntry.evaluate((el: any) => {
+    const body = el.closest('.al-cfg-help-body');
+    if (!body) return false;
+    const entry = el.getBoundingClientRect();
+    const box = body.getBoundingClientRect();
+    return entry.top >= box.top - 1 && entry.bottom <= box.bottom + 1;
+  });
+  expect(roleInView).toBe(true);
+  for (const origin of [
+    'Microsoft Entra ID',
+    'Tenant ID',
+    'Application ID URI',
+    'Enterprise applications',
+    'aws configure get azure_tenant_id',
+    'aws configure get azure_app_id_uri',
+    'aws configure get azure_default_role_arn',
+    'jupyterlab-vault vault add',
+    'portal_account_id',
+    'portal_role_name',
+    'portal_start_url'
+  ]) {
+    await expect(help).toContainText(origin);
+  }
+  for (const example of [
+    'acme-dev-readonly',
+    '11111111-2222-3333-4444-555555555555',
+    'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    'user@example.com',
+    'azure/example',
+    'arn:aws:iam::100000000003:role/AdministratorAccess',
+    '12 / true / eu-north-1'
+  ]) {
+    await expect(help).toContainText(example);
+  }
+  await roleEntry.press('Escape');
+  await expect(helpLayer).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toHaveValue(
+    'acme-test-profile'
+  );
+  await expect(roleLink).toBeFocused();
+
+  const tenantLink = frame.locator('.al-help-link[data-help="azure-tenant"]');
+  await tenantLink.click();
+  const tenantEntry = frame.locator('#help-azure-tenant');
+  await expect(helpLayer).toBeVisible();
+  await expect(tenantEntry).toHaveClass(/is-target/);
+  await expect(roleEntry).not.toHaveClass(/is-target/);
+  await expect(frame.locator('.al-cfg-help-body .is-target')).toHaveCount(1);
+  await expect(tenantEntry).toBeFocused();
+  await frame.locator('#cfg-add-help-close').click();
+  await expect(helpLayer).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toHaveValue(
+    'acme-test-profile'
+  );
+  await expect(tenantLink).toBeFocused();
+
+  const vaultLink = frame.locator('.al-help-link[data-help="azure-vault"]');
+  await vaultLink.click();
+  await expect(helpLayer).toBeVisible();
+  await expect(frame.locator('#help-azure-vault')).toHaveClass(/is-target/);
+  await expect(frame.locator('#help-azure-region')).toHaveCount(1);
+  await helpLayer.click({ position: { x: 4, y: 4 } });
+  await expect(helpLayer).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toHaveValue(
+    'acme-test-profile'
+  );
+  await expect(vaultLink).toBeFocused();
+
+  // Access portal keeps help links only on Portal account id, Portal role name
+  // and Portal start URL; Region has none.
+  await frame.locator('#cfg-add-method').click();
+  await frame
+    .locator('#cfg-add-method-list .al-combo-opt[data-value="portal-token"]')
+    .click();
+  await expect(frame.locator('#cfg-add-portal-account')).toBeVisible();
+  await expect(dialog.locator('.al-help-link')).toHaveCount(3);
+  for (const key of ['portal-account', 'portal-role', 'portal-start']) {
+    const link = frame.locator(`.al-help-link[data-help="${key}"]`);
+    await expect(link).toBeVisible();
+    await expect(link).toHaveText('help');
+  }
+  await expect(
+    frame.locator('.al-help-link[data-help="portal-region"]')
+  ).toHaveCount(0);
+  const portalRegionRow = frame.locator('.al-add-label').filter({
+    has: frame.locator('label[for="cfg-add-portal-region"]')
+  });
+  await expect(portalRegionRow).toHaveCount(1);
+  await expect(portalRegionRow.locator('.al-help-link')).toHaveCount(0);
+
+  // Static key keeps only the Vault service help link; Region has none.
+  await frame.locator('#cfg-add-method').click();
+  await frame
+    .locator('#cfg-add-method-list .al-combo-opt[data-value="static-vault"]')
+    .click();
+  await expect(frame.locator('#cfg-add-static-service')).toBeVisible();
+  await expect(dialog.locator('.al-help-link')).toHaveCount(1);
+  await expect(
+    frame.locator('.al-help-link[data-help="static-service"]')
+  ).toHaveText('help');
+  await expect(
+    frame.locator('.al-help-link[data-help="static-region"]')
+  ).toHaveCount(0);
+  const staticRegionRow = frame.locator('.al-add-label').filter({
+    has: frame.locator('label[for="cfg-add-static-region"]')
+  });
+  await expect(staticRegionRow).toHaveCount(1);
+  await expect(staticRegionRow.locator('.al-help-link')).toHaveCount(0);
+
+  // Back to Azure SAML for the remaining checks.
+  await frame.locator('#cfg-add-method').click();
+  await frame
+    .locator('#cfg-add-method-list .al-combo-opt[data-value="saml-passkey"]')
+    .click();
+  await expect(dialog.locator('.al-help-link')).toHaveCount(4);
+
+  const configureRequests: string[] = [];
+  const onRequest = (req: any) => {
+    if (req.url().endsWith('/auth/configure')) {
+      configureRequests.push(req.postData() ?? '');
+    }
+  };
+  context.on('request', onRequest);
+  await frame.locator('#cfg-add-cancel').click();
+  await expect(frame.locator('#cfg-add-layer')).toBeHidden();
+  await expect(frame.locator('#cfg-add-toggle')).toBeFocused();
+  await page.waitForTimeout(500);
+  expect(configureRequests).toEqual([]);
+  const afterCancel = await getJson(page, 'profiles');
+  expect(afterCancel.some((p: any) => p.name === 'acme-test-profile')).toBe(
+    false
+  );
+
+  await frame.locator('#cfg-add-toggle').click();
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toHaveValue('');
+  await expect(frame.locator('#cfg-add-group')).toHaveValue('');
+  await expect(frame.locator('#cfg-add-method')).toHaveValue(
+    'Azure SAML · passkey (bridge)'
+  );
+  await frame.locator('#cfg-add-profile').press('Escape');
+  await expect(frame.locator('#cfg-add-layer')).toBeHidden();
+  await expect(frame.locator('#cfg-add-toggle')).toBeFocused();
+
+  await frame.locator('#cfg-add-toggle').click();
+  await expect(frame.locator('#cfg-add-layer')).toBeVisible();
+  await frame.locator('#cfg-add-layer').click({ position: { x: 4, y: 4 } });
+  await expect(frame.locator('#cfg-add-layer')).toBeHidden();
+  await expect(frame.locator('#cfg-add-toggle')).toBeFocused();
+  expect(configureRequests).toEqual([]);
+
+  // Add with an empty Group shows the server error inside the modal and keeps
+  // the draft and the modal open.
+  await frame.locator('#cfg-add-toggle').click();
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toBeFocused();
+  await frame.locator('#cfg-add-profile').fill('modal-add');
+  await frame
+    .locator('#cfg-add-azure-tenant')
+    .fill('11111111-2222-3333-4444-555555555555');
+  await frame
+    .locator('#cfg-add-azure-app')
+    .fill('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+  await frame
+    .locator('#cfg-add-azure-role')
+    .fill('arn:aws:iam::100000000003:role/AdministratorAccess');
+  await frame.locator('#cfg-add-saml-region').fill('eu-north-1');
+  await expect(frame.locator('#cfg-add-group')).toHaveValue('');
+  await frame.locator('#cfg-add-submit').click();
+  const addError = dialog.locator('#cfg-add-error');
+  await expect(addError).toBeVisible();
+  await expect(addError).toContainText(
+    'Configuration not added: group is required'
+  );
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-layer')).toBeVisible();
+  await expect(frame.locator('#cfg-add-profile')).toHaveValue('modal-add');
+  await expect(frame.locator('#cfg-add-group')).toHaveValue('');
+  await expect(frame.locator('#cfg-add-azure-tenant')).toHaveValue(
+    '11111111-2222-3333-4444-555555555555'
+  );
+  await expect(frame.locator('#cfg-add-azure-app')).toHaveValue(
+    'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+  );
+  await expect(frame.locator('#cfg-add-azure-role')).toHaveValue(
+    'arn:aws:iam::100000000003:role/AdministratorAccess'
+  );
+  await expect(frame.locator('#cfg-add-saml-region')).toHaveValue('eu-north-1');
+
+  // Filling Group and clicking Add succeeds: the modal hides and clears the
+  // body scroll lock, the new profile appears, and focus stays on the toggle.
+  await frame.locator('#cfg-add-group').fill('Demo');
+  await frame.locator('#cfg-add-submit').click();
+  await expect(frame.locator('#cfg-add-layer')).toBeHidden();
+  await expect(dialog).toBeHidden();
+  const modalOpen = await frame
+    .locator('body')
+    .evaluate((el: any) => el.classList.contains('al-modal-open'));
+  expect(modalOpen).toBe(false);
+  const newRow = frame.locator('.al-cfg-row[data-cfg-row="modal-add"]');
+  await expect(newRow).toBeVisible();
+  await expect(
+    frame.locator('.al-acct[data-profile="modal-add"]')
+  ).toBeVisible();
+  await expect(frame.locator('#cfg-add-toggle')).toBeFocused();
+  const focusedTag = await frame.locator('body').evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    return active ? active.id || active.tagName : '';
+  });
+  expect(focusedTag).toBe('cfg-add-toggle');
+
+  // Escape closes the open profile combobox list but keeps the modal visible.
+  await frame.locator('#cfg-add-toggle').click();
+  await expect(dialog).toBeVisible();
+  const profileInput = frame.locator('#cfg-add-profile');
+  await expect(profileInput).toBeFocused();
+  await profileInput.press('ArrowDown');
+  const profileList = frame.locator('#cfg-add-profile-list');
+  await expect(profileList).toBeVisible();
+  await expect(profileInput).toHaveAttribute('aria-expanded', 'true');
+  await profileInput.press('Escape');
+  await expect(profileList).toBeHidden();
+  await expect(profileInput).toHaveAttribute('aria-expanded', 'false');
+  await expect(dialog).toBeVisible();
+  await expect(frame.locator('#cfg-add-layer')).toBeVisible();
 });
