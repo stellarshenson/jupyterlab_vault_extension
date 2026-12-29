@@ -1388,6 +1388,11 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-12-24T15:49:33Z @kj _failed() in src/vault/panel.ts drops a failure older than the newest answer, and refresh() then left _entriesRead true; _tick() reads the entries again only on a changed state or a read error
   - log: 2026-12-24T15:49:33Z @kj added
   - log: 2026-12-24T16:53:32Z @kj closed
+- [ ] `DEF-PANEL-165-LOCK-BUTTON` **Vault panel header lock button locks an unlocked vault at one press** - MEDIUM; Owner reports the vault locked again ~5 min after unlocking for git; log shows browser POST /vault/lock at 10:04:56, 3m49s after the 10:01:07 unlock, not expiry; the header "Lock the vault" icon between authentication and filter locks at once without confirmation; `src/vault/panel.ts`
+  - repro: unlock the vault, open the vault panel, click the lock icon in the header; the vault locks immediately even though the user was trying to view or unlock
+  - test-tags: UNIT, FUNCTIONAL
+  - root-cause: 2026-12-29T09:09:12Z @kj `src/vault/panel.ts:378`: _lockButton calls _lock(), then _api.lock() POSTs vault/lock; the button is always shown in the header with no confirmation
+  - log: 2026-12-29T09:09:12Z @kj added
 
 ## Lint `LINT`
 

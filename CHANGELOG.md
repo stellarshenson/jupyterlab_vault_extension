@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.32] - 2026-12-29
+
+### Changed
+
+- The defects register records `DEF-PANEL-165-LOCK-BUTTON`: the vault panel header "Lock the vault" icon locks an unlocked vault at one press without confirmation
+
 ## [1.2.31] - 2026-12-29
 
 ### Changed
