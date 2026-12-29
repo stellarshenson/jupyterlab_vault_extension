@@ -296,6 +296,20 @@ def test_supporting_bridge_commands_call_their_matching_routes(monkeypatch, stub
                                  "profiles", "portal-device", "renew", "saml", "portal"])
 
 
+def test_configure_and_set_no_longer_accept_duration_or_remember(monkeypatch):
+    from jupyterlab_vault_extension.auth import bridge, cli as auth_cli
+
+    for fields in (bridge.CONFIG_FIELDS, auth_cli.CONFIG_FIELDS):
+        assert "azure_default_duration_hours" not in fields
+        assert "azure_default_remember_me" not in fields
+    for command in ("configure", "set"):
+        code, out, err = _run_main(monkeypatch, ["auth", command, "--help"])
+        assert code == 0 and err == ""
+        assert "--azure-default-duration-hours" not in out
+        assert "--azure-default-remember-me" not in out
+        assert "--azure-default-role-arn" in out
+
+
 # --------------------------------------------------------------------------- #
 # real test server: exit codes, profile model, token output, validation
 # --------------------------------------------------------------------------- #
@@ -418,6 +432,9 @@ async def test_validation_failures_exit_one_line_and_write_nothing(
         (["auth", "configure", "--profile", "portal", "--method", "portal-token"], 1),
         (["auth", "configure", "--profile", "cli-bad", "--method", "static-vault",
           "--setup-link", "ftp://bad.example.test/"], 1),
+        (["auth", "configure", "--profile", "cfg-bad", "--method", "saml-passkey",
+          "--group", "Ops", "--azure-default-duration-hours", "12"], 2),
+        (["auth", "set", "saml", "--azure-default-remember-me", "true"], 2),
         (["auth", "configure", "--method", "static-vault"], 2),
         (["auth", "set", "no-such-profile", "--group", "X"], 1),
         (["auth", "set", "portal", "--auto-renew", "maybe"], 1),

@@ -1518,8 +1518,6 @@ function addFieldsHtml(method) {
     f('Azure username', 'cfg-add-azure-user', 'Azure account username for azlogin password plus MFA', 'user@example.com'),
     f('Azure vault service', 'cfg-add-azure-vault', 'Vault entry holding the Azure password used by azlogin', 'azure/username', 'azure-vault'),
     f('Default role ARN', 'cfg-add-azure-role', 'AWS IAM role ARN assumed after the SAML sign-in', 'role ARN', 'azure-role'),
-    f('Duration hours', 'cfg-add-azure-duration', 'Session lifetime in hours; optional positive number, default 1', '12'),
-    f('Remember me', 'cfg-add-azure-remember', 'Azure remember-me flag passed to azlogin; true or false, leave empty to omit', 'true'),
     addRegionCombo('cfg-add-saml-region', 'AWS region for the profile, for example eu-north-1'),
   ].join('');
 }
@@ -1528,8 +1526,7 @@ function addFieldIds(method) {
     portal_role_name: 'cfg-add-portal-role', portal_start_url: 'cfg-add-portal-start'};
   if (method === 'static-vault') return {region: 'cfg-add-static-region', vault_service: 'cfg-add-static-service'};
   return {region: 'cfg-add-saml-region', azure_tenant_id: 'cfg-add-azure-tenant', azure_app_id_uri: 'cfg-add-azure-app',
-    [USER_KEY]: 'cfg-add-azure-user', azure_vault_service: 'cfg-add-azure-vault', azure_default_role_arn: 'cfg-add-azure-role',
-    azure_default_duration_hours: 'cfg-add-azure-duration', azure_default_remember_me: 'cfg-add-azure-remember'};
+    [USER_KEY]: 'cfg-add-azure-user', azure_vault_service: 'cfg-add-azure-vault', azure_default_role_arn: 'cfg-add-azure-role'};
 }
 function candidateFor(value) {
   const name = String(value || '').trim();
@@ -1538,7 +1535,6 @@ function candidateFor(value) {
 function addPrefill(c, method) {
   const map = {region: c.region, azure_tenant_id: c.azure_tenant_id, azure_app_id_uri: c.azure_app_id_uri,
     azure_vault_service: c.azure_vault_service, azure_default_role_arn: c.azure_default_role_arn,
-    azure_default_duration_hours: c.azure_default_duration_hours, azure_default_remember_me: c.azure_default_remember_me,
     portal_account_id: c.portal_account_id || c.sso_account_id, portal_role_name: c.portal_role_name || c.sso_role_name,
     portal_start_url: c.portal_start_url || c.sso_start_url, vault_service: c.vault_service || c.name};
   map[USER_KEY] = c[USER_KEY];
@@ -1683,7 +1679,7 @@ function addPayload() {
     group: ((($('cfg-add-group') || {}).value) || '').trim(),
     vault_category: ((($('cfg-add-category') || {}).value) || '').trim(),
     region: '', azure_tenant_id: '', azure_app_id_uri: '', [USER_KEY]: '', azure_vault_service: '',
-    azure_default_role_arn: '', azure_default_duration_hours: '', azure_default_remember_me: '',
+    azure_default_role_arn: '',
     portal_account_id: '', portal_role_name: '', portal_start_url: '', vault_service: ''};
   for (const [k, id] of Object.entries(addFieldIds(method))) payload[k] = ((($(id) || {}).value) || '').trim();
   return payload;
@@ -1727,8 +1723,6 @@ const ADD_HELP_HTML = `
 <li id="help-azure-username" data-help-entry="azure-username" tabindex="-1"><b>Azure username</b>: the Azure account you sign in with (e-mail address). Example <code>user@example.com</code>.</li>
 <li id="help-azure-vault" data-help-entry="azure-vault" tabindex="-1"><b>Azure vault service</b>: vault entry holding your Azure password, read by <code>azlogin</code> only; add it with <code>jupyterlab-vault vault add</code>. Example <code>azure/example</code>.</li>
 <li id="help-azure-role" data-help-entry="azure-role" tabindex="-1"><b>Default role ARN</b>: the AWS IAM role assumed after SAML sign-in, from the AWS account IAM Roles or the SAML app role mapping; also <code>aws configure get azure_default_role_arn --profile &lt;existing&gt;</code>. Example <code>arn:aws:iam::100000000003:role/AdministratorAccess</code>.</li>
-<li id="help-azure-duration" data-help-entry="azure-duration" tabindex="-1"><b>Duration hours</b>: session lifetime in hours; optional, default 1. Example <code>12</code>.</li>
-<li id="help-azure-remember" data-help-entry="azure-remember" tabindex="-1"><b>Remember me</b>: <code>true</code> or <code>false</code>; empty omits it. Example <code>true</code>.</li>
 <li id="help-azure-region" data-help-entry="azure-region" tabindex="-1"><b>Region</b>: AWS region of the account. Example <code>eu-north-1</code>.</li>
 </ul>
 <h3>Access portal fields</h3>
@@ -1755,7 +1749,7 @@ const ADD_HELP_HTML = `
 <tr><td>Azure username</td><td>user@example.com</td></tr>
 <tr><td>Azure vault service</td><td>azure/example</td></tr>
 <tr><td>Default role ARN</td><td>arn:aws:iam::100000000003:role/AdministratorAccess</td></tr>
-<tr><td>Duration / Remember / Region</td><td>12 / true / eu-north-1</td></tr>
+<tr><td>Region</td><td>eu-north-1</td></tr>
 </tbody>
 </table>`;
 function renderConfig() {

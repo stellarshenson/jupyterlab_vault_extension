@@ -4187,6 +4187,30 @@ The vault panel authentication button, the Authentication tab chooser, the three
   - log: 2026-12-28T13:20:53Z @kj added; reason: the test names all eight difficult field labels so a reviewer asserts the exact set
   - log: 2026-12-28T13:25:01Z @kj edited test-tags added "E2E, UNIT"
   - log: 2026-12-28T13:25:02Z @kj closed: verified with tests and targeted Galata
+- [x] `ACC-AUTHUI-557-MAX-DURATION` **Azure SAML always requests maximum session duration** - HIGH; Azure SAML sign-in through the bridge and azlogin always requests the maximum session duration the role allows: 12 hours (43200 seconds) first, stepping down whole hours to the longest accepted duration; the Duration hours field, help entry, azure_default_duration_hours config key and CLI options are removed
+  - evidence: assume_role probes 43200 s first then whole hours to the longest accepted; Duration hours removed from modal, help, config and CLI; test_azlogin_assume_role_requests_maximum_duration_and_steps_down, non-duration error test pass; auth pytest 262, full pytest 1652, auth Galata 24 passed
+  - test-tags: UNIT, E2E
+  - test: Mock aws sts assume-role-with-saml to refuse durations above the role maximum; assert assume_role asks 43200 first, accepts the longest allowed whole hour and returns its credentials; assert bridge login and azlogin pass no configured duration
+  - mechanism: 2026-12-28T14:31:04Z @kj assume_role probes whole-hour durations 1 to 12 with 43200 first and returns credentials at the longest accepted one; Duration hours is removed from the modal, help, config candidates, configure, set and writes
+  - log: 2026-12-28T14:31:04Z @kj added
+  - log: 2026-12-28T15:06:30Z @kj edited test-tags added "UNIT, E2E"
+  - log: 2026-12-28T15:06:36Z @kj closed: verified with tests and review
+- [x] `ACC-AUTHUI-558-NO-REMEMBER` **Remember me legacy key removed** - MEDIUM; Remember me is removed: the field, help entry, CLI options and azure_default_remember_me config key are gone from the Add configuration modal, config candidates, configure and set; existing profile configs drop the key on save and the workstation config is cleaned
+  - evidence: Remember me removed from modal, help, config candidates and CLI; legacy keys dropped on save and removed from workstation config; page tests and test_configure_ignores_and_save_drops_legacy_duration_and_remember_keys, test_configure_and_set_no_longer_accept_duration_or_remember pass; auth pytest 262, full pytest 1652, auth Galata 24 passed
+  - test-tags: UNIT, E2E
+  - test: Open the modal, config candidates, configure and set: no Remember me field, help entry or option; POST configure with azure_default_remember_me writes no key; saving a SAML profile drops an existing key
+  - mechanism: 2026-12-28T14:31:07Z @kj Remember me is removed from the page form and help, CONFIG_FIELDS, configure and config writers, CLI options and docs; _update_config_section drops the legacy keys on writes and the workstation config lines are removed
+  - log: 2026-12-28T14:31:07Z @kj added
+  - log: 2026-12-28T15:06:30Z @kj edited test-tags added "UNIT, E2E"
+  - log: 2026-12-28T15:06:37Z @kj closed: verified with tests and review
+- [x] `ACC-AUTHUI-559-BOOKMARKLET-PORT` **Bookmarklet tests match only port 8765** - MEDIUM; The 8765 port guard in the three bookmarklet Galata tests parses each request URL and matches only port 8765, never a substring such as a microchat poll timestamp; a regression test covers a timestamp containing 8765 and a real port 8765 URL
+  - evidence: isPort8765 parses URL port === '8765' in the three bookmarklet tests; ACC-AUTHUI-559 covers the microchat timestamp URL false and port 8765 true; auth Galata 25 passed; full pytest 1652; Jest 738; adversarial review SHIP round 2
+  - test-tags: E2E
+  - test: Playwright asserts the guard rejects http://localhost:51081/jupyterlab-microchat-extension/microchat/config?1798468887657 and https://example.test/8765, and matches http://127.0.0.1:8765/x
+  - mechanism: 2026-12-28T16:51:29Z @kj The three context request listeners call one helper isPort8765(raw) that returns new URL(raw).port === '8765' inside try/catch; the regression test covers false and true cases
+  - log: 2026-12-28T16:51:29Z @kj added
+  - log: 2026-12-28T17:34:34Z @kj edited test-tags added "E2E"
+  - log: 2026-12-28T17:34:35Z @kj closed: verified with tests and review
 
 ## AWS Authentication Bridge `AWS`
 

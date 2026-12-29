@@ -3,6 +3,7 @@
 import json
 import stat
 import threading
+import types
 import urllib.error
 from pathlib import Path
 
@@ -613,6 +614,149 @@ async def test_configure_and_config_save_credential_helpers(jp_fetch):
     config_text = (home_dir() / ".aws" / "config").read_text()
     assert "region = eu-west-1" in config_text
     assert f"credential_process = {bridge.session_cp()} saml-one" in config_text
+
+
+async def test_config_candidates_omits_removed_duration_and_remember_keys(jp_fetch):
+    write_config(profile_sections(
+        f"[profile legacy-cand]\nregion = eu-north-1\nazure_tenant_id = {TENANT}\n"
+        f"azure_app_id_uri = {APP_ID}\n"
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n"
+        "azure_default_duration_hours = 12\nazure_default_remember_me = true"))
+    write_state({"legacy-cand": {"excluded": True}})
+    candidates = await get_json(jp_fetch, "config-candidates")
+    cand = next(c for c in candidates["profiles"] if c["name"] == "legacy-cand")
+    assert "azure_default_duration_hours" not in cand
+    assert "azure_default_remember_me" not in cand
+    assert cand["azure_tenant_id"] == TENANT and cand["azure_app_id_uri"] == APP_ID
+    assert cand["azure_default_role_arn"] == f"arn:aws:iam::{ACCOUNT}:role/{ROLE}"
+
+
+async def test_profiles_issued_fallback_is_one_hour_not_the_legacy_duration_key(jp_fetch):
+    write_config(profile_sections(
+        f"[profile saml-issued]\nregion = eu-north-1\nazure_tenant_id = {TENANT}\n"
+        f"azure_app_id_uri = {APP_ID}\n"
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n"
+        "azure_default_duration_hours = 12"))
+    write_state({"saml-issued": {"method": "saml-passkey", "group": "Ops",
+                                 "expires": "2099-06-01T10:00:00"}})
+    by = {p["name"]: p for p in await get_json(jp_fetch, "profiles")}
+    assert by["saml-issued"]["issued"] == "2099-06-01T09:00:00+00:00"
+
+
+async def test_configure_ignores_and_save_drops_legacy_duration_and_remember_keys(jp_fetch):
+    configured = await post_json(jp_fetch, "configure", {
+        "profile": "saml-new", "method": "saml-passkey", "group": "Ops",
+        "region": "eu-north-1", "azure_tenant_id": TENANT, "azure_app_id_uri": APP_ID,
+        "azure_default_role_arn": f"arn:aws:iam::{ACCOUNT}:role/{ROLE}",
+        "azure_default_duration_hours": "12", "azure_default_remember_me": "true"})
+    assert configured["name"] == "saml-new"
+    config_path = home_dir() / ".aws" / "config"
+    text = config_path.read_text()
+    assert "azure_default_duration_hours" not in text
+    assert "azure_default_remember_me" not in text
+
+    # A legacy section carries both keys, a comment and an unrelated section; saving
+    # updates the region and drops only the two legacy lines, keeping the rest and mode.
+    text = text.replace(
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n",
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n"
+        "azure_default_duration_hours = 12\nazure_default_remember_me = true\n# kept comment\n", 1)
+    text += "\n[profile other]\nregion = eu-west-1\n"
+    config_path.write_text(text)
+    config_path.chmod(0o640)
+
+    # A group-only save (no region to write) still rewrites the section and drops the
+    # legacy keys, keeping the region, comment, other section and mode.
+    grouped = await post_json(jp_fetch, "config", {
+        "profile": "saml-new", "method": "saml-passkey", "setup_link": "",
+        "group": "NewGroup"})
+    assert grouped["group"] == "NewGroup"
+    text = config_path.read_text()
+    assert "azure_default_duration_hours" not in text
+    assert "azure_default_remember_me" not in text
+    assert "# kept comment" in text
+    assert "region = eu-north-1" in text
+    assert "azure_tenant_id = " in text and "azure_default_role_arn = " in text
+    assert "[profile other]" in text
+    assert stat.S_IMODE(config_path.stat().st_mode) == 0o640
+
+    # Re-inject the legacy lines so the region-changing save path drops them too.
+    text = text.replace(
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n",
+        f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n"
+        "azure_default_duration_hours = 12\nazure_default_remember_me = true\n", 1)
+    config_path.write_text(text)
+
+    saved = await post_json(jp_fetch, "config", {
+        "profile": "saml-new", "method": "saml-passkey", "setup_link": "",
+        "group": "Ops", "region": "eu-west-1"})
+    assert saved["region"] == "eu-west-1"
+    text = config_path.read_text()
+    assert "azure_default_duration_hours" not in text
+    assert "azure_default_remember_me" not in text
+    assert "# kept comment" in text
+    assert "azure_tenant_id = " in text and "azure_default_role_arn = " in text
+    assert "region = eu-west-1" in text and "[profile other]" in text
+    assert stat.S_IMODE(config_path.stat().st_mode) == 0o640
+
+
+def test_azlogin_assume_role_requests_maximum_duration_and_steps_down(monkeypatch):
+    from jupyterlab_vault_extension.auth import azlogin
+
+    calls, logs, saml_paths = [], [], []
+
+    def fake_run(cmd, **kwargs):
+        assert kwargs == {"capture_output": True, "text": True}
+        dur = int(cmd[cmd.index("--duration-seconds") + 1])
+        path = Path(cmd[cmd.index("--saml-assertion") + 1].removeprefix("file://"))
+        assert path.is_file() and stat.S_IMODE(path.stat().st_mode) == 0o600
+        calls.append(cmd)
+        saml_paths.append(path)
+        if dur <= 7200:
+            creds = {"Version": 1, "AccessKeyId": f"AKIA-{dur}", "SecretAccessKey": f"SK-{dur}",
+                     "SessionToken": f"ST-{dur}", "Expiration": "2099-01-01T00:00:00Z"}
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps({"Credentials": creds}),
+                                         stderr="")
+        return types.SimpleNamespace(
+            returncode=255, stdout="",
+            stderr="An error occurred (ValidationError): DurationSeconds exceeds MaxSessionDuration")
+
+    monkeypatch.setattr(azlogin.subprocess, "run", fake_run)
+    creds = azlogin.assume_role("arn:aws:iam::1:role/R", "arn:aws:iam::1:saml-provider/P",
+                                "U0FNTFJB", "eu-north-1", logs.append)
+    durations = [int(c[c.index("--duration-seconds") + 1]) for c in calls]
+    assert durations[0] == 43200
+    assert len(calls) <= 5
+    assert set(durations) == {43200, 21600, 10800, 3600, 7200}
+    assert durations[-1] == 7200
+    assert creds["AccessKeyId"] == "AKIA-7200"
+    first = calls[0]
+    assert "--no-sign-request" in first
+    assert first[first.index("--region") + 1] == "eu-north-1"
+    assert any("43200" in line for line in logs)
+    assert all(not path.exists() for path in saml_paths)
+
+
+def test_azlogin_assume_role_stops_at_once_on_a_non_duration_error(monkeypatch):
+    from jupyterlab_vault_extension.auth import azlogin
+
+    calls, saml_paths = [], []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        saml_paths.append(Path(cmd[cmd.index("--saml-assertion") + 1].removeprefix("file://")))
+        return types.SimpleNamespace(
+            returncode=255, stdout="",
+            stderr="An error occurred (AccessDenied): not authorized")
+
+    monkeypatch.setattr(azlogin.subprocess, "run", fake_run)
+    with pytest.raises(SystemExit) as exc:
+        azlogin.assume_role("arn:aws:iam::1:role/R", "arn:aws:iam::1:saml-provider/P",
+                            "U0FNTFJB", "eu-north-1", lambda msg: None)
+    assert "AccessDenied" in str(exc.value)
+    assert len(calls) == 1
+    assert calls[0][calls[0].index("--duration-seconds") + 1] == "43200"
+    assert all(not path.exists() for path in saml_paths)
 
 
 async def test_rename_and_remove_routes_update_config_and_state(jp_fetch):

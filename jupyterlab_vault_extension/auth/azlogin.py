@@ -30,7 +30,7 @@ Usage:
                [--pw-file F] [--number-file F] [--code-file F] [--status-file F]
 
 Config from ~/.aws/config profile "<profile>": azure_tenant_id, azure_app_id_uri,
-azure_default_username, azure_default_role_arn, azure_default_duration_hours, region.
+azure_default_username, azure_default_role_arn, region.
 """
 from __future__ import annotations
 
@@ -195,32 +195,45 @@ def parse_role(saml_b64: str, want_role):
     raise SystemExit(f"multiple roles; set azure_default_role_arn to one of:\n  {avail}")
 
 
-def assume_role(role, principal, saml_b64, region, duration, log):
+def assume_role(role, principal, saml_b64, region, log):
+    """Assume the role with SAML at the longest whole-hour duration from 1 to 12 hours the role allows."""
     fd, path = tempfile.mkstemp(prefix="pcv-saml-")
     os.chmod(path, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(saml_b64)
+
+    def attempt(dur):
+        cmd = ["aws", "sts", "assume-role-with-saml", "--no-sign-request",
+               "--role-arn", role, "--principal-arn", principal,
+               "--saml-assertion", f"file://{path}",
+               "--duration-seconds", str(dur),
+               "--region", region, "--output", "json"]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode == 0:
+            return json.loads(p.stdout)["Credentials"], None
+        return None, p.stderr.strip()
+
     try:
-        durations = []
-        for d in (duration, 3600):
-            if d and d not in durations:
-                durations.append(d)
-        last = None
-        for dur in durations:
-            cmd = ["aws", "sts", "assume-role-with-saml", "--no-sign-request",
-                   "--role-arn", role, "--principal-arn", principal,
-                   "--saml-assertion", f"file://{path}",
-                   "--duration-seconds", str(dur),
-                   "--region", region, "--output", "json"]
-            p = subprocess.run(cmd, capture_output=True, text=True)
-            if p.returncode == 0:
-                return json.loads(p.stdout)["Credentials"]
-            last = p.stderr.strip()
-            if "DurationSeconds" in last or "MaxSessionDuration" in last:
-                log(f"duration {dur}s refused, retrying 3600s")
-                continue
-            break
-        raise SystemExit(f"assume-role-with-saml failed: {last}")
+        creds, last = attempt(43200)
+        if creds is not None:
+            return creds
+        if "DurationSeconds" not in last and "MaxSessionDuration" not in last:
+            raise SystemExit(f"assume-role-with-saml failed: {last}")
+        log("duration 43200s refused")
+        best, lo, hi = None, 1, 11
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            creds, last = attempt(mid * 3600)
+            if creds is not None:
+                best, lo = creds, mid + 1
+            elif "DurationSeconds" in last or "MaxSessionDuration" in last:
+                log(f"duration {mid * 3600}s refused")
+                hi = mid - 1
+            else:
+                raise SystemExit(f"assume-role-with-saml failed: {last}")
+        if best is None:
+            raise SystemExit(f"assume-role-with-saml failed: {last}")
+        return best
     finally:
         os.remove(path)
 
@@ -370,7 +383,6 @@ def run_login(chrome, cfg, password, method, hooks, new_password=None) -> dict:
     username = cfg["azure_default_username"]
     region = cfg.get("region", "us-east-1")
     want_role = cfg.get("azure_default_role_arn")
-    dur = int(float(cfg.get("azure_default_duration_hours", 1)) * 3600)
     url = build_login_url(cfg["azure_tenant_id"], cfg["azure_app_id_uri"])
     saml = {"assertion": None}
 
@@ -611,7 +623,7 @@ def run_login(chrome, cfg, password, method, hooks, new_password=None) -> dict:
     role, principal = parse_role(saml["assertion"], want_role)
     hooks.log(f"role {role}")
     hooks.stage("assume", "active")
-    creds = assume_role(role, principal, saml["assertion"], region, dur, hooks.log)
+    creds = assume_role(role, principal, saml["assertion"], region, hooks.log)
     hooks.stage("assume", "done")
     hooks.stage("creds", "active")
     write_session_to_vault(cfg["_profile"], creds)

@@ -383,8 +383,6 @@ async def test_auth_page_add_configuration_modal_help_labels_and_chip(jp_fetch):
         "f('Azure username', 'cfg-add-azure-user', 'Azure account username for azlogin password plus MFA', 'user@example.com')",
         "f('Azure vault service', 'cfg-add-azure-vault', 'Vault entry holding the Azure password used by azlogin', 'azure/username', 'azure-vault')",
         "f('Default role ARN', 'cfg-add-azure-role', 'AWS IAM role ARN assumed after the SAML sign-in', 'role ARN', 'azure-role')",
-        "f('Duration hours', 'cfg-add-azure-duration', 'Session lifetime in hours; optional positive number, default 1', '12')",
-        "f('Remember me', 'cfg-add-azure-remember', 'Azure remember-me flag passed to azlogin; true or false, leave empty to omit', 'true')",
         "addRegionCombo('cfg-add-saml-region', 'AWS region for the profile, for example eu-north-1')",
         "f('Portal account id', 'cfg-add-portal-account', '12-digit AWS account id of the access portal role', '123456789012', 'portal-account')",
         "f('Portal role name', 'cfg-add-portal-role', 'IAM Identity Center permission set name without the AWSReservedSSO_ prefix', 'AWSAdministratorAccess', 'portal-role')",
@@ -411,22 +409,29 @@ async def test_auth_page_add_configuration_modal_help_labels_and_chip(jp_fetch):
     for key in ('azure-tenant', 'azure-app', 'azure-vault', 'azure-role',
                 'portal-account', 'portal-role', 'portal-start', 'static-service'):
         assert f"'{key}')" in html, key
-    # Profile name, Authentication method, Group, Vault category, Azure username,
-    # Duration hours, Remember me and Region pass no help key.
+    # Profile name, Authentication method, Group, Vault category, Azure username
+    # and Region pass no help key.
     for no_help in (
         "addLabelRow('Profile name', 'cfg-add-profile',",
         "addLabelRow('Authentication method', 'cfg-add-method',",
         "addLabelRow('Group', 'cfg-add-group',",
         "addLabelRow('Vault category', 'cfg-add-category',",
         "'azure-username')",
-        "'azure-duration')",
-        "'azure-remember')",
         "'azure-region')",
         "'portal-region')",
         "'static-region')",
         "function addRegionCombo(id, title, helpKey) {",
     ):
         assert no_help not in html, no_help
+    # Duration hours and Remember me are gone from the modal and its help entries.
+    from jupyterlab_vault_extension.auth import page
+    for gone in (
+        "Duration hours", "Remember me", "Duration / Remember", "12 / true",
+        "azure-duration", "azure-remember",
+        "cfg-add-azure-duration", "cfg-add-azure-remember",
+        "azure_default_duration_hours", "azure_default_remember_me",
+    ):
+        assert gone not in page.PAGE, gone
     # The help link's accessible name keeps the visible lowercase word help.
     assert "'Where to get ' + label" not in html
     assert "'Help: where to get ' + label" not in html
@@ -468,12 +473,14 @@ async def test_auth_page_add_configuration_modal_help_labels_and_chip(jp_fetch):
     help_keys = (
         'profile', 'method', 'group', 'category',
         'azure-tenant', 'azure-app', 'azure-username', 'azure-vault',
-        'azure-role', 'azure-duration', 'azure-remember', 'azure-region',
+        'azure-role', 'azure-region',
         'portal-account', 'portal-role', 'portal-start', 'portal-region',
         'static-service', 'static-region',
     )
+    assert len(help_keys) == 16
     for key in help_keys:
         assert f'id="help-{key}" data-help-entry="{key}" tabindex="-1"' in html, key
+    assert len(re.findall(r'<li id="help-[a-z-]+" data-help-entry="[a-z-]+"', html)) == 16
     for origin in (
         "Microsoft Entra ID",
         "Tenant ID",
@@ -503,7 +510,7 @@ async def test_auth_page_add_configuration_modal_help_labels_and_chip(jp_fetch):
         "<tr><td>Azure username</td><td>user@example.com</td></tr>",
         "<tr><td>Azure vault service</td><td>azure/example</td></tr>",
         "<tr><td>Default role ARN</td><td>arn:aws:iam::100000000003:role/AdministratorAccess</td></tr>",
-        "<tr><td>Duration / Remember / Region</td><td>12 / true / eu-north-1</td></tr>",
+        "<tr><td>Region</td><td>eu-north-1</td></tr>",
         "123456789012",
         "AWSAdministratorAccess",
         "https://d-xxxxxxxxxx.awsapps.com/start/",

@@ -70,8 +70,7 @@ def saml_section(name="saml", region="eu-north-1"):
     return (f"[profile {name}]\nregion = {region}\n"
             f"azure_tenant_id = {TENANT}\n"
             f"azure_app_id_uri = {APP_ID}\n"
-            f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}\n"
-            "azure_default_duration_hours = 12")
+            f"azure_default_role_arn = arn:aws:iam::{ACCOUNT}:role/{ROLE}")
 
 
 def static_section(name="static", service="static/svc", credential_process=None, region="eu-north-1"):

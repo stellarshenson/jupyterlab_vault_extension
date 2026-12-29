@@ -46,7 +46,8 @@ Password source order (never on argv): vault → `--pw-file` → `$AZLOGIN_PASSW
 - `azure_default_username`
 - `azure_vault_service` - local key: vault entry with the password; ignored by the AWS CLI and aws-azure-login
 - `azure_default_role_arn` - picks account and role from the assertion; omit when only one role is assigned, `parse_role` then takes it
-- `azure_default_duration_hours`, `azure_default_remember_me`, `region`
+- `region`
+- assume-role asks for the maximum session duration the role allows: 12 hours (43200 s) first, stepping down whole hours to the longest accepted duration; no duration config; legacy `azure_default_duration_hours` and `azure_default_remember_me` keys are ignored and dropped on bridge save
 
 All non-secret; the password lives in the vault only.
 

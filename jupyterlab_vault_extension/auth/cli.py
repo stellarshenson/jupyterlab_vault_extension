@@ -52,9 +52,8 @@ _UNSET = object()
 
 CONFIG_FIELDS = (
     "region", "azure_tenant_id", "azure_app_id_uri", "azure_default_username",
-    "azure_vault_service", "azure_default_role_arn", "azure_default_duration_hours",
-    "azure_default_remember_me", "portal_account_id", "portal_role_name",
-    "portal_start_url", "vault_service",
+    "azure_vault_service", "azure_default_role_arn", "portal_account_id",
+    "portal_role_name", "portal_start_url", "vault_service",
 )
 _CONSOLE_BROWSERS = {"www-browser", "lynx", "links", "elinks", "w3m"}
 

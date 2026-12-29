@@ -2,6 +2,18 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.31] - 2026-12-29
+
+### Changed
+
+- Azure SAML sign-in through the bridge and `azlogin` always requests the maximum session duration the role allows: 12 hours first, stepping down whole hours to the longest accepted duration
+- The Add configuration modal, Help dialog, profile config candidates and `jupyterlab-vault auth configure` and `set` no longer offer Duration hours or Remember me; `azure_default_duration_hours` and `azure_default_remember_me` are ignored and dropped from a profile section when it is saved, including a state-only save, keeping comments and file mode
+- A profile session with no issued time assumes a one-hour session instead of reading the removed duration key
+
+### Fixed
+
+- The three bookmarklet Galata tests match only the parsed URL port 8765 instead of any URL containing 8765, so a microchat poll timestamp no longer fails them
+
 ## [1.2.30] - 2026-12-28
 
 ### Added

@@ -54,8 +54,7 @@ $jv configure --profile acme-prod-saml --method saml-passkey --region eu-west-1 
   --azure-tenant-id 11111111-2222-3333-4444-555555555555 \
   --azure-app-id-uri aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee \
   --azure-default-username user@example.com --azure-vault-service azure/example \
-  --azure-default-role-arn arn:aws:iam::100000000003:role/AdministratorAccess \
-  --azure-default-duration-hours 12 --azure-default-remember-me true
+  --azure-default-role-arn arn:aws:iam::100000000003:role/AdministratorAccess
 $jv configure --profile acme-prod-az --method saml-azlogin --region eu-west-1 --group Acme \
   --azure-tenant-id 11111111-2222-3333-4444-555555555555 \
   --azure-app-id-uri aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee \
@@ -98,9 +97,11 @@ $jv logs --lines 50
 | Method | Profile keys | Sign-in | Detail |
 |---|---|---|---|
 | `portal-token` | `portal_account_id`, `portal_role_name`, optional `portal_start_url`, `region`, resolved session `credential_process` | AWS bridge view Sign in opens Setup link or start URL; click `AWS portal to lab` bookmarklet on access portal | [access-portal.md](access-portal.md) |
-| `saml-passkey` | `azure_tenant_id`, `azure_app_id_uri`, `azure_default_username`, `azure_vault_service`, `azure_default_role_arn`, optional duration/remember me, `region`, resolved session `credential_process` | AWS bridge view Sign in opens Azure SAML URL; passkey on user machine; click `AWS SAML to lab` bookmarklet or paste SAMLResponse | [azure-saml.md](azure-saml.md) |
+| `saml-passkey` | `azure_tenant_id`, `azure_app_id_uri`, `azure_default_username`, `azure_vault_service`, `azure_default_role_arn`, `region`, resolved session `credential_process` | AWS bridge view Sign in opens Azure SAML URL; passkey on user machine; click `AWS SAML to lab` bookmarklet or paste SAMLResponse | [azure-saml.md](azure-saml.md) |
 | `saml-azlogin` | same SAML keys, password plus phone MFA | run `azlogin P` outside the extension; no passkey | [azure-saml.md](azure-saml.md), [azlogin.md](azlogin.md) |
 | `static-vault` | `vault_service` (defaults profile name), optional `region`, resolved static `credential_process`; vault entry `aws/<vault_service>` | none (external static key) | [static-vault.md](static-vault.md) |
+
+- Azure SAML sign-in asks for the maximum session duration the role allows (12 h cap, stepping down whole hours); no duration config; legacy `azure_default_duration_hours` and `azure_default_remember_me` keys are ignored and dropped when the profile section is written
 
 ## Missing optional pieces
 

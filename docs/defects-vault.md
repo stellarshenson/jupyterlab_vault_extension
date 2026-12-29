@@ -1516,6 +1516,13 @@ Authentication tab, its bridge views and controls
   - root-cause: 2026-12-28T10:07:59Z @kj configured(p) returns setup_link_set && groupKey(p); saml-azlogin and static-vault never store a setup link
   - log: 2026-12-28T10:07:59Z @kj added
   - log: 2026-12-28T12:56:37Z @kj closed: fixed
+- [x] `DEF-AUTHUI-164-BOOKMARKLET-FLAKE` **Bookmarklet tests match 8765 as a URL substring** - MEDIUM; Three bookmarklet tests ACC-AUTHUI-498-AUTHUI-BOOKMARKLET, ACC-SAML-514-SAML-BOOKMARKLET and ACC-OAUTH-527-OAUTH-BOOKMARKLET reject any URL containing 8765, e.g. microchat poll http://localhost:51081/jupyterlab-microchat-extension/microchat/config?1798468887657; cause: req.url().includes('8765'); fix: match parsed URL port or host, not a substring
+  - evidence: req.url().includes('8765') replaced by isPort8765 new URL(raw).port === '8765' in ACC-AUTHUI-498, ACC-SAML-514 and ACC-OAUTH-527; no includes('8765') remains; ACC-AUTHUI-559 regression test; auth Galata 25 passed; adversarial review SHIP round 2
+  - repro: run ui-tests/tests/auth.spec.ts; a microchat poll URL on the test port such as http://localhost:51081/jupyterlab-microchat-extension/microchat/config?1798468887657 contains 8765 in its timestamp and fails all three
+  - test-tags: E2E
+  - root-cause: 2026-12-28T16:06:24Z @kj the request listener checks req.url().includes('8765'), so the substring matches the microchat poll timestamp or test port rather than the relay port 8765
+  - log: 2026-12-28T16:06:24Z @kj added
+  - log: 2026-12-28T17:34:37Z @kj closed: verified with tests and review
 
 ## Authentication part `AUTH`
 

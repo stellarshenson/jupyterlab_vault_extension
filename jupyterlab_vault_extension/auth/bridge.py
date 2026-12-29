@@ -12,7 +12,6 @@ import functools
 import json
 import logging
 import logging.handlers
-import math
 import os
 import re
 import shutil
@@ -502,8 +501,7 @@ def profiles():
                          "renewal": RENEWAL.get(name) if renewing else None})
         else:
             kind.update({"renews": None, "renews_at": None, "renewal": None})
-        # the session start for the page's bar; portal role credentials use the same default duration
-        hours = float(cfg.get(s, "azure_default_duration_hours", fallback=1))
+        # the session start for the page's bar; when issued is missing, assume one hour
         try:
             configured_link = clean_setup_link(last.get("setup_link", ""))
         except ValueError:
@@ -528,7 +526,7 @@ def profiles():
             default_link = ""
         out.append({"name": name, **kind, "region": cfg.get(s, "region", fallback=""),
                     "expires": _normalized_expires(last.get("expires")), "expires_estimated": last.get("expires_estimated", False),
-                    "issued": _normalized_expires(last.get("issued")) or shift(last.get("expires"), -hours * 3600),
+                    "issued": _normalized_expires(last.get("issued")) or shift(last.get("expires"), -3600),
                     "method": method, "setup_link": configured_link or default_link,
                     "setup_link_set": bool(configured_link), "auto_renew": auto_renew, "group": group,
                     "vault_category": vault_category, "start_url": kind.get("start_url") or ""})
@@ -573,8 +571,6 @@ def config_candidates():
             "azure_tenant_id": get("azure_tenant_id"), "azure_app_id_uri": get("azure_app_id_uri"),
             "azure_default_username": get("azure_default_username"), "azure_vault_service": get("azure_vault_service"),
             "azure_default_role_arn": get("azure_default_role_arn"),
-            "azure_default_duration_hours": get("azure_default_duration_hours"),
-            "azure_default_remember_me": get("azure_default_remember_me"),
             "portal_account_id": get("portal_account_id"), "portal_role_name": get("portal_role_name"),
             "portal_start_url": canonical_portal_url(get("portal_start_url")),
             "sso_account_id": get("sso_account_id"),
@@ -739,18 +735,13 @@ def config(profile, method, setup_link, auto_renew=_UNSET, group=_UNSET, region=
                 continue
             value = config_fields[key]
             if key in ("azure_tenant_id", "azure_app_id_uri", "azure_default_role_arn",
-                       "azure_default_username", "azure_vault_service",
-                       "azure_default_duration_hours", "azure_default_remember_me"):
+                       "azure_default_username", "azure_vault_service"):
                 if current["kind"] != "saml":
                     raise ValueError(f"{key} applies only to SAML profiles")
                 if key in ("azure_tenant_id", "azure_app_id_uri", "azure_default_role_arn"):
                     update = _text(config_fields, key, required=True)
-                elif key in ("azure_default_username", "azure_vault_service"):
-                    update = _text(config_fields, key) or None
-                elif key == "azure_default_duration_hours":
-                    update = _duration_text(config_fields) or None
                 else:
-                    update = _remember_text(config_fields) or None
+                    update = _text(config_fields, key) or None
                 config_updates.append((key, update))
             elif key in ("portal_account_id", "portal_role_name", "portal_start_url"):
                 if current["kind"] != "portal":
@@ -783,7 +774,7 @@ def config(profile, method, setup_link, auto_renew=_UNSET, group=_UNSET, region=
     state_fields["auto_renew"] = auto_renew
     if cache_token is not _UNSET:
         state_fields["cache_token"] = cache_token
-    if config_updates:
+    if config_updates or (current["kind"] == "saml" and _config_has_profile(profile)):
         _update_config_section(os.path.expanduser("~/.aws/config"), profile, config_updates, ())
     helper.note_state(profile, **state_fields)
     if vault_category not in (_UNSET, current["vault_category"]):
@@ -843,41 +834,6 @@ def _text(body, key, required=False):
         raise ValueError(f"{key} must be one line")
     if required and not value:
         raise ValueError(f"{key} is required")
-    return value
-
-
-def _duration_text(body):
-    value = body.get("azure_default_duration_hours")
-    if value is None or (isinstance(value, str) and not value.strip()):
-        return ""
-    if isinstance(value, bool):
-        raise ValueError("azure_default_duration_hours must be a positive number")
-    if isinstance(value, (int, float)):
-        num, text = float(value), str(value)
-    elif isinstance(value, str):
-        text = value.strip()
-        try:
-            num = float(text)
-        except ValueError:
-            raise ValueError("azure_default_duration_hours must be a positive number") from None
-    else:
-        raise ValueError("azure_default_duration_hours must be a positive number")
-    if not math.isfinite(num) or num <= 0:
-        raise ValueError("azure_default_duration_hours must be a positive number")
-    return text
-
-
-def _remember_text(body):
-    value = body.get("azure_default_remember_me")
-    if value is None or (isinstance(value, str) and not value.strip()):
-        return ""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if not isinstance(value, str):
-        raise ValueError("azure_default_remember_me must be true, false or empty")
-    value = value.strip()
-    if "\n" in value or "\r" in value:
-        raise ValueError("azure_default_remember_me must be one line")
     return value
 
 
@@ -980,7 +936,8 @@ def _update_config_section(path, profile, updates, drop_prefixes):
             m = None if i in inside else re.match(r"^\s*([A-Za-z0-9_.-]+)\s*[=:]", line)
             if m:
                 key = m.group(1).lower()
-                if any(key.startswith(prefix) for prefix in drop_prefixes):
+                if key in ("azure_default_duration_hours", "azure_default_remember_me") or any(
+                        key.startswith(prefix) for prefix in drop_prefixes):
                     gone.add(i)
                     continue
                 if key in values:
@@ -1047,18 +1004,12 @@ def configure(body):
         vault_service = _text(body, "azure_vault_service", required=azlogin)
         role_arn = _text(body, "azure_default_role_arn", required=True)
         region = clean_region(body.get("region", ""))
-        duration = _duration_text(body)
-        remember = _remember_text(body)
         updates = [("azure_tenant_id", tenant), ("azure_app_id_uri", app)]
         if username:
             updates.append(("azure_default_username", username))
         if vault_service:
             updates.append(("azure_vault_service", vault_service))
         updates.append(("azure_default_role_arn", role_arn))
-        if duration:
-            updates.append(("azure_default_duration_hours", duration))
-        if remember:
-            updates.append(("azure_default_remember_me", remember))
         updates += [("region", region), ("credential_process", f"{session_cp()} {profile}")]
         drop_prefixes = ("portal_", "sso_")
     elif method == "portal-token":
@@ -1283,8 +1234,7 @@ def login(profile, saml):
     if "%" in saml:  # copied URL-encoded
         saml = urllib.parse.unquote(saml)
     role, principal = az.parse_role(saml, cfg.get("azure_default_role_arn"))
-    dur = int(float(cfg.get("azure_default_duration_hours", 1)) * 3600)
-    creds = az.assume_role(role, principal, saml, cfg.get("region", "us-east-1"), dur, print)
+    creds = az.assume_role(role, principal, saml, cfg.get("region", "us-east-1"), print)
     az.write_session_to_vault(profile, creds)
     helper.note_state(profile, role=role, expires=creds["Expiration"], issued=now_iso(), vault_synced=True)
     if _cache_allowed(profile, "saml") and all(creds.get(k) for k in ("AccessKeyId", "SecretAccessKey", "SessionToken")):
@@ -2321,9 +2271,8 @@ class _CliFail(Exception):
 
 CONFIG_FIELDS = (
     "region", "azure_tenant_id", "azure_app_id_uri", "azure_default_username",
-    "azure_vault_service", "azure_default_role_arn", "azure_default_duration_hours",
-    "azure_default_remember_me", "portal_account_id", "portal_role_name",
-    "portal_start_url", "vault_service",
+    "azure_vault_service", "azure_default_role_arn", "portal_account_id",
+    "portal_role_name", "portal_start_url", "vault_service",
 )
 _DEVICE_SECRET_KEYS = ("url", "user_code", "device_code", "client_secret",
                        "verification_uri", "verification_uri_complete", "access_token", "refresh_token")

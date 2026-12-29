@@ -50,7 +50,6 @@ region = eu-north-1
 azure_tenant_id = 11111111-2222-3333-4444-555555555555
 azure_app_id_uri = api://app
 azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
-azure_default_duration_hours = 12
 
 [profile static-one]
 region = eu-north-1
@@ -122,6 +121,14 @@ const COMMANDS = [
 
 test.use({ autoGoto: false });
 test.setTimeout(120000);
+
+function isPort8765(raw: string): boolean {
+  try {
+    return new URL(raw).port === '8765';
+  } catch {
+    return false;
+  }
+}
 
 function resetAuth(kind: 'seeded' | 'empty' = 'seeded'): void {
   fs.mkdirSync(path.dirname(AUTH_CONFIG), { recursive: true });
@@ -1425,7 +1432,7 @@ test('ACC-AUTHUI-498-AUTHUI-BOOKMARKLET - AWS portal to lab and AWS SAML to lab 
   const samlPosts: any[] = [];
   const no8765: string[] = [];
   context.on('request', req => {
-    if (req.url().includes('8765')) {
+    if (isPort8765(req.url())) {
       no8765.push(req.url());
     }
   });
@@ -1611,7 +1618,7 @@ test('ACC-SAML-514-SAML-BOOKMARKLET - Sign-in to lab on a SAML response page sen
   const answers: { url: string; data: string }[] = [];
   const no8765: string[] = [];
   context.on('request', req => {
-    if (req.url().includes('8765')) {
+    if (isPort8765(req.url())) {
       no8765.push(req.url());
     }
     if (req.url().endsWith('/auth/relay-answer')) {
@@ -1660,6 +1667,19 @@ test('ACC-SAML-514-SAML-BOOKMARKLET - Sign-in to lab on a SAML response page sen
   );
   await expect(frame.locator('#saml-delivered')).toBeVisible();
   expect(no8765).toEqual([]);
+});
+
+test('ACC-AUTHUI-559-BOOKMARKLET-PORT - the 8765 port guard matches only the parsed URL port', async () => {
+  expect(
+    isPort8765(
+      'http://localhost:51081/jupyterlab-microchat-extension/microchat/config?1798468887657'
+    )
+  ).toBe(false);
+  expect(isPort8765('https://example.test/8765')).toBe(false);
+  expect(isPort8765('http://127.0.0.1:18765/x')).toBe(false);
+  expect(isPort8765('not a url')).toBe(false);
+  expect(isPort8765('http://127.0.0.1:8765/x')).toBe(true);
+  expect(isPort8765('http://localhost:8765')).toBe(true);
 });
 
 test('ACC-SAML-515-SAML-PASTE and ACC-SAML-516-SAML-REFUSE - paste accepts raw and form answers, refuses wrong answers and leaves the command waiting', async ({
@@ -1816,7 +1836,7 @@ test('ACC-OAUTH-527-OAUTH-BOOKMARKLET - Sign-in to lab on an unreachable localho
   const answers: { url: string; data: string }[] = [];
   const no8765: string[] = [];
   context.on('request', req => {
-    if (req.url().includes('8765')) {
+    if (isPort8765(req.url())) {
       no8765.push(req.url());
     }
     if (req.url().endsWith('/auth/relay-answer')) {
@@ -2087,8 +2107,6 @@ azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
     ['group', 'cfg-add-group'],
     ['category', 'cfg-add-category'],
     ['azure-username', 'cfg-add-azure-user'],
-    ['azure-duration', 'cfg-add-azure-duration'],
-    ['azure-remember', 'cfg-add-azure-remember'],
     ['azure-region', 'cfg-add-saml-region']
   ];
   for (const [key, forId] of samlNoHelp) {
@@ -2096,6 +2114,19 @@ azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
       frame.locator(`.al-help-link[data-help="${key}"]`)
     ).toHaveCount(0);
     await expect(frame.locator(`label[for="${forId}"]`)).toHaveCount(1);
+  }
+  // Duration hours and Remember me are gone from the form and the help dialog.
+  await expect(dialog).not.toContainText('Duration hours');
+  await expect(dialog).not.toContainText('Remember me');
+  for (const forId of ['cfg-add-azure-duration', 'cfg-add-azure-remember']) {
+    await expect(frame.locator(`label[for="${forId}"]`)).toHaveCount(0);
+    await expect(frame.locator(`#${forId}`)).toHaveCount(0);
+  }
+  for (const key of ['azure-duration', 'azure-remember']) {
+    await expect(
+      frame.locator(`.al-help-link[data-help="${key}"]`)
+    ).toHaveCount(0);
+    await expect(frame.locator(`#help-${key}`)).toHaveCount(0);
   }
 
   await frame.locator('#cfg-add-profile').fill('acme-test-profile');
@@ -2108,6 +2139,13 @@ azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
   await expect(help).toBeVisible();
   await expect(help).toHaveAttribute('role', 'dialog');
   await expect(help).toContainText('Where to get the values');
+  await expect(
+    frame.locator('.al-cfg-help-body [data-help-entry]')
+  ).toHaveCount(16);
+  await expect(help).not.toContainText('Duration hours');
+  await expect(help).not.toContainText('Remember me');
+  await expect(help).not.toContainText('Duration / Remember / Region');
+  await expect(help).not.toContainText('12 / true');
   await expect(roleEntry).toHaveClass(/is-target/);
   await expect(roleEntry).toHaveAttribute('data-help-entry', 'azure-role');
   await expect(roleEntry).toBeFocused();
@@ -2142,7 +2180,7 @@ azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
     'user@example.com',
     'azure/example',
     'arn:aws:iam::100000000003:role/AdministratorAccess',
-    '12 / true / eu-north-1'
+    'eu-north-1'
   ]) {
     await expect(help).toContainText(example);
   }
