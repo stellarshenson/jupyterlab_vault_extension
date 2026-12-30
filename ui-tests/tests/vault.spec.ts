@@ -1,4 +1,4 @@
-import { expect, test } from '@jupyterlab/galata';
+import { expect, test } from './galata';
 import { spawn, spawnSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -244,6 +244,19 @@ async function addMethod(page: any, kind: Kind) {
     'Add unlock method'
   );
   await dialog.locator(`button[data-method="${kind}"]`).click();
+}
+
+/** The header's lock icon, at rest or armed: both names end in "lock the vault". */
+function lockIcon(page: any) {
+  return panel(page).getByRole('button', { name: /lock the vault$/i });
+}
+
+/** Lock from the panel: two presses, the second at least half a second later. */
+async function lockVault(page: any): Promise<void> {
+  await lockIcon(page).click();
+  await expect(lockIcon(page)).toHaveClass(/jp-mod-confirm/);
+  await page.waitForTimeout(600);
+  await lockIcon(page).click();
 }
 
 /** Remove an unlock method: two clicks, the second at least half a second later. */
@@ -758,7 +771,7 @@ test('header icons stay in place and disable themselves when a view does not use
   await icon('Vault settings and security').click();
   await expect(icon('Add an entry')).toBeEnabled();
   await expect(icon('Filter entries')).toBeEnabled();
-  await icon('Lock the vault').click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await expect(icon('Lock the vault')).toBeDisabled();
   await expect(icon('Add an entry')).toBeDisabled();
@@ -883,7 +896,8 @@ test('one category opens at a time, and the wheel folds to the next at its last 
 });
 
 test('a fold and a glide leave no main-thread task over 50 ms', async ({
-  page
+  page,
+  browser
 }) => {
   await openVault(page);
   await createVault(page);
@@ -907,13 +921,11 @@ test('a fold and a glide leave no main-thread task over 50 ms', async ({
   await panel(page).hover();
   const viewport = home.locator('..').locator('.jp-PasskeyVaultPanel-viewport');
   const top = () => viewport.evaluate((node: HTMLElement) => node.scrollTop);
-  // A long task is a main-thread task over 50 ms; the observer records each one from
-  // here on.
-  await page.evaluate(() => {
-    const tasks: number[] = ((window as any).passkeyLongTasks = []);
-    new PerformanceObserver(list =>
-      list.getEntries().forEach(entry => tasks.push(entry.duration))
-    ).observe({ type: 'longtask' });
+  // The trace records each main-thread task from here on, with its processor time. A
+  // longtask PerformanceObserver gives elapsed time only, which also counts the time
+  // in which a busy host did not run the thread.
+  await browser.startTracing(undefined, {
+    categories: ['disabled-by-default-devtools.timeline']
   });
   // The fold: at the one-row list's end a -200 px notch reaches the give and folds up
   // into home, which opens at its last rows.
@@ -944,11 +956,28 @@ test('a fold and a glide leave no main-thread task over 50 ms', async ({
   });
   expect(driven).toBeLessThan(bottom);
   await page.waitForTimeout(2500);
+  const { traceEvents } = JSON.parse((await browser.stopTracing()).toString());
   // The glide moved the rows on from where the driven events left them.
   expect(await top()).toBeLessThan(driven - 20);
-  expect(await page.evaluate(() => (window as any).passkeyLongTasks)).toEqual(
-    []
+  const mainThreads = traceEvents
+    .filter(
+      (e: any) => e.name === 'thread_name' && e.args.name === 'CrRendererMain'
+    )
+    .map((e: any) => `${e.pid}/${e.tid}`);
+  // Phase X is a finished task; the one that runs when the trace stops has no times.
+  const tasks = traceEvents.filter(
+    (e: any) =>
+      e.name === 'RunTask' &&
+      e.ph === 'X' &&
+      mainThreads.includes(`${e.pid}/${e.tid}`)
   );
+  expect(tasks.length).toBeGreaterThan(0);
+  // In microseconds. A task without a processor time counts with its elapsed time.
+  expect(
+    tasks
+      .filter((e: any) => (e.tdur ?? e.dur) > 50000)
+      .map((e: any) => ({ processorUs: e.tdur, elapsedUs: e.dur }))
+  ).toEqual([]);
 });
 
 test('lock, then unlock with the passkey', async ({ page }) => {
@@ -962,7 +991,7 @@ test('lock, then unlock with the passkey', async ({ page }) => {
       .first()
       .evaluate(path => getComputedStyle(path).fill);
   expect(await fill('Lock the vault')).toBe(await fill('Refresh'));
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await panel(page)
     .getByRole('button', { name: 'Unlock with passkey' })
@@ -970,10 +999,119 @@ test('lock, then unlock with the passkey', async ({ page }) => {
   await expect(state(page)).toContainText('Unlocked');
 });
 
+test('ACC-PANEL-562-LOCK-CONFIRM - the lock icon turns red at the first press, returns after 5 s, and locks at a second press', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  // Two categories: a line below the list would move the lower band.
+  await addByRest(page, 'git/one', {
+    category: 'git',
+    password: 'vault-e2e-secret-5Lk'
+  });
+  await addByRest(page, 'web/one', {
+    category: 'web',
+    password: 'vault-e2e-secret-5Lk'
+  });
+  const lock = lockIcon(page);
+  const line = state(page).filter({ hasText: 'Press again to lock the vault' });
+  const requests: string[] = [];
+  page.on('request', (request: any) => {
+    if (/\/vault\/lock(\?|$)/.test(request.url())) {
+      requests.push(request.url());
+    }
+  });
+  const fill = () =>
+    lock
+      .locator('path')
+      .first()
+      .evaluate((path: Element) => getComputedStyle(path).fill);
+  /** A theme colour as the browser computes it. */
+  const themeColour = (token: string) =>
+    page.evaluate((name: string) => {
+      const probe = document.createElement('div');
+      probe.style.color = `var(${name})`;
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, token);
+  const red = await themeColour('--jp-error-color1');
+  /** The place and size of every header button. */
+  const header = () =>
+    panel(page)
+      .locator('.jp-PasskeyVaultPanel-header button')
+      .evaluateAll((buttons: Element[]) =>
+        buttons.map(button => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return [x, y, width, height];
+        })
+      );
+  /** The tops of the status row and of every category band. */
+  const tops = () =>
+    panel(page)
+      .locator(
+        '.jp-PasskeyVaultPanel-status, .jp-PasskeyVaultPanel-sectionHeader'
+      )
+      .evaluateAll((nodes: Element[]) =>
+        nodes.map(node => node.getBoundingClientRect().top)
+      );
+  const resting = await fill();
+  const places = await header();
+  const rows = await tops();
+  expect(rows).toHaveLength(3);
+  expect(resting).not.toBe(red);
+
+  // A double click is one press: the icon arms and nothing locks.
+  await lock.dblclick();
+  await expect(lock).toHaveAttribute('title', 'Press again to lock the vault');
+  await expect(lock).toHaveAccessibleName('Press again to lock the vault');
+  await expect(line).toBeVisible();
+  expect(await fill()).toBe(red);
+  expect(await header()).toEqual(places);
+  expect(places[2].slice(2)).toEqual([24, 24]);
+  expect(await tops()).toEqual(rows);
+  // The pointer is on the icon: no hover square stands under the red.
+  await expect(lock).toHaveCSS(
+    'background-color',
+    await themeColour('--jp-layout-color1')
+  );
+  await expect(lock).toBeFocused();
+
+  // With no second press the icon, its title and the line return to rest.
+  await expect(lock).toHaveAttribute('title', 'Lock the vault', {
+    timeout: 7000
+  });
+  await expect(line).toHaveCount(0);
+  expect(await fill()).toBe(resting);
+  expect(await header()).toEqual(places);
+  expect(await tops()).toEqual(rows);
+
+  // Enter held for longer than the half second is one press too.
+  await page.keyboard.down('Enter');
+  await expect(line).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(line).toBeVisible();
+  // The green dot: the vault is still unlocked.
+  await expect(panel(page).locator('.jp-PasskeyVaultPanel-diode')).toHaveClass(
+    /jp-mod-active/
+  );
+  expect(requests).toEqual([]);
+
+  // The second press locks.
+  await page.keyboard.press('Enter');
+  await expect(state(page)).toHaveText('Locked');
+  await expect(line).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+});
+
 test('unlock with the recovery passphrase', async ({ page }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await panel(page)
     .getByRole('button', { name: 'Use recovery passphrase' })
     .click();
@@ -994,7 +1132,7 @@ test('an unlock from the panel lasts the duration chosen in the settings', async
   // The cog toggles its view: click again to return to the lock controls.
   await openCog(page);
   // Lock, then unlock from the panel: the server holds the key for the choice.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await panel(page)
     .getByRole('button', { name: 'Unlock with passkey' })
@@ -1400,6 +1538,51 @@ test('a passkey is added with a passkey as the proof, or the recovery passphrase
   await expect(rows).toHaveCount(1);
 });
 
+test('one held key on Remove removes no unlock method, and a second press does', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  await openCog(page);
+  await addMethod(page, 'passkey');
+  await nameAndConfirmPasskey(page, 'Work laptop');
+  const rows = method(page, 'passkey');
+  await expect(rows).toHaveCount(2);
+  const row = rows.nth(1);
+  const confirm = row.getByRole('button', { name: 'Confirm' });
+  const requests: string[] = [];
+  page.on('request', (request: any) => {
+    if (/\/vault\/passkeys-remove(\?|$)/.test(request.url())) {
+      requests.push(request.url());
+    }
+  });
+
+  for (const key of ['Enter', 'Space']) {
+    await row.getByRole('button', { name: 'Remove' }).focus();
+    // A down of a key that is already down is sent as a repeat, as a keyboard does.
+    const end = Date.now() + 2000;
+    while (Date.now() < end) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(30);
+    }
+    await page.keyboard.up(key);
+    expect(requests).toEqual([]);
+    await expect(confirm).toBeFocused();
+    // With no second press the button returns to rest.
+    await expect(confirm).toHaveCount(0, { timeout: 7000 });
+    await expect(rows).toHaveCount(2);
+  }
+
+  // Two presses of a released key remove the passkey.
+  await row.getByRole('button', { name: 'Remove' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(confirm).toBeFocused();
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(1);
+  expect(requests).toHaveLength(1);
+});
+
 test('a wrong recovery passphrase opens its dialog again before any browser prompt', async ({
   page
 }) => {
@@ -1552,7 +1735,7 @@ test('a password and an authenticator app are added in one flow, and the two unl
 
   // The locked view offers the two beside the passkey: the password, then the code.
   await openCog(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   const unlock = panel(page).getByRole('button', {
     name: 'Unlock with password'
@@ -1591,7 +1774,7 @@ test('a password and an authenticator app are added in one flow, and the two unl
   await expect(row).toHaveCount(0);
   await expectSuccess(page, 'Password and authenticator app removed');
   await openCog(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await expect(
     panel(page).getByRole('button', { name: 'Use recovery passphrase' })
@@ -1644,7 +1827,7 @@ test('a code, the unlock password or the recovery passphrase shows a password at
   // Unlock with the password and a code: the app's next code, since a code is accepted
   // once.
   await openCog(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await panel(page)
     .getByRole('button', { name: 'Unlock with password' })
@@ -1795,7 +1978,7 @@ test('the recovery passphrase is changed and then opens the vault', async ({
   await expectSuccess(page, 'Recovery passphrase changed');
 
   await openCog(page); // back to the main view
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await panel(page)
     .getByRole('button', { name: 'Use recovery passphrase' })
     .click();
@@ -2389,7 +2572,7 @@ test('one unlock asks for the passkey once, on a double click and at the eye aft
   await createVault(page);
   await addEntry(page, SECRET);
   // A lock ends the reveal window that Create vault started.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   const calls = await countPasskeyCalls(page);
 
@@ -2429,7 +2612,7 @@ test('a request to unlock an open vault is ignored', async ({ page }) => {
   await openVault(page);
   await createVault(page);
   // The panel's own press opens the vault: lock it, then Unlock with passkey.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await panel(page)
     .getByRole('button', { name: 'Unlock with passkey' })
@@ -2456,7 +2639,7 @@ test('an unlock notification carries its caller into the unlock request', async 
 }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
 
   const CALLER = 'the caller-body test';
@@ -2480,7 +2663,7 @@ test('an unlock notification leaves the tab once the vault is opened another way
 }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   // A hidden panel reads nothing of its own: the tab last read the vault locked.
   await page.sidebar.close('right');
@@ -2524,7 +2707,7 @@ test('a press on an unlock notification before the tab reads the vault opened an
 }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   // A hidden panel reads nothing of its own: only the notification's poll reads.
   await page.sidebar.close('right');
@@ -2578,7 +2761,7 @@ test('an unlock notification answered through the dialog leaves the centre at on
   await submitSecret(page, RECOVERY, true);
   await chooseAtSetUp(page, 'later');
   await expect(state(page)).toContainText('Unlocked', { timeout: 20000 });
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
 
   const unlock = vaultCli('unlock', '--caller', 'the centre test');
@@ -2616,26 +2799,56 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
 }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
 
-  // Opened through the REST API, as a terminal or another tab would: the panel's next
-  // poll reads the locked -> unlocked edge and raises the toast.
-  expect(await post(page, 'unlock', { recovery: RECOVERY })).toBe(200);
   const toast = page.locator('.Toastify__toast', {
     hasText: 'Vault unlocked'
   });
-  await expect(toast).toHaveCount(1, { timeout: 30000 });
-  // Raised transient with a 3 s autoClose: no press, and gone inside the 5 s check.
-  await expect(toast).toHaveCount(0, { timeout: 5000 });
+  // The toast's autoClose time, the length of its progress bar's animation, read in
+  // the page as the toast appears, and its close button pressed there: on a slow
+  // machine the toast can close before the test's next call reaches the page.
+  const nextToast = (press: boolean): Promise<string | undefined> =>
+    page.evaluate(
+      press =>
+        new Promise<string | undefined>(resolve => {
+          new MutationObserver((_, observer) => {
+            const shown = Array.from(
+              document.querySelectorAll('.Toastify__toast')
+            ).find(node => node.textContent?.includes('Vault unlocked'));
+            if (!shown) {
+              return;
+            }
+            observer.disconnect();
+            if (press) {
+              shown
+                .querySelector<HTMLElement>('.jp-Notification-Toast-Close')!
+                .click();
+            }
+            resolve(
+              shown.querySelector<HTMLElement>('.Toastify__progress-bar')?.style
+                .animationDuration
+            );
+          }).observe(document.body, { childList: true, subtree: true });
+        }),
+      press
+    );
+
+  // Opened through the REST API, as a terminal or another tab would: the panel's next
+  // poll reads the locked -> unlocked edge and raises the toast.
+  const closesAfter = nextToast(false);
+  expect(await post(page, 'unlock', { recovery: RECOVERY })).toBe(200);
+  // Raised transient with a 3 s autoClose: no press, and it leaves the page.
+  expect(await closesAfter).toBe('3000ms');
+  await expect(toast).toHaveCount(0, { timeout: 60000 });
 
   // A second edge, this time ended by the toast's own close button.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
+  const pressed = nextToast(true);
   expect(await post(page, 'unlock', { recovery: RECOVERY })).toBe(200);
-  await expect(toast).toHaveCount(1, { timeout: 30000 });
-  await toast.locator('.jp-Notification-Toast-Close').click();
-  await expect(toast).toHaveCount(0);
+  await pressed;
+  await expect(toast).toHaveCount(0, { timeout: 60000 });
 
   // Either way, the transient row is not in the notification centre.
   await page.evaluate(() =>
@@ -2652,7 +2865,7 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
 test('the unlock toast appears with the panel hidden', async ({ page }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   // A hidden panel reads nothing of its own: the plugin's timer keeps reading while
   // a vault exists, so the locked -> unlocked edge still raises its toast.
@@ -2717,7 +2930,7 @@ test('one unlock shows one Vault unlocked toast in each of two tabs', async ({
 }) => {
   await openVault(page);
   await createVault(page);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   const tab = await secondTab(page, 'Vault unlocked');
   const other = tab.locator(`#${PANEL_ID}`);
@@ -2863,7 +3076,7 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
   // An unlock: the password, then the passkey, in one request with no PRF. The
   // challenge is read before the password dialog, whose Submit leads to the passkey
   // with no dialog between.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   const unlock = panel(page).getByRole('button', {
     name: 'Unlock with password and passkey'
@@ -2897,7 +3110,7 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
   await expect(state(page)).toContainText('Unlocked');
   expect(await calls()).toEqual({ create: 1, get: 2 });
 
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
 
   // A wrong password: the passkey is asked, the server refuses, the vault stays locked.
@@ -2932,7 +3145,7 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
   await expect(dialog).toHaveCount(0);
 
   // Remove, in two steps, after a recovery unlock: the button is gone.
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await panel(page)
     .getByRole('button', { name: 'Use recovery passphrase' })
     .click();
@@ -2941,7 +3154,7 @@ test('a passkey with no PRF becomes Password and passkey: one create and one get
   await openCog(page);
   await removeMethod(page, method(page, 'pair'));
   await expect(method(page, 'pair')).toHaveCount(0);
-  await panel(page).getByRole('button', { name: 'Lock the vault' }).click();
+  await lockVault(page);
   await expect(state(page)).toHaveText('Locked');
   await expect(unlock).toHaveCount(0);
 });

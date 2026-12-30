@@ -1,10 +1,12 @@
 """The relay CLI: saml and oauth output and timeouts, run with and without a tool, the hook."""
 
 import asyncio
+import http.server
 import json
 import os
 import signal
 import sys
+import threading
 import time
 import urllib.parse
 from pathlib import Path
@@ -37,6 +39,14 @@ def clean_relay():
     clear()
     yield
     clear()
+
+
+@pytest.fixture(autouse=True)
+def sigint_default():
+    """The commands inherit SIGINT: a runner started in the background ignores it, and Ctrl-C then stops nothing."""
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, previous)
 
 
 async def _call(jp_fetch, action, body=None, method="GET", headers=None, params=None):
@@ -221,6 +231,221 @@ async def test_relay_capture_timeouts_and_ctrl_c(jp_fetch, jp_serverapp, jp_http
     rc, out, err = await _finish(proc, seconds=20)
     assert rc == 130 and out == "" and "Traceback" not in err
     assert (await _state(jp_fetch, "saml"))["active"] is False
+
+
+@pytest.mark.parametrize("reply", ["not read", "read"])
+@pytest.mark.parametrize("command", ["saml", "run"])
+async def test_ctrl_c_during_relay_start_stops_the_session(
+        command, reply, jp_fetch, jp_serverapp, jp_http_port, tmp_path, monkeypatch):
+    """DEF-AUTH-187-CTRLC-START: the server has the session when Ctrl-C arrives, the command has no token."""
+    from jupyterlab_vault_extension.auth import relay
+
+    ran = tmp_path / "tool-ran"
+    view, args = {"saml": ("saml", ["saml", "https://idp.test/saml"]),
+                  "run": ("oauth", ["run", "--", "touch", str(ran)])}[command]
+    argv = _relay_argv(*args)
+    if reply == "read":
+        argv[2] = ("import signal\n"
+                   "from jupyterlab_vault_extension import cli as base\n"
+                   "call = base._loopback_call\n"
+                   "def read(url, *a):\n"
+                   "    answer = call(url, *a)\n"
+                   "    if url.endswith('/relay-start'):\n"
+                   "        signal.raise_signal(signal.SIGINT)\n"
+                   "    return answer\n"
+                   "base._loopback_call = read\n") + argv[2]
+    pids, sessions, start = [], [], relay.start
+
+    def started(*a, **kw):
+        sessions.append(start(*a, **kw))
+        if reply == "not read":
+            os.kill(pids[0], signal.SIGINT)  # before the server writes its reply
+        return sessions[-1]
+
+    monkeypatch.setattr(relay, "start", started)
+    proc = await _spawn(argv, _env(tmp_path, jp_http_port, jp_serverapp.identity_provider.token))
+    pids.append(proc.pid)
+    rc, out, err = await _finish(proc)
+    assert (rc, out, err) == (130, "", "")
+    assert len(sessions) == 1 and sessions[0].stopped
+    assert (await _state(jp_fetch, view))["active"] is False
+    assert not ran.exists()
+
+
+async def test_ctrl_c_during_discovery_sends_no_relay_start(tmp_path):
+    """A Ctrl-C while `jupyter server list --json` runs ends the command at once with no request."""
+    requests = []
+
+    class Recorder(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            requests.append(self.path)
+            self.send_response(500)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        env = _env(tmp_path, server.server_address[1], "T")
+        marker = tmp_path / "discovery-started"
+        fake = tmp_path / "bin" / "jupyter"
+        record = {"port": server.server_address[1], "base_url": "/", "token": "T"}
+        fake.write_text(
+            f"#!{sys.executable}\n"
+            "import json, pathlib, time\n"
+            f"pathlib.Path({str(marker)!r}).write_text('started')\n"
+            "time.sleep(2)\n"
+            f"print(json.dumps({record!r}))\n")
+        fake.chmod(0o755)
+        proc = await _spawn(_relay_argv("saml", "https://idp.test/saml"), env)
+        end = time.monotonic() + 10
+        while not marker.exists():
+            assert time.monotonic() < end
+            await asyncio.sleep(0.02)
+        proc.send_signal(signal.SIGINT)
+        rc, out, err = await _finish(proc)
+        assert (rc, out, err) == (130, "", "")
+        assert not [path for path in requests if path.endswith("/relay-start")]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("presses", [0, 1, 2])
+def test_ctrl_c_during_a_failed_relay_start(presses, monkeypatch, capsys):
+    """The former SIGINT handler is back after an error; every Ctrl-C waits until relay-start returns."""
+    from jupyterlab_vault_extension.auth import cli
+
+    previous, passed = signal.getsignal(signal.SIGINT), []
+
+    def request(method, action, *a, **kw):
+        if action == "relay-stop":
+            return None
+        assert action == "relay-start"
+        for _ in range(presses):
+            signal.raise_signal(signal.SIGINT)
+            passed.append(1)
+        raise cli.AuthClientError("no answer")
+
+    monkeypatch.setattr(cli.client, "server", lambda action: ("http://127.0.0.1:9", None))
+    monkeypatch.setattr(cli.client, "request", request)
+    assert cli.auth_relay_main(["saml", "https://idp.test/saml"]) == (130 if presses else 1)
+    assert len(passed) == presses
+    assert capsys.readouterr().err == ("" if presses else "auth-relay: no answer\n")
+    assert signal.getsignal(signal.SIGINT) is previous
+
+
+def test_relay_start_timeout_stops_the_session_it_opened(monkeypatch, capsys):
+    import jupyterlab_vault_extension.cli as jv_cli
+    from jupyterlab_vault_extension.auth import cli, handlers, relay
+
+    monkeypatch.setattr(jv_cli, "_found", ("http://127.0.0.1:9", None))
+    stored, stops = [], []
+
+    def request(method, action, body=None, *a, **kw):
+        if action == "relay-start":
+            token = body.get("token")
+            if token is None:
+                stored.append(relay.start(body["view"], body["mode"], body["name"], body["address"]).token)
+            else:
+                stored.append(relay.start(body["view"], body["mode"], body["name"], body["address"], token=token).token)
+            raise cli.AuthClientError("the auth route relay-start timed out", "no-server")
+        if action == "relay-stop":
+            stops.append(kw.get("relay_token"))
+            handlers._relay_stop(body, kw.get("relay_token", ""))
+            return {"active": False}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(cli.client, "request", request)
+    assert cli.auth_relay_main(["saml", "https://idp.test/saml"]) == 1
+    assert stored and stops == [stored[0]]
+    assert relay.state("saml")["active"] is False
+    assert capsys.readouterr().err == "auth-relay: the auth route relay-start timed out\n"
+
+
+def test_relay_stop_before_a_delayed_start_cancels_it(monkeypatch, capsys):
+    import jupyterlab_vault_extension.cli as jv_cli
+    from jupyterlab_vault_extension.auth import cli, handlers, relay
+
+    monkeypatch.setattr(jv_cli, "_found", ("http://127.0.0.1:9", None))
+    started, stops = [], []
+
+    def request(method, action, body=None, *a, **kw):
+        if action == "relay-start":
+            started.append(body.get("token"))
+            raise cli.AuthClientError("the auth route relay-start timed out", "no-server")
+        if action == "relay-stop":
+            stops.append(kw.get("relay_token"))
+            handlers._relay_stop(body, kw.get("relay_token", ""))
+            return {"active": False}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(cli.client, "request", request)
+    assert cli.auth_relay_main(["saml", "https://idp.test/saml"]) == 1
+    assert started and started[0] and stops == [started[0]]
+    assert relay.state("saml")["active"] is False
+    with pytest.raises(ValueError):
+        relay.start("saml", "saml", "delayed", "https://idp.test/saml", token=started[0])
+    assert relay.state("saml")["active"] is False
+    assert capsys.readouterr().err == "auth-relay: the auth route relay-start timed out\n"
+
+
+def test_ctrl_c_during_the_final_stop_finishes_the_stop(monkeypatch, capsys):
+    import jupyterlab_vault_extension.cli as jv_cli
+    from jupyterlab_vault_extension.auth import cli, handlers, relay
+
+    monkeypatch.setattr(jv_cli, "_found", ("http://127.0.0.1:9", None))
+    stops = []
+
+    def request(method, action, body=None, *a, **kw):
+        if action == "relay-start":
+            return handlers._relay_start(body, "")[1]
+        if action == "relay-wait":
+            return {"answer": None, "timed_out": True}
+        if action == "relay-stop":
+            stops.append(kw.get("relay_token"))
+            signal.raise_signal(signal.SIGINT)
+            return handlers._relay_stop(body, kw.get("relay_token", ""))[1]
+        raise AssertionError(action)
+
+    monkeypatch.setattr(cli.client, "request", request)
+    assert cli.auth_relay_main(["saml", "https://idp.test/saml"]) == 130
+    assert len(stops) == 1
+    assert relay.state("saml")["active"] is False
+    err = capsys.readouterr().err
+    assert "sign-in page " in err and "no answer arrived" in err
+
+
+def test_relay_start_reply_without_a_token_stops_the_chosen_session(monkeypatch, capsys):
+    import jupyterlab_vault_extension.cli as jv_cli
+    from jupyterlab_vault_extension.auth import cli, handlers, relay
+
+    monkeypatch.setattr(jv_cli, "_found", ("http://127.0.0.1:9", None))
+    stored, stops = [], []
+
+    def request(method, action, body=None, *a, **kw):
+        if action == "relay-start":
+            token = body.get("token")
+            if token is None:
+                stored.append(relay.start(body["view"], body["mode"], body["name"], body["address"]).token)
+            else:
+                stored.append(relay.start(body["view"], body["mode"], body["name"], body["address"], token=token).token)
+            return {"active": True, "kind": body["view"], "mode": body["mode"], "token": ""}
+        if action == "relay-stop":
+            stops.append(kw.get("relay_token"))
+            handlers._relay_stop(body, kw.get("relay_token", ""))
+            return {"active": False}
+        raise AssertionError(action)
+
+    monkeypatch.setattr(cli.client, "request", request)
+    assert cli.auth_relay_main(["saml", "https://idp.test/saml"]) == 1
+    assert stored and stops == [stored[0]]
+    assert relay.state("saml")["active"] is False
+    assert capsys.readouterr().err == "auth-relay: the auth route relay-start returned no session\n"
 
 
 async def test_relay_oauth_prints_only_the_returned_address(

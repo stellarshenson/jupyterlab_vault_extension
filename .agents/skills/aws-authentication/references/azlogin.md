@@ -9,7 +9,7 @@ Username from `~/.aws/config` → password from the vault entry in `azure_vault_
 - Real terminal → Textual TUI (stage progress, code popup)
 - No TTY (agent-driven) → plain text, number relayed via `/tmp/azlogin-number.txt`
 - vault category is the one chosen for the profile in the Authentication tab AWS bridge (`jupyterlab-vault auth set P --vault-category C`), for new entries `infrastructure` when none is chosen; session writes reuse the same vault writer as the bridge (`write_session_to_vault`) and store only the two session entries
-- after the vault write, `azlogin` loads the session helper in bridge order (env `AWS_LOGIN_BRIDGE_HELPER`, existing `~/.aws/aws-session-credential-vault`, bundled `scripts/aws-session-credential-vault`) and records `role`, `expires`, `expires_estimated: false`, `issued` and `vault_synced: true` for the profile in bridge state; a state write failure prints one terse line `azlogin: bridge state not updated (<type>)` to stderr and still returns the credentials
+- after the vault write, `azlogin` loads the session helper in bridge order (env `AWS_LOGIN_BRIDGE_HELPER`, existing `~/.aws/aws-session-credential-vault`, bundled `scripts/aws-session-credential-vault`), replaces the helper keyring cache `aws-session-cache:<p>`, which a custom helper without `store` does not have, and records `role`, `expires`, `expires_estimated: false`, `issued` and `vault_synced: true` for the profile in bridge state; a state write failure prints one terse line `azlogin: bridge state not updated (<type>)` to stderr and still returns the credentials
 
 ## Vault unlock
 

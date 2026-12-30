@@ -50,7 +50,7 @@ jupyterlab-vault auth configure --profile acme-prod-saml --method saml-passkey -
 
 - fallback: no `window.opener` (Azure sends `Cross-Origin-Opener-Policy-Report-Only: same-origin`; enforcing it would remove the opener) → the bookmarklet copies the response → user pastes it under `Paste the response instead`
 - the view Sign in opens the saved Setup link, or asks the auth route `GET /jupyterlab-vault-extension/auth/start?profile=<p>` for a fresh Azure SAML sign-in URL built with `SAMLRequest`; `POST /jupyterlab-vault-extension/auth/saml` `{profile, saml}` calls `parse_role` then `sts assume-role-with-saml`, writes `aws-session/<p>` and `aws-session-token/<p>` (vault category: [bridge.md](bridge.md#vault-entries-and-session-layout)) and state role/expiry/`vault_synced: true`; with `cache_token` on it also caches the STS session credentials in auth server memory and the cache file
-- signing states: row and master view show Signing in with the current step (`Waiting for the bookmark on the AWS page Select a role`, then `Assuming the role` or `Checking the credentials` after submit); completion or failure clears it; both portal and SAML waits abandon after `SIGNIN_ABANDON_MS` = 30000 ms; bookmark messages accepted only from `https://<name>.awsapps.com` and `https://<name>.portal.<region>.app.aws`
+- signing states: row and master view show Signing in with the current step (`Waiting for the bookmark on the AWS page Select a role`, then `Assuming the role` or `Checking the credentials` after submit); completion or failure clears it; both portal and SAML waiting states end after `SIGNIN_ABANDON_MS` = 60000 ms, and a later answer is still accepted; bookmark messages accepted only from `https://<name>.awsapps.com` and `https://<name>.portal.<region>.app.aws`
 - a Jupyter server restart or another sign-in does not persist a pending SAML wait; the AWS bridge view polls the profiles route every 30 s
 - `azlogin` sets no signing-progress state; after its vault write it records the completed session in bridge state (see below)
 
@@ -95,4 +95,4 @@ EOF
 - browser password prompt or wrong account: credentials match `azure_default_role_arn` at login time; fix the ARN and sign in again
 - `role X not assigned`: assertion lacks that role; `parse_role` lists available roles; fix or omit `azure_default_role_arn`
 - malformed SAML: `POST /jupyterlab-vault-extension/auth/saml` returns 400 `{error}` and writes no config or state; errors are one-line and redact SAML input
-- browser open failure on Sign in: the AWS bridge view shows `#error` and `Open sign-in page` link; copy the URL and open it manually
+- browser open failure on Sign in: the AWS bridge view, while it still shows that profile, shows `#error` and `Open sign-in page` link; copy the URL and open it manually

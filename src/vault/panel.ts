@@ -229,6 +229,12 @@ export const ARM_DELAY_MS = 500;
 /** An armed two-step button lapses this long after arming: always 5 s. */
 export const ARM_LAPSE_MS = 5000;
 
+/** The Lock icon's title at rest, its focus key and its key in the two-step state. */
+const LOCK = 'Lock the vault';
+
+/** The armed Lock icon's title, which the status row shows too. */
+const LOCK_AGAIN = 'Press again to lock the vault';
+
 /**
  * An action whose request got no answer, or got a refusal while its final read
  * failed: it may have landed. The vault's state shows whether it did.
@@ -304,6 +310,18 @@ interface IScrollTops {
 }
 
 /**
+ * Chrome clicks a button at each repeated keydown of a held Enter. Prevented, one held
+ * key is one press of a two-step control, not the second one.
+ */
+function ignoreHeldEnter(button: HTMLButtonElement): void {
+  button.addEventListener('keydown', event => {
+    if (event.repeat && event.key === 'Enter') {
+      event.preventDefault();
+    }
+  });
+}
+
+/**
  * A path as one element per part, each ending in its slash, so that the line breaks
  * after a slash: a hyphen at a line end would read as a hyphenation mark, not as part
  * of the name.
@@ -375,9 +393,13 @@ export class VaultPanel extends Widget {
         void this._execute?.(AUTH_OPEN_COMMAND);
       }
     );
-    this._lockButton = this._iconButton(lockIcon, 'Lock the vault', () =>
-      this._lock()
-    );
+    this._lockButton = this._iconButton(lockIcon, LOCK, () => {
+      // A press while a lock runs is ignored (`_lock`): it arms nothing either.
+      if (!this._locking) {
+        this._pressTwice(LOCK, () => this._lock());
+      }
+    });
+    ignoreHeldEnter(this._lockButton);
     this._filterButton = this._iconButton(filterIcon, 'Filter entries', () =>
       this._toggleFilter()
     );
@@ -523,10 +545,10 @@ export class VaultPanel extends Widget {
     this._stopTimer();
     this._stopHarmonica();
     this._clearContinuation();
+    this._disarm();
     // A panel shown again starts in its main view, not in the settings it was left in.
     if (this._view === 'settings') {
       this._view = 'main';
-      this._disarm();
       // An action that runs redraws when it ends (`_act`).
       if (!this._busy) {
         this._render();
@@ -539,6 +561,7 @@ export class VaultPanel extends Widget {
     this._stopTimer();
     this._stopHarmonica();
     this._clearContinuation();
+    this._disarm();
   }
 
   /** A splitter drag changes the free space and the scrollbar without a render. */
@@ -1243,10 +1266,40 @@ export class VaultPanel extends Widget {
   }
 
   /**
-   * A two-step button: the first click arms it, the second acts. Clicks within
+   * A click on a two-step control: the first arms it, the second acts. Clicks within
    * ARM_DELAY_MS of arming are ignored, so a double-click never confirms; the arm
-   * lapses ARM_LAPSE_MS after arming, so a forgotten arm never acts.
+   * lapses ARM_LAPSE_MS after arming, so a forgotten arm never acts. The control's
+   * button takes `ignoreHeldEnter`, so one held key never confirms.
    */
+  private _pressTwice(key: string, action: () => Promise<void>): void {
+    if (this._armed === key) {
+      if (Date.now() - this._armedAt >= ARM_DELAY_MS) {
+        this._disarm();
+        void action();
+      }
+      return;
+    }
+    // The Lock icon is drawn alone (`_renderLock`): a redraw of the body would close an
+    // open row menu, stop a swipe, or replace what a dialog returns focus to.
+    const inBody = key !== LOCK;
+    const redraw = inBody || this._armed !== null;
+    this._disarm();
+    this._armed = key;
+    this._armedAt = Date.now();
+    this._armTimer = window.setTimeout(() => {
+      this._disarm();
+      if (inBody) {
+        this._render();
+      }
+    }, ARM_LAPSE_MS);
+    if (redraw) {
+      this._render();
+    } else {
+      this._renderLock();
+    }
+  }
+
+  /** A two-step button (`_pressTwice`), which reads Confirm while it is armed. */
   private _twoStep(
     key: string,
     label: string,
@@ -1255,30 +1308,11 @@ export class VaultPanel extends Widget {
     const armed = this._armed === key;
     const button = this._button(
       armed ? 'Confirm' : label,
-      () => {
-        if (this._armed !== key) {
-          if (this._armTimer !== null) {
-            window.clearTimeout(this._armTimer);
-          }
-          this._armed = key;
-          this._armedAt = Date.now();
-          this._armTimer = window.setTimeout(() => {
-            this._armTimer = null;
-            if (this._armed === key) {
-              this._armed = null;
-              this._armedAt = 0;
-              this._render();
-            }
-          }, ARM_LAPSE_MS);
-          this._render();
-        } else if (Date.now() - this._armedAt >= ARM_DELAY_MS) {
-          this._disarm();
-          void action();
-        }
-      },
+      () => this._pressTwice(key, action),
       false,
       key
     );
+    ignoreHeldEnter(button);
     button.classList.add('jp-mod-warn');
     if (armed) {
       button.classList.add('jp-mod-confirm');
@@ -1286,7 +1320,7 @@ export class VaultPanel extends Widget {
     return button;
   }
 
-  /** Disarm a two-step button and stop its lapse. */
+  /** Disarm a two-step control and stop its lapse. */
   private _disarm(): void {
     if (this._armTimer !== null) {
       window.clearTimeout(this._armTimer);
@@ -1294,6 +1328,7 @@ export class VaultPanel extends Widget {
     }
     this._armed = null;
     this._armedAt = 0;
+    this._renderLock();
   }
 
   // -- rendering ------------------------------------------------------------
@@ -1313,13 +1348,17 @@ export class VaultPanel extends Widget {
     this._baseHeights = [];
     this.node.classList.remove('jp-mod-harmonica');
     // First: a countdown that ran out marks the state locked, and the body follows.
-    this._renderStatus();
+    this._renderLock();
     const s = this._status;
     const unlocked = !!s?.unlocked;
     // Every header icon keeps its place on every view; one that cannot act here
     // is disabled, so a click aimed at it does nothing and Lock never moves.
     const onList = this._view === 'main';
     this._lockButton.disabled = !unlocked;
+    if (!unlocked && this._armed === LOCK) {
+      // Locked by another route: nothing is left to confirm.
+      this._disarm();
+    }
     this._addButton.disabled = !unlocked || !onList;
     this._filterButton.disabled = !unlocked || !onList;
     // The pressed state is drawn with a class, which says nothing to a screen reader.
@@ -1399,6 +1438,16 @@ export class VaultPanel extends Widget {
     const gutter =
       this._gutterProbe.offsetWidth - this._gutterProbe.clientWidth;
     this.node.style.setProperty('--jp-passkey-vault-gutter', `${gutter}px`);
+  }
+
+  /** Draw the Lock icon and the status row, armed or at rest. */
+  private _renderLock(): void {
+    const armed = this._armed === LOCK;
+    const title = armed ? LOCK_AGAIN : LOCK;
+    this._lockButton.classList.toggle('jp-mod-confirm', armed);
+    this._lockButton.title = title;
+    this._lockButton.setAttribute('aria-label', title);
+    this._renderStatus();
   }
 
   private _renderBanner(): void {
@@ -1492,14 +1541,22 @@ export class VaultPanel extends Widget {
     const unlocked = s.unlocked && remaining !== null && remaining > 0;
     const diode = el('span', `${C}-diode`);
     diode.classList.toggle('jp-mod-active', unlocked);
+    // Said here, under the icon: a line in the banner would stand at the far end of a
+    // full list and move the category bands.
+    const armed = unlocked && this._armed === LOCK;
     const text = !s.initialized
       ? 'No vault'
-      : unlocked
-        ? `Unlocked, ${formatRemaining(remaining)} left`
-        : 'Locked';
-    const holder = el('span', `${C}-holder`, s.holder.name);
-    holder.title = s.holder.name;
-    this._statusLine.append(diode, el('span', `${C}-stateText`, text), holder);
+      : armed
+        ? LOCK_AGAIN
+        : unlocked
+          ? `Unlocked, ${formatRemaining(remaining)} left`
+          : 'Locked';
+    this._statusLine.append(diode, el('span', `${C}-stateText`, text));
+    if (!armed) {
+      const holder = el('span', `${C}-holder`, s.holder.name);
+      holder.title = s.holder.name;
+      this._statusLine.append(holder);
+    }
     // The key runs out between two reads: draw the state again then, so the locked
     // view comes at the expiry, not up to REFRESH_MS later. Only while the poll runs.
     this._stopExpiry();

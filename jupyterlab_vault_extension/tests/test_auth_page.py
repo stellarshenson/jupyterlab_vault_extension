@@ -232,6 +232,9 @@ async def test_auth_page_saml_and_oauth_views_wording_and_paste_form(jp_fetch):
     ):
         assert text in html, text
     assert "Waiting for a sign-in address." in html
+    assert ("Waiting for the sign-in at ${host}. Then send the answer as described below. "
+            "Keep this page open.") in html
+    assert "SIGNIN_ABANDON_MS = 60000" in html
     assert "This answer belongs to another sign-in. Sign in again from this page." in html
     assert "This address is not complete, or its server name is wrong." in html
     assert "Answer delivered" in html and ", and the program took it" in html

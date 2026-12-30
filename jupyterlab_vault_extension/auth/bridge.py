@@ -84,6 +84,7 @@ SESSIONS = {}
 STATIC_KEYS = {}
 RENEWAL = {}  # profile -> {"state": "unlock", "until"} | {"state": "locked"} | {"state": "failed", "error"}
 ASKED = {}  # profile -> the expiry an unlock request was sent for: one request per credential period
+WAITING = set()  # profiles whose unlock request is open; another renewal of the profile can clear ASKED meanwhile
 PENDING = {}  # profile -> SSO OIDC device login state; holds secrets in memory only, never logged
 # The bridge's own persistent daily log: ~/.cache/aws-authentication/bridge.log by default,
 # overridable with AWS_LOGIN_BRIDGE_LOG_DIR for tests. Rotation at UTC midnight keeps 5 days.
@@ -389,6 +390,19 @@ def _state_lock(path=None):
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
+
+
+_PROFILE_LOCKS = {}
+
+
+def _profile_lock(call):
+    """Run one of these calls for a profile at a time, so rename() waits until an open answer is stored.
+    Take it before _state_lock(), never inside it, and never hold it around _request_unlock()."""
+    @functools.wraps(call)
+    def run(profile, *args):
+        with _PROFILE_LOCKS.setdefault(str(profile), threading.RLock()):  # a request can send an unhashable value
+            return call(profile, *args)
+    return run
 
 
 def read_state():
@@ -1058,13 +1072,14 @@ def remove(profile):
     """Exclude a bridge profile from the bridge; its ~/.aws/config section and vault entries stay untouched."""
     if not isinstance(profile, str) or profile not in [p["name"] for p in profiles()]:
         raise ValueError(f"profile {profile!r} is not a bridge profile")
-    state = read_state()
-    state[profile] = {"excluded": True}
-    _write_state(state)
+    PENDING.pop(profile, None)
+    with _state_lock():  # the background pass writes the state at the same time
+        state = read_state()
+        state[profile] = {"excluded": True}
+        _write_state(state)
     uncache_profile(profile)
     RENEWAL.pop(profile, None)
     ASKED.pop(profile, None)
-    PENDING.pop(profile, None)
     return {"removed": profile}
 
 
@@ -1106,24 +1121,56 @@ def _rename_config_section(path, old, new):
 
 
 def _rename_vault_entry(name, new_name):
-    """Rename one vault entry under the caller name of the new entry; the vault must be unlocked."""
+    """Rename one vault entry; request() never asks for an unlock."""
     from jupyterlab_vault_extension.vault.client import request
-    with caller_env("aws", new_name):
-        request("POST", "rename", {"name": name, "new_name": new_name})
+    request("POST", "rename", {"name": name, "new_name": new_name})
 
 
-def rename_vault_entries(old, new):
-    """Rename the bridge's session vault entries for old to new when the vault is unlocked; best effort."""
+def _names_in_vault():
+    """The names of all vault entries, none when no vault is set up; request() never asks for an unlock."""
+    from jupyterlab_vault_extension.vault.client import VaultClientError, request
     try:
-        if not vault_unlocked():
-            return
+        return {e["name"] for e in request("GET", "entries")["entries"]}
+    except VaultClientError as e:
+        if e.code == "no-vault":
+            return set()
+        raise _rename_refusal(e) from None
+
+
+def _rename_refusal(error):
+    """The ValueError for a rename that an answer of the vault ends."""
+    if error.code == "locked":
+        return ValueError("the vault is locked, so the profile keeps its name; "
+                          "unlock the vault, then rename the profile again")
+    return ValueError(f"the vault gave an error, so the profile keeps its name: {error}")
+
+
+def rename_vault_entries(old, new, names, moved):
+    """Rename the session entries of old that are in names, the entries of the vault, and add each one to moved.
+    An entry that already has the new name belongs to no profile: it is left over, and it is deleted."""
+    from jupyterlab_vault_extension.vault.client import VaultClientError, request
+    try:
         for family in VAULT_SESSION_ENTRIES:
-            try:
-                _rename_vault_entry(f"{family}/{old}", f"{family}/{new}")
-            except (Exception, SystemExit):
-                pass
-    except (Exception, SystemExit):
-        pass
+            former, entry = f"{family}/{old}", f"{family}/{new}"
+            if entry in names:
+                request("POST", "delete", {"name": entry})
+            if former in names:
+                moved.append((entry, former))  # before the call: one without an answer can have renamed the entry
+                _rename_vault_entry(former, entry)
+    except VaultClientError as e:
+        raise _rename_refusal(e) from None
+
+
+def _move_vault_entries_back(moved):
+    """Give each entry of moved its former name; the names of the entries that the vault did not rename."""
+    failed = []
+    for entry, former in moved:
+        try:
+            _rename_vault_entry(entry, former)
+        except Exception as e:
+            if getattr(e, "code", None) != "entry-not-found":  # not found: the entry still has its former name
+                failed.append(entry)
+    return failed
 
 
 def _vault_entry_names(profile):
@@ -1169,17 +1216,40 @@ def vault_categories(profile=None):
         return []
 
 
-@_state_lock()  # move_vault_entries() needs the state and the vault entries under one name
-def rename(profile, name):
-    """Rename a bridge profile, its ~/.aws/config section and bridge state to name; keep other bytes and modes."""
+def _delete_kernel_key(profile):
+    """Delete the key that the session helper reads before the vault; a custom helper can have no such key."""
+    if hasattr(helper, "keyctl"):
+        key = helper.keyctl("search", "@u", "user", helper.DESC + profile)
+        if key:
+            helper.keyctl("unlink", key.strip(), "@u")
+
+
+def _check_rename(profile, name):
+    """The profile as GET /profiles shows it and the names of the vault entries; ValueError when it cannot get name."""
     current = next((p for p in profiles() if p["name"] == profile), None) if isinstance(profile, str) else None
     if current is None:
         raise ValueError(f"profile {profile!r} is not a bridge profile")
     _check_profile_name("name", name)
+    if name != profile and (_config_has_profile(name) or name in read_state()):
+        raise ValueError(f"profile {name!r} already exists in ~/.aws/config or the bridge state")
+    # static keys have no session entries
+    return current, set() if name == profile or current["kind"] == "static" else _names_in_vault()
+
+
+def rename(profile, name):
+    """Rename a bridge profile, its ~/.aws/config section, bridge state and session vault entries to name; keep other
+    bytes and modes. A locked or failing vault refuses the rename at once, and everything keeps the former name."""
+    _check_rename(profile, name)  # before the locks: a sign-in holds them while it waits for the unlock
+    return _rename(profile, name)
+
+
+@_profile_lock
+@_state_lock()  # move_vault_entries() needs the state and the vault entries under one name
+def _rename(profile, name):
+    current, names = _check_rename(profile, name)  # again: the sign-in that held the locks can have changed them
     if name == profile:
         return current
-    if _config_has_profile(name) or name in read_state():
-        raise ValueError(f"profile {name!r} already exists in ~/.aws/config or the bridge state")
+    moved = []
     config_path = os.path.expanduser("~/.aws/config")
     with open(config_path, newline="") as f:
         written = {config_path: f.read()}  # former text of each written file, restored when a later write fails
@@ -1192,19 +1262,29 @@ def rename(profile, name):
             state = {name if key == profile else key: value for key, value in state.items()}
             _write_state(state)
             written[STATE] = state_text
+        rename_vault_entries(profile, name, names, moved)
         uncache_profile(profile, required=True)
     except Exception as e:
+        failed = _move_vault_entries_back(moved)
+        # without this instruction: a rename before the entries have their former names deletes them
+        reason = str(e).removesuffix("; unlock the vault, then rename the profile again")
         for path, text in written.items():
             try:
                 _replace_keeping_mode(path, text)
             except Exception as back:
-                raise ValueError(f"the rename could not be completed ({e}); profile {profile!r} is already {name!r} in "
+                raise ValueError(f"the rename could not be completed ({reason}); profile {profile!r} is already {name!r} in "
                                  f"{path}, which could not be restored ({back})") from None
+        if failed:
+            raise ValueError(f"the rename could not be completed ({reason}); profile {profile!r} keeps its name, but these "
+                             f"vault entries can have the new one: {', '.join(failed)}; first give them their "
+                             f"former names, which end with '/{profile}', in the vault, and only after that rename the "
+                             "profile again") from None
         raise
     RENEWAL.pop(profile, None)
     ASKED.pop(profile, None)
     PENDING.pop(profile, None)
-    rename_vault_entries(profile, name)
+    for each in (profile, name):  # else a profile with this name gets the credentials of another one
+        _delete_kernel_key(each)
     return next(p for p in profiles() if p["name"] == name)
 
 
@@ -1226,6 +1306,7 @@ def saml_names():
     return [p["name"] for p in profiles() if p["kind"] == "saml"]
 
 
+@_profile_lock
 def login(profile, saml):
     if profile not in saml_names():
         raise ValueError(f"profile {profile} has no Azure SAML settings")
@@ -1236,6 +1317,7 @@ def login(profile, saml):
     role, principal = az.parse_role(saml, cfg.get("azure_default_role_arn"))
     creds = az.assume_role(role, principal, saml, cfg.get("region", "us-east-1"), print)
     az.write_session_to_vault(profile, creds)
+    helper.store(profile, json.dumps({"Version": 1, **creds}) + "\n")  # else the helper serves the old cached keys
     helper.note_state(profile, role=role, expires=creds["Expiration"], issued=now_iso(), vault_synced=True)
     if _cache_allowed(profile, "saml") and all(creds.get(k) for k in ("AccessKeyId", "SecretAccessKey", "SessionToken")):
         cache_session(profile, {k: creds.get(k) for k in ("AccessKeyId", "SecretAccessKey", "SessionToken", "Expiration")})
@@ -1287,6 +1369,7 @@ def check_role(creds, region, profile, cfg):
     return role
 
 
+@_profile_lock
 def portal_login(profile, payload):
     cfg = az.read_profile(profile)
     if "portal_account_id" not in cfg:
@@ -1361,14 +1444,22 @@ def vault_unlocked():
 
 
 def _unlock_vault(profile):
-    """Raise the unlock notification for profile and wait; True when the vault opens."""
+    """Raise the unlock notification for profile and wait UNLOCK_WAIT for it; True when the vault opens.
+    A notification that another request raised is shared until its own, shorter wait ends. When nobody answered
+    it, the time that is left gets a new one while the page still shows the renewal, so not after a removal, a
+    finished renewal or Auto-renew off. Any other end is final."""
     from jupyterlab_vault_extension.vault import Vault
-    try:
-        with caller_env("aws", profile):
-            Vault(timeout=UNLOCK_WAIT).unlock()
-        return True
-    except (Exception, SystemExit):
-        return False
+    end = time.monotonic() + UNLOCK_WAIT
+    while (left := end - time.monotonic()) >= 1:  # the page names the end in whole seconds
+        try:
+            with caller_env("aws", profile):
+                Vault(timeout=left).unlock()
+            return True
+        except (Exception, SystemExit) as e:
+            # The client gives a refusal the same code, so its line is the only difference (client._unanswered).
+            if " - nobody answered within " not in str(e) or not _active_profile(profile)["renewal"]:
+                break
+    return False
 
 
 def cached_secret_payload(profile):
@@ -1628,7 +1719,7 @@ def uncache_profile(profile, required=False):
 
 
 def _vault_call(call):
-    """Run a vault call under the caller name of its profile, one call at a time: all threads share os.environ."""
+    """Run a vault call under the caller name of its profile."""
     @functools.wraps(call)
     def run(profile):
         with caller_env("aws", profile):
@@ -1708,6 +1799,7 @@ def fill_token_cache(profile):
     return token, sso_region
 
 
+@_profile_lock  # login() writes the two entries that this reads
 def fill_session_cache(profile):
     """Cache the SAML session credentials from the vault; None when unreadable."""
     try:
@@ -1771,26 +1863,72 @@ def _renewal_error(step, detail="", status=401):
     return f"{text} ({detail})" if detail else text
 
 
+@_profile_lock
+def _active_profile(profile):
+    """The profile as GET /profiles shows it; ValueError when a rename or a removal took it away."""
+    current = next((p for p in profiles() if p["name"] == profile), None)
+    if current is None:
+        raise ValueError(f"profile {profile!r} is not a bridge profile")
+    return current
+
+
+@_profile_lock
+def _renewal_failed(profile, error):
+    """Record a failed renewal; False, and no record, when a rename or a removal took the profile away."""
+    if not _config_has_profile(profile) or read_state().get(profile, {}).get("excluded") is True:
+        return False
+    RENEWAL[profile] = {"state": "failed", "error": error}
+    log_line(logging.ERROR, f"renewal of {profile} failed: {error}")
+    return True
+
+
+@_profile_lock
+def _ask_unlock(profile, last):
+    """Whether this renewal sends the one unlock request of the credential period; the request is recorded."""
+    az.read_profile(profile)  # refuse a name that a rename took away before the vault asks for an unlock
+    _active_profile(profile)
+    if profile in WAITING or vault_unlocked() or ASKED.get(profile) == last.get("expires"):
+        return False
+    WAITING.add(profile)
+    ASKED[profile] = last.get("expires")
+    RENEWAL[profile] = {"state": "unlock", "until": now_iso(UNLOCK_WAIT)}
+    log_line(logging.INFO, f"vault locked for {profile}; requesting unlock")
+    return True
+
+
+def _request_unlock(profile, last):
+    """Send the unlock request when it is due and wait for it, without the lock of the profile; whether it was sent."""
+    if not _ask_unlock(profile, last):
+        return False
+    try:
+        if _unlock_vault(profile):
+            log_line(logging.INFO, f"vault unlocked for {profile}")
+        else:
+            log_line(logging.WARNING, f"vault stayed locked for {profile}; renewal defers")
+    finally:
+        WAITING.discard(profile)
+    return True
+
+
 def renew(profile, last):
+    """Renew the credentials of a portal profile after the unlock request, when one is due; see _renew()."""
+    _request_unlock(profile, last)
+    return _renew(profile)
+
+
+@_profile_lock
+def _renew(profile):
     """New role credentials from the portal token or, on HTTP 401, from the stored refresh
-    token while the profile state refresh_token is true. A locked vault gets one unlock
-    request per credential period; when it stays locked UNLOCK_WAIT seconds, the cached
+    token while the profile state refresh_token is true. With the vault locked, the cached
     portal token is used if the profile's Token cache switch is on. A refresh token rotation happens only with the vault unlocked:
     the rotated access token and refresh bundle are written to the vault at once, and a
     locked vault on HTTP 401 keeps the token and records locked. Credentials go to the
     helper's cache and the state file, and to the vault when it is unlocked. A terminal
     refresh error marks the session signed out; a transient one leaves the token state
-    and raises so the page shows the failed renewal."""
+    and raises so the page shows the failed renewal. Returns the new expiry, None when deferred."""
+    _active_profile(profile)  # a rename or a removal can have happened during the wait for the unlock
+    last = read_state().get(profile, {})
     unlocked = vault_unlocked()
-    if not unlocked and ASKED.get(profile) != last.get("expires"):
-        ASKED[profile] = last.get("expires")
-        RENEWAL[profile] = {"state": "unlock", "until": now_iso(UNLOCK_WAIT)}
-        log_line(logging.INFO, f"vault locked for {profile}; requesting unlock")
-        unlocked = _unlock_vault(profile)
-        if unlocked:
-            log_line(logging.INFO, f"vault unlocked for {profile}")
-        else:
-            log_line(logging.WARNING, f"vault stayed locked for {profile}; renewal defers")
     if unlocked:
         token, sso_region = vault_token(profile)
         bundle = vault_refresh(profile) if last.get("refresh_token") else None
@@ -1881,36 +2019,30 @@ def renew(profile, last):
     RENEWAL.pop(profile, None)
     ASKED.pop(profile, None)
     log_line(logging.INFO, f"renewed {profile} until {c['Expiration']}")
+    return c["Expiration"]
 
 
 def renew_now(profile):
     """Renew a portal profile now for the HTTP /renew route; return its new expiry."""
-    current = next((p for p in profiles() if p["name"] == profile), None)
-    if current is None:
-        raise ValueError(f"profile {profile!r} is not a bridge profile")
-    if current.get("kind") != "portal":
+    if _active_profile(profile).get("kind") != "portal":
         raise ValueError(f"profile {profile!r} is not a portal profile")
-    seen = []
+    seen, asked = [], False
     context = _RENEW_SECRETS.set(seen)
     try:
         try:
-            renew(profile, read_state().get(profile, {}))
+            asked = _request_unlock(profile, read_state().get(profile, {}))
+            expires = _renew(profile)
         except (Exception, SystemExit) as e:
             error = _redact_renew_error(e, profile, seen)
-            renewal = RENEWAL.get(profile)
-            if isinstance(renewal, dict) and renewal.get("state") == "unlock":
+            if asked:  # the request of another renewal that still waits stays the only one
                 ASKED.pop(profile, None)
-            RENEWAL[profile] = {"state": "failed", "error": error[:200]}
-            log_line(logging.ERROR, f"renewal of {profile} failed: {error[:200]}")
+            _renewal_failed(profile, error[:200])
             raise ValueError(error) from None
     finally:
         _RENEW_SECRETS.reset(context)
-    renewal = RENEWAL.get(profile)
-    if isinstance(renewal, dict) and renewal.get("state") in ("locked", "failed"):
-        if renewal.get("state") == "locked":
-            raise ValueError(f"renewal of {profile} failed: the vault stayed locked")
-        raise ValueError(f"renewal of {profile} failed: {renewal.get('error', 'unknown error')}")
-    return {"profile": profile, "expires": read_state().get(profile, {}).get("expires")}
+    if not expires:
+        raise ValueError(f"renewal of {profile} failed: the vault stayed locked")
+    return {"profile": profile, "expires": expires}
 
 
 def portal_device_start(profile):
@@ -1957,8 +2089,7 @@ def _delete_vault_entry(name):
     """Delete one vault entry; return whether the vault accepted the delete, never raises."""
     try:
         from jupyterlab_vault_extension.vault.client import request
-        with caller_env("aws", name):
-            request("POST", "delete", {"name": name})
+        request("POST", "delete", {"name": name})
         return True
     except (Exception, SystemExit):
         return False
@@ -2013,9 +2144,23 @@ def retry_pending_refresh_deletes(state=None):
 
 
 def portal_device_status(profile):
-    """Poll a pending SSO OIDC device sign-in. Returns pending or done; raises ValueError on
-    a terminal error or no pending login. A transient poll error returns pending and keeps
-    the pending login."""
+    """Poll a pending SSO OIDC device sign-in and renew the profile when it is done."""
+    secrets = []
+    answer = _poll_device_login(profile, secrets)
+    if answer["status"] == "done":
+        try:
+            if not renew(profile, read_state().get(profile, {})):
+                raise ValueError("the vault stayed locked")
+        except (Exception, SystemExit) as e:
+            _renewal_failed(profile, _redact(_error_text(e), secrets)[:200])
+    return answer
+
+
+@_profile_lock
+def _poll_device_login(profile, secrets):
+    """Store a pending SSO OIDC device sign-in once AWS approved it and add its secret values to secrets.
+    Returns pending or done; raises ValueError on a terminal error or no pending login. A transient
+    poll error returns pending and keeps the pending login."""
     pending = PENDING.get(profile) if isinstance(profile, str) else None
     if pending is None or pending.get("profile", profile) != profile:
         raise ValueError(f"no device login pending for {profile!r}; switch Auto-renew on to start one")
@@ -2069,7 +2214,17 @@ def portal_device_status(profile):
         raise ValueError(f"no answer from the access portal in {sso_region} ({type(e).__name__})") from None
     role = check_role({"aws_access_key_id": creds["AccessKeyId"], "aws_secret_access_key": creds["SecretAccessKey"],
                        "aws_session_token": creds["SessionToken"]}, region, profile, cfg)
+    from jupyterlab_vault_extension.vault import Vault
+    from jupyterlab_vault_extension.vault.client import VaultClientError
+    try:  # before the lock of the state, which a removal of any profile takes
+        with caller_env("aws", profile):
+            Vault().unlock()
+    except VaultClientError as e:
+        raise ValueError(str(e)) from None
     with _state_lock():
+        if PENDING.get(profile) is not pending:
+            raise ValueError("Auto-renew was cancelled or started again, or the profile was removed, "
+                             "before the vault was unlocked")
         last = read_state().get(profile, {})
         start_url = canonical_portal_url(pending.get("start_url") or last.get("start_url")
                                          or cfg.get("portal_start_url") or bundle_data.get("start_url") or "")
@@ -2090,18 +2245,8 @@ def portal_device_status(profile):
     PENDING.pop(profile, None)
     if _cache_allowed(profile, "portal-token"):
         cache_token(profile, access_token, sso_region)
-    try:
-        renew(profile, read_state().get(profile, {}))
-        renewal = RENEWAL.get(profile)
-        if isinstance(renewal, dict) and renewal.get("state") == "locked":
-            raise ValueError("the vault stayed locked")
-    except (Exception, SystemExit) as e:
-        secrets = _device_secrets([pending, result]) + [
-            access_token, refresh_token, bundle_text,
-            creds.get("SecretAccessKey"), creds.get("SessionToken")]
-        error = _redact(_error_text(e), secrets)[:200]
-        RENEWAL[profile] = {"state": "failed", "error": error}
-        log_line(logging.ERROR, f"renewal of {profile} failed: {error}")
+    secrets += _device_secrets([pending, result]) + [
+        access_token, refresh_token, bundle_text, creds.get("SecretAccessKey"), creds.get("SessionToken")]
     return {"status": "done", "profile": profile, "expires": creds["Expiration"]}
 
 
@@ -2148,9 +2293,8 @@ def renew_tick():
         except (Exception, SystemExit) as e:  # azlogin's vault writer raises SystemExit
             error = _redact_renew_error(e, name)[:200]
             if action == "renewal":
-                RENEWAL[name] = {"state": "failed", "error": error}
-                log_line(logging.ERROR, f"renewal of {name} failed: {error}")
-                _count_renewal(p, _usage_reason(e))
+                if _renewal_failed(name, error):
+                    _count_renewal(p, _usage_reason(e))
             else:
                 log_line(logging.ERROR, f"cache fill of {name} failed: {error}")
 

@@ -592,3 +592,78 @@ def test_session_token_is_per_session_and_checked():
     assert relay.active("oauth") is None
     other = relay.start("oauth", "run-any", "")
     assert other.token != token
+
+
+# ---- client-chosen tokens and cancelled starts ----
+
+def test_chosen_token_is_the_session_token():
+    token = "E1" * 16
+    session = relay.start("oauth", "run-any", "", token=token)
+    assert session.token == token and relay.state("oauth")["token"] == token
+    relay.stop(session)
+
+
+def test_chosen_token_is_validated():
+    for token in ("a" * 32, "A" * 128, "aZ09_-" * 8):
+        session = relay.start("oauth", "run-any", "", token=token)
+        assert session.token == token and relay.state("oauth")["token"] == token
+        relay.stop(session)
+    for token in ("a" * 31, "a" * 129, "a" * 31 + "!", "a" * 31 + ".", "a" * 31 + " ", "", 5):
+        with pytest.raises(ValueError):
+            relay.start("oauth", "run-any", "", token=token)
+        assert relay.state("oauth")["active"] is False
+
+
+def test_cancelled_token_is_refused_and_pruned():
+    token = "c" * 32
+    with pytest.raises(ValueError):
+        relay.cancel("short")
+    relay.cancel(token)
+    with pytest.raises(ValueError) as e:
+        relay.start("saml", "saml", "late", "https://idp.test/saml", token=token)
+    assert "already running" not in str(e.value)
+    assert relay.state("saml")["active"] is False
+    relay.engine._cancelled[token] = time.monotonic() - 1
+    session = relay.start("saml", "saml", "late", "https://idp.test/saml", token=token)
+    assert session.token == token
+    relay.stop(session)
+
+
+def test_cancelled_tokens_are_bounded(monkeypatch):
+    monkeypatch.setattr(relay, "_CANCELLED_MAX", 2)
+    relay.engine._cancelled.clear()
+    tokens = ["b0" * 16, "b1" * 16, "b2" * 16]
+    for token in tokens:
+        relay.cancel(token)
+    assert list(relay.engine._cancelled) == tokens[1:]
+    relay.engine._cancelled.clear()
+
+
+def test_stop_before_start_cancels_and_start_before_stop_stops():
+    token = "F1" * 16
+    relay.cancel(token)
+    with pytest.raises(ValueError):
+        relay.start("oauth", "run-any", "late", token=token)
+    assert relay.state("oauth")["active"] is False
+
+    token = "F2" * 16
+    session = relay.start("oauth", "run-any", "early", token=token)
+    assert session.token == token
+    relay.stop(session, token=token)
+    assert relay.state("oauth")["active"] is False
+
+    token = "F3" * 16
+    session = relay.start("oauth", "run-any", "raced", token=token)
+    relay.cancel(token)  # a stop that checked the view just before the start stored the session
+    assert relay.active("oauth") is None and relay.state("oauth")["active"] is False
+
+
+def test_mismatched_token_on_active_session_is_still_refused():
+    token, other = "G1" * 16, "G2" * 16
+    session = relay.start("oauth", "run-any", "", token=token)
+    with pytest.raises(relay.RelayRefused):
+        relay.stop(session, token=other)
+    assert relay.active("oauth") is session
+    assert relay.state("oauth")["active"] is True and relay.state("oauth")["token"] == token
+    relay.stop(session, token=token)
+    assert relay.active("oauth") is None

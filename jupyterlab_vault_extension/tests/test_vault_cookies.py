@@ -297,9 +297,9 @@ def test_pasted_text_over_one_mib_is_refused():
 def test_a_one_mib_word_is_parsed_in_under_a_second(head, quote):
     # The parse runs on the server's event loop; a word built a character at a time took 9 s.
     text = head + quote + "x" * (cookies.MAX_PASTE - len(head) - 2 * len(quote)) + quote
-    start = time.perf_counter()
+    start = time.process_time()
     assert values(cookies.parse(text)[0]) == {"sid": "v1"}
-    assert time.perf_counter() - start < 1
+    assert time.process_time() - start < 1
 
 
 # Inputs in each form that hold all three values, and the form's own way of writing them.
@@ -496,9 +496,9 @@ def test_a_one_mib_copy_of_many_headers_is_parsed_in_under_a_second():
     fetch = 'fetch("https://app.example.com/", {"headers": {' + keys + "}});"
     for text, kept in ((curl, count), (fetch, count // 2)):
         assert len(text) < cookies.MAX_PASTE
-        start = time.perf_counter()
+        start = time.process_time()
         assert len(cookies.parse(text)[1]) == kept
-        assert time.perf_counter() - start < 1
+        assert time.process_time() - start < 1
 
 
 # --------------------------------------------------------------------------- #

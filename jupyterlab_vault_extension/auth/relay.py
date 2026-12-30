@@ -11,6 +11,7 @@ import http.client
 import re
 import secrets
 import threading
+import time
 import xml.etree.ElementTree as ET
 from urllib.parse import parse_qs, urljoin, urlsplit
 
@@ -23,6 +24,12 @@ OAUTH_MODES = ("run-tool", "run-any", "oauth")
 OTHER = "This answer belongs to another sign-in. Sign in again from this page."
 UNREADABLE = "This address is not complete, or its server name is wrong."
 TOKEN_REFUSAL = "This page belongs to an earlier command. Open the page of this one."
+_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32,128}")
+_TOKEN_INVALID = "token must be 32 to 128 characters from A-Za-z0-9_-"
+_TOKEN_CANCELLED = "This token belongs to a stopped sign-in."
+# shortcut: cancelled tokens expire after 300 s, table capped at 1024, upgrade if a delayed start can arrive later
+CANCEL_WAIT = 300
+_CANCELLED_MAX = 1024
 _ANSWER_REFUSAL = {
     "waiting": "There is no sign-in address yet.",
     "terminal": "This sign-in takes its code in the terminal.",
@@ -177,10 +184,15 @@ class RelayRefused(ValueError):
     """The request carries a relay token that does not belong to the active session."""
 
 
+def _check_relay_token(token):
+    if not isinstance(token, str) or not _TOKEN_RE.fullmatch(token):
+        raise ValueError(_TOKEN_INVALID)
+
+
 class RelaySession:
     """One sign-in in a view: address, status, one in-memory answer and the waiting CLI event."""
 
-    def __init__(self, kind, mode, name, address=""):
+    def __init__(self, kind, mode, name, address="", token=None):
         self.kind = kind  # the view: saml or oauth
         self.mode = mode  # saml, run-tool, run-any or oauth
         self.name = name
@@ -191,7 +203,7 @@ class RelaySession:
         self.answer = None
         self.answered = threading.Event()
         self.lock = threading.Lock()
-        self.token = secrets.token_urlsafe(32)
+        self.token = token if token is not None else secrets.token_urlsafe(32)
         self.stopped = False
 
     def matches_token(self, token):
@@ -229,6 +241,7 @@ class RelayEngine:
 
     def __init__(self):
         self._sessions = {view: None for view in VIEWS}
+        self._cancelled = {}
         self._lock = threading.Lock()
 
     def _check_view(self, view):
@@ -267,10 +280,16 @@ class RelayEngine:
                 return session
         raise RelayRefused(TOKEN_REFUSAL)
 
-    def start(self, kind, mode="", name="", address=""):
+    def _prune_cancelled(self, now):
+        for token in [token for token, expiry in self._cancelled.items() if expiry <= now]:
+            del self._cancelled[token]
+
+    def start(self, kind, mode="", name="", address="", token=None):
         self._check_view(kind)
         if not isinstance(mode, str) or not isinstance(name, str) or not isinstance(address, str):
             raise ValueError("mode, name and address must be strings")
+        if token is not None:
+            _check_relay_token(token)
         if kind == "saml":
             if mode not in ("", "saml"):
                 raise ValueError("The SAML view runs in saml mode.")
@@ -288,10 +307,14 @@ class RelayEngine:
                 _address(redirect_of(address))  # an OAuth address needs a redirect_uri to compare the answer with
             elif address:
                 address = sign_in_address(address)
-        session = RelaySession(kind, mode, name, address)
+        session = RelaySession(kind, mode, name, address, token)
         with self._lock:
             if self._sessions[kind] is not None:
                 raise ValueError("A sign-in is already running in this view.")
+            if token is not None:
+                self._prune_cancelled(time.monotonic())
+                if token in self._cancelled:
+                    raise ValueError(_TOKEN_CANCELLED)
             self._sessions[kind] = session
         return session
 
@@ -390,6 +413,21 @@ class RelayEngine:
                     self._sessions[session.kind] = None
             session.answered.set()
 
+    def cancel(self, token):
+        """Cancel a token whose start has not stored a session; a matching active session is stopped."""
+        _check_relay_token(token)
+        now = time.monotonic()
+        with self._lock:
+            self._prune_cancelled(now)
+            session = next((session for session in self._sessions.values()
+                            if session is not None and session.matches_token(token)), None)
+            if session is None:
+                if len(self._cancelled) >= _CANCELLED_MAX:
+                    self._cancelled.pop(next(iter(self._cancelled)), None)
+                self._cancelled[token] = now + CANCEL_WAIT
+                return
+        self.stop(session, token=token)
+
     def stop_all(self):
         """Detach every active session, then stop and clear each one."""
         with self._lock:
@@ -406,8 +444,8 @@ class RelayEngine:
 engine = RelayEngine()
 
 
-def start(kind, mode="", name="", address=""):
-    return engine.start(kind, mode, name, address)
+def start(kind, mode="", name="", address="", token=None):
+    return engine.start(kind, mode, name, address, token)
 
 
 def active(view):
@@ -440,6 +478,10 @@ def wait_for_answer(session, timeout=None):
 
 def stop(session, token=None):
     return engine.stop(session, token)
+
+
+def cancel(token):
+    return engine.cancel(token)
 
 
 def stop_all():

@@ -27,19 +27,20 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8">
 --jp-layout-color0:#fff;--jp-layout-color1:#fff;--jp-layout-color2:#eee;--jp-layout-color3:#bdbdbd;
 --jp-ui-font-color0:rgba(0,0,0,1);--jp-ui-font-color1:rgba(0,0,0,.87);--jp-ui-font-color2:rgba(0,0,0,.54);
 --jp-ui-inverse-font-color1:rgba(255,255,255,1);--jp-border-color1:#bdbdbd;--jp-border-color2:#e0e0e0;
---jp-brand-color1:#1976d2;--jp-brand-color2:#42a5f5;--jp-success-color1:#388e3c;--jp-error-color1:#d32f2f;--jp-warn-color1:#f57c00;--jp-warn-color0:#ef6c00;
---al-grp-rose:#b3263f;--al-grp-peach:#a54a00;--al-grp-lemon:#7a6a00;--al-grp-mint:#2b7230;--al-grp-sky:#1a4d94;--al-grp-lavender:#5456f3;--al-acct-idle:5%;--al-acct-hover:12%;--al-acct-tint:24%;color-scheme:light}
+--jp-brand-color1:#1976d2;--jp-success-color1:#388e3c;--jp-error-color1:#d32f2f;--jp-warn-color1:#f57c00;--jp-warn-color0:#ef6c00;
+--al-grp-rose:#b3263f;--al-grp-peach:#a54a00;--al-grp-lemon:#7a6a00;--al-grp-mint:#2b7230;--al-grp-sky:#1a4d94;--al-grp-lavender:#5456f3;--al-acct-idle:5%;--al-acct-hover:12%;--al-acct-tint:24%;color-scheme:light;
+--al-busy:color-mix(in srgb,var(--jp-brand-color1) 70%,var(--jp-ui-font-color0))}
 @media (prefers-color-scheme: dark){:root:not([data-theme=light]){
 --jp-layout-color0:#272b31;--jp-layout-color1:#31363e;--jp-layout-color2:#444b53;--jp-layout-color3:#5a636b;
 --jp-ui-font-color0:#fff;--jp-ui-font-color1:rgba(255,255,255,.87);--jp-ui-font-color2:rgba(255,255,255,.54);
 --jp-ui-inverse-font-color1:rgba(0,0,0,.8);--jp-border-color1:#4b535b;--jp-border-color2:#3d434a;
---jp-brand-color1:#5f97ec;--jp-brand-color2:#7fb0f5;--jp-success-color1:#5c9452;--jp-error-color1:#d16666;--jp-warn-color1:#e39a45;--jp-warn-color0:#e39a45;
+--jp-brand-color1:#5f97ec;--jp-success-color1:#5c9452;--jp-error-color1:#d16666;--jp-warn-color1:#e39a45;--jp-warn-color0:#e39a45;
 --al-grp-rose:#ff8fa3;--al-grp-peach:#ffb27a;--al-grp-lemon:#e6d45c;--al-grp-mint:#7fd68f;--al-grp-sky:#66ccff;--al-grp-lavender:#9ea0ff;--al-acct-idle:2%;--al-acct-hover:6%;--al-acct-tint:10%;color-scheme:dark}}
 :root[data-theme=dark]{
 --jp-layout-color0:#272b31;--jp-layout-color1:#31363e;--jp-layout-color2:#444b53;--jp-layout-color3:#5a636b;
 --jp-ui-font-color0:#fff;--jp-ui-font-color1:rgba(255,255,255,.87);--jp-ui-font-color2:rgba(255,255,255,.54);
 --jp-ui-inverse-font-color1:rgba(0,0,0,.8);--jp-border-color1:#4b535b;--jp-border-color2:#3d434a;
---jp-brand-color1:#5f97ec;--jp-brand-color2:#7fb0f5;--jp-success-color1:#5c9452;--jp-error-color1:#d16666;--jp-warn-color1:#e39a45;--jp-warn-color0:#e39a45;
+--jp-brand-color1:#5f97ec;--jp-success-color1:#5c9452;--jp-error-color1:#d16666;--jp-warn-color1:#e39a45;--jp-warn-color0:#e39a45;
 --al-grp-rose:#ff8fa3;--al-grp-peach:#ffb27a;--al-grp-lemon:#e6d45c;--al-grp-mint:#7fd68f;--al-grp-sky:#66ccff;--al-grp-lavender:#9ea0ff;--al-acct-idle:2%;--al-acct-hover:6%;--al-acct-tint:10%;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -85,7 +86,7 @@ border-radius:var(--jp-border-radius);cursor:pointer}
 .al-gist[data-status="ok"]{--gc:var(--jp-success-color1)}
 .al-gist[data-status="expired"]{--gc:var(--jp-warn-color1)}
 .al-gist[data-status="idle"]{--gc:var(--jp-ui-font-color2)}
-.al-gist[data-status="busy"]{--gc:var(--jp-brand-color2)}
+.al-gist[data-status="busy"]{--gc:var(--al-busy)}
 .al-gist-dot{width:6px;height:6px;border-radius:50%;background:var(--gc);flex:0 0 6px}
 .al-acct-meter{display:flex;align-items:center;gap:6px;min-width:0}
 .al-mini-meter{flex:0 0 64px;height:4px;border-radius:2px;overflow:hidden;background:color-mix(in srgb,var(--jp-ui-font-color2) 24%,transparent)}
@@ -154,7 +155,7 @@ font-size:var(--jp-ui-font-size0);font-weight:600;text-transform:uppercase;lette
 --al-c:var(--jp-ui-font-color2);color:var(--al-c);background:color-mix(in srgb,var(--al-c) 14%,transparent)}
 .al-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--al-c)}
 .al-badge[data-status=ok]{--al-c:var(--jp-success-color1)}
-.al-badge[data-status=busy]{--al-c:var(--jp-brand-color2)}
+.al-badge[data-status=busy]{--al-c:var(--al-busy)}
 .al-badge[data-status=busy]::before{animation:al-glow 1.2s ease-in-out infinite}
 .al-badge[data-status=expired]{--al-c:var(--jp-warn-color1)}
 .al-badge[data-status=error]{--al-c:var(--jp-error-color1)}
@@ -409,6 +410,7 @@ body{padding:8px 6px 24px}
 .relay-status{display:flex;align-items:center;gap:6px;min-width:0;padding:7px 12px;background:var(--jp-layout-color2);border-bottom:1px solid var(--jp-border-color2);font-size:var(--jp-ui-font-size1)}
 .relay-status-dot{flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:var(--jp-ui-font-color2)}
 .relay-status.is-ok .relay-status-dot{background:var(--jp-success-color1)}
+.relay-status.is-busy .relay-status-dot{background:var(--al-busy)}
 .relay-status.is-error .relay-status-dot{background:var(--jp-error-color1)}
 .relay-status-text{min-width:0;overflow-wrap:anywhere}
 .relay-body{display:flex;flex-direction:column;gap:12px;min-width:0;padding:12px 14px 14px}
@@ -545,7 +547,7 @@ body{padding:8px 6px 24px}
 const TOKENS = ['--jp-ui-font-family','--jp-code-font-family','--jp-ui-font-size0','--jp-ui-font-size1','--jp-ui-font-size2',
   '--jp-code-font-size','--jp-border-radius','--jp-layout-color0','--jp-layout-color1','--jp-layout-color2','--jp-layout-color3',
   '--jp-ui-font-color0','--jp-ui-font-color1','--jp-ui-font-color2','--jp-ui-inverse-font-color1','--jp-border-color1',
-  '--jp-border-color2','--jp-brand-color1','--jp-brand-color2','--jp-success-color1','--jp-error-color1','--jp-warn-color1','--jp-warn-color0'];
+  '--jp-border-color2','--jp-brand-color1','--jp-success-color1','--jp-error-color1','--jp-warn-color1','--jp-warn-color0'];
 function parentThemeLight() {  // same-origin iframe in JupyterLab: read the lab's theme
   try {
     if (window.parent !== window) {
@@ -622,6 +624,8 @@ const GROUP_COLOURS = __GROUP_COLOURS__;
 const RENEW_AHEAD_MS = __RENEW_AHEAD_MS__;
 const REGION_PLACEHOLDER = 'Pick or type a region';
 const PORTAL_WAIT = 'Waiting for the bookmark on the access portal page';
+const SAML_WAIT = 'Waiting for the bookmark on the AWS page Select a role';
+const APPROVAL_WAIT = 'Waiting for approval';
 const METHODS = {
   'saml-passkey': {label: 'Azure SAML · passkey (bridge)', short: 'Azure SAML',
     fallback: 'Azure SAML · password + MFA (azlogin), only for a password + phone MFA account',
@@ -655,8 +659,9 @@ const CACHED_ICON_LABEL = 'Cached secret in bridge memory - click to copy';
 const COPY_SECRETS_TITLE = 'copy secrets';
 const SECRET_COPY_MS = 1500;
 let copyCueEl = null;
-const SIGNIN_ABANDON_MS = 30000;
-const SIGNIN_TIMERS = {};  // profile -> abandonment timer started by signIn()
+const SIGNIN_ABANDON_MS = 60000;  // how long the three bridges show that they wait; a later answer is still taken
+const SIGNIN_TIMERS = {};  // profile -> abandonment timer started by waitForSignIn()
+const signInOpened = {};  // profile kind -> profile whose sign-in page opened last: an answer of that kind is its answer, also after the timer
 const DEVICE = {};  // profile -> {url, user_code, deadline, timer, tick} for a pending auto-renew approval
 function clearSignInTimer(name) {
   const t = SIGNIN_TIMERS[name];
@@ -665,21 +670,32 @@ function clearSignInTimer(name) {
 function startSignInTimer(name, step) {
   clearSignInTimer(name);
   const id = setTimeout(() => {
-    if (SIGNIN_TIMERS[name] !== id) return;
-    delete SIGNIN_TIMERS[name];
-    if (signing[name] !== step) return;
-    delete signing[name];
+    const own = Object.keys(SIGNIN_TIMERS).find(n => SIGNIN_TIMERS[n] === id);  // a rename moves the timer to the new name
+    if (!own) return;
+    delete SIGNIN_TIMERS[own];
+    if (signing[own] !== step) return;
+    delete signing[own];
     renderOpenView();
   }, SIGNIN_ABANDON_MS);
   SIGNIN_TIMERS[name] = id;
 }
-function clearPortalWaits(keepName) {
+function clearWaits(step, keepName) {
   for (const name of Object.keys(signing)) {
-    if (name !== keepName && signing[name] === PORTAL_WAIT) {
+    if (name !== keepName && signing[name] === step) {
       delete signing[name];
       clearSignInTimer(name);
     }
   }
+}
+function renameSignIn(name, next) {  // the wait, its timer and the answer stay with the renamed profile
+  if (next === name) return;
+  for (const kind of Object.keys(signInOpened)) if (signInOpened[kind] === name) signInOpened[kind] = next;
+  if (SIGNIN_TIMERS[name]) { SIGNIN_TIMERS[next] = SIGNIN_TIMERS[name]; delete SIGNIN_TIMERS[name]; }
+  if (signing[name] && signing[name] !== APPROVAL_WAIT) { signing[next] = signing[name]; delete signing[name]; }  // the bridge drops a pending approval at a rename: its poll ends that entry
+}
+function openerGone(kind) {  // the profile that opened the sign-in was removed: its answer goes to no other profile
+  const name = signInOpened[kind];
+  return !!name && !grouped().some(p => p.kind === kind && p.name === name);
 }
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -880,6 +896,8 @@ function textComboHtml(kind, placeholder, id, listId, label, title, value, input
   `</div>`;
 }
 function current() { return grouped().find(p => p.name === selected); }
+function shows(name) { return !configOpen && selected === name; }
+function bannerOf(name) { return shows(name) ? $('error') : null; }  // null for showReason(): a late result of one profile is not drawn on another
 function autoEligible(p) {
   return !!p && p.kind === 'portal' && methodKeyOf(p) === 'portal-token';
 }
@@ -1093,8 +1111,8 @@ async function writeSecretClipboard(text) {
 async function copyText(text) {
   try { await writeSecretClipboard(text); return true; } catch (e) { return false; }
 }
-function showCopyError(msg) {
-  showReason($('error'), 'Copy failed: ' + msg);
+function showCopyError(name, msg) {
+  showReason(bannerOf(name), 'Copy failed: ' + msg);
 }
 function removeCopyCue() {
   if (copyCueEl && copyCueEl.isConnected) copyCueEl.remove();
@@ -1126,6 +1144,7 @@ function showCopyCue(icon, ok) {
   cue.style.top = Math.max(4, Math.min(top, window.innerHeight - h - 4)) + 'px';
 }
 function flashTokenIcon(icon, ok, msg) {
+  if (!icon.getClientRects().length) return;  // removed or hidden while the request was open
   clearTimeout(icon._copyCue);
   icon.classList.toggle('is-copied', ok);
   icon.classList.toggle('is-copy-error', !ok);
@@ -1146,7 +1165,8 @@ async function copyCachedIcon(icon) {
   const acct = icon.closest('.al-acct');
   const name = acct ? acct.dataset.profile : (current() || {}).name;
   const p = profiles.find(x => x.name === name);
-  if (icon.closest('#view-account')) holdReasons($('error'));
+  const inView = !!icon.closest('#view-account');  // read before the wait: a render can replace the icon
+  if (inView) holdReasons($('error'));
   if (!p || !p.token_cached) { flashTokenIcon(icon, false, 'no cached secret'); return; }
   icon.dataset.copying = '1';
   try {
@@ -1155,7 +1175,7 @@ async function copyCachedIcon(icon) {
     flashTokenIcon(icon, true);
   } catch (e) {
     const msg = (e && e.message) || 'copy failed';
-    if (icon.closest('#view-account')) showCopyError(msg);  // scrolls: the cue below is placed beside the icon
+    if (inView) showCopyError(name, msg);  // scrolls: the cue below is placed beside the icon
     flashTokenIcon(icon, false, msg);
   } finally {
     delete icon.dataset.copying;
@@ -1188,7 +1208,7 @@ async function onCopySecrets() {
   } catch (e) {
     const msg = (e && e.message) || 'copy failed';
     btn.title = 'Copy failed: ' + msg;
-    showCopyError(msg);
+    showCopyError(p.name, msg);
   } finally {
     if (btn.isConnected) btn.disabled = false;
   }
@@ -1376,7 +1396,7 @@ function renderMaster() {
     `</div>` +
     `<div class="al-band">Session</div><div class="al-body" role="status">` +
       `<div class="al-row"><span class="al-label">Session</span><span class="al-value al-line"><span class="al-badge" id="badge" data-status="idle">Signed out</span><span class="al-detail" id="detail"></span></span><button class="al-btn accept al-go" id="go" type="button">Sign in</button></div>` +
-      `<div class="al-row" id="go-link-row" hidden><span class="al-label">Sign-in page</span><span class="al-value"><a class="al-go-link" id="go-link" target="_blank" rel="noopener">Open sign-in page</a></span></div>` +
+      `<div class="al-row" id="go-link-row" hidden><span class="al-label">Sign-in page</span><span class="al-value"><a class="al-go-link" id="go-link" target="_blank" rel="opener">Open sign-in page</a></span></div>` +
       `<div class="al-row" id="creds-row" hidden><span class="al-label">Credentials</span><span class="al-value al-line"><span class="al-meter" role="img" id="meter"><span class="al-meter-fill" id="meter-fill"></span></span><span id="creds-text"></span></span></div>` +
       `<div class="al-row" id="renew-row" hidden><span class="al-label">Renewal</span><span class="al-value al-line" id="renew-cell"><span class="al-renew-act" id="renew-activity" role="status" aria-live="polite" hidden><span class="al-renew-text">Renewing...</span></span><span id="renew"></span><button id="renew-now" type="button" title="renew now" aria-label="renew now">renew now</button></span></div>` +
       `<div class="al-row" id="token-status-row" hidden><span class="al-label">Token</span><span class="al-value al-line"><button class="jp-switch" id="cache" type="button" role="switch" aria-checked="false" aria-label="Token cache for this profile" title="Keeps this profile's credentials cached in bridge memory while the vault is locked"><div class="jp-switch-track" aria-hidden="true"></div></button><span class="al-sub" id="cache-state"></span><span id="token-status"></span></span></div>` +
@@ -1423,8 +1443,7 @@ function renderLastingCard(name) {
   $('lasting-code').textContent = d.user_code || '';
   const open = $('lasting-open');
   if (open) open.href = d.url || '#';
-  const ex = $('lasting-expiry');
-  if (ex) ex.textContent = 'Code expires in ' + fmtCountdown(d.deadline - Date.now());
+  tickLasting();
 }
 function renderSession() {
   const p = current(); if (!p) return;
@@ -1688,11 +1707,12 @@ async function onAddConfig(btn) {
   const err = $('cfg-add-error');
   holdReasons(err);
   btn.disabled = true;
+  const payload = addPayload(), name = payload.profile.trim();
   let added = false;
   try {
-    const {j} = await postJson('configure', addPayload());
+    const {j} = await postJson('configure', payload);
     if (j.error) {
-      showReason(err, 'Configuration not added: ' + j.error);
+      showReason(err, 'Configuration not added: ' + j.error, false, name);
       return;
     }
     added = true;
@@ -1704,7 +1724,7 @@ async function onAddConfig(btn) {
     const toggle = $('cfg-add-toggle'); if (toggle) toggle.focus();
     showCandidatesError(why);
   } catch (e) {
-    showReason(err, (added ? 'Configuration added; the list could not be reloaded: ' : 'Configuration not added: ') + e, added);
+    showReason(err, (added ? 'Configuration added; the list could not be reloaded: ' : 'Configuration not added: ') + e, added, name);
   } finally { if (btn.isConnected) btn.disabled = false; if (err) err.scrollIntoView({block: 'nearest'}); }
 }
 const ADD_HELP_HTML = `
@@ -1869,10 +1889,13 @@ function renderAll() {
 }
 function setHash(hash) { try { history.replaceState(null, '', location.pathname + location.search + (hash || '')); } catch (e) {} }
 function selectAccount(name) {
-  if (!profiles.some(p => p.name === name)) return;
+  const p = profiles.find(x => x.name === name);
+  if (!p) return;
   const same = selected === name;
-  clearPortalWaits(name);
-  if (same && signing[name] === PORTAL_WAIT) { delete signing[name]; clearSignInTimer(name); }
+  clearWaits(PORTAL_WAIT, name);
+  if (p.kind === 'saml') clearWaits(SAML_WAIT, name);  // another kind keeps it: the answer still goes to the profile that waits
+  if (signInOpened[p.kind] !== name) delete signInOpened[p.kind];
+  if (same && signing[name] === PORTAL_WAIT) { delete signing[name]; clearSignInTimer(name); delete signInOpened.portal; }
   if (!same) { pasteDraft = ''; clearBanners(); }
   configOpen = false; selected = name;
   setHash('');
@@ -1902,7 +1925,11 @@ async function loadProfiles(opts) {
     j = await r.json();
     if (!Array.isArray(j)) throw (j && j.error) || ('HTTP ' + r.status);  // the reason text, as loadCandidates gives it
   } catch (e) { loadFailed = String(e); throw e; }
-  profiles = j; loadFailed = '';
+  profiles = j.map(n => {  // a profile keeps its object, so a request that waits sees a rename
+    const p = profiles.find(x => x.name === n.name && x.kind === n.kind);
+    return p ? Object.assign(p, n) : n;
+  });
+  loadFailed = '';
   updatedAt = Date.now();
   if (opts && opts.colours) await loadGroupColours();
 }
@@ -2078,7 +2105,8 @@ function openRename(btn) {
 }
 async function onRenameConfirm(btn) {
   const row = btn.closest('.al-cfg-row'); if (!row) return;
-  const name = btn.dataset.renameConfirm, inp = row.querySelector('.al-cfg-rename-input');
+  let name = btn.dataset.renameConfirm;
+  const inp = row.querySelector('.al-cfg-rename-input');
   if (!inp) return;
   const newName = inp.value, err = $('cfg-error');
   holdReasons(err);
@@ -2087,18 +2115,23 @@ async function onRenameConfirm(btn) {
   try {
     const {j} = await postJson('rename', {profile: name, name: newName});
     if (j.error) {
-      showReason(err, 'Profile not renamed: ' + j.error);
+      showReason(err, 'Profile not renamed: ' + j.error, false, name);
       return;
     }
     closeRename(row);
     renamed = true;
+    const next = j.name || newName;
+    acceptRow(name, {name: next});
+    renameSignIn(name, next);
+    if (selected === name) selected = next;
+    name = next;
+    renderSidebar();  // also when the reload fails
     await loadProfiles();
     const why = await loadCandidates();
-    if (selected === name) selected = j.name || newName;
     renderAll();
     showCandidatesError(why);
   } catch (e) {
-    showReason(err, (renamed ? 'Profile renamed; the list could not be reloaded: ' : 'Profile not renamed: ') + e, renamed);
+    showReason(err, (renamed ? 'Profile renamed; the list could not be reloaded: ' : 'Profile not renamed: ') + e, renamed, name);
   } finally { if (btn.isConnected) btn.disabled = false; if (err) err.scrollIntoView({block: 'nearest'}); }
 }
 async function onSaveConfig(btn) {
@@ -2117,7 +2150,7 @@ async function onSaveConfig(btn) {
       auto_renew: !!sw && sw.getAttribute('aria-checked') === 'true',
       group: grp ? grp.value.trim() : '', region: reg ? reg.value.trim() : '',
       vault_category: cat ? cat.value.trim() : ''});
-    if (j.error) { row.dataset.dirty = '1'; setCfgChip(row); showReason(err, 'Configuration not saved: ' + j.error); return; }
+    if (j.error) { row.dataset.dirty = '1'; setCfgChip(row); showReason(err, 'Configuration not saved: ' + j.error, false, name); return; }
     saved = true;
     loadVaultCategories();  // not awaited: a slow vault does not delay the Save
     await loadProfiles();
@@ -2142,7 +2175,7 @@ async function onSaveConfig(btn) {
     setTimeout(() => { if (btn.isConnected) btn.textContent = 'Save'; }, 1400);
   } catch (e) {
     if (!saved) { row.dataset.dirty = '1'; setCfgChip(row); }
-    showReason(err, (saved ? 'Configuration saved; the list could not be reloaded: ' : 'Configuration not saved: ') + e, saved);
+    showReason(err, (saved ? 'Configuration saved; the list could not be reloaded: ' : 'Configuration not saved: ') + e, saved, name);
   } finally { btn.disabled = false; btn.focus(); if (err) err.scrollIntoView({block: 'nearest'}); }
 }
 function resetRemoveConfirm(row) {
@@ -2176,7 +2209,7 @@ async function onRemoveConfig(btn) {
   let removed = false;
   try {
     const {j} = await postJson('remove', {profile: name});
-    if (j.error) { resetRemoveConfirm(row); showReason(err, 'Profile not removed: ' + j.error); return; }
+    if (j.error) { resetRemoveConfirm(row); showReason(err, 'Profile not removed: ' + j.error, false, name); return; }
     removed = true;
     await loadProfiles();
     const why = await loadCandidates();
@@ -2184,7 +2217,7 @@ async function onRemoveConfig(btn) {
     showCandidatesError(why);
   } catch (e) {
     resetRemoveConfirm(row);
-    showReason(err, (removed ? 'Profile removed; the list could not be reloaded: ' : 'Profile not removed: ') + e, removed);
+    showReason(err, (removed ? 'Profile removed; the list could not be reloaded: ' : 'Profile not removed: ') + e, removed, name);
   } finally { if (btn.isConnected) btn.disabled = false; if (err) err.scrollIntoView({block: 'nearest'}); }
 }
 async function onCacheClick() {
@@ -2198,11 +2231,11 @@ async function onCacheClick() {
     if (!j.error) acceptRow(p.name, {cache_token: j.cache_token, ...(!j.cache_token && {token_cached: false})});
     await loadProfiles();
     renderSidebar(); renderMaster();
-    if (j.error) showReason($('error'), 'Setting not saved: ' + j.error);
+    if (j.error) showReason(bannerOf(p.name), 'Setting not saved: ' + j.error);
   } catch (e) {
     const saved = !!j && !j.error;
     renderSidebar(); renderSession();  // draws the row: the accepted state, else the state before the click
-    showReason($('error'), saved ? 'Setting saved; the list could not be reloaded: ' + e : 'Setting not saved: ' + (j ? j.error : e), saved);
+    showReason(bannerOf(p.name), saved ? 'Setting saved; the list could not be reloaded: ' + e : 'Setting not saved: ' + (j ? j.error : e), saved);
   }
 }
 const STARTING = new Set();  // profiles whose device login start request is in flight
@@ -2231,7 +2264,7 @@ async function finishLastingEnable(name, error, done) {  // done: the bridge's a
   } else renderOpenView();
   const row = document.querySelector(`.al-cfg-row[data-cfg-row="${CSS.escape(name)}"]`);
   if (done && row && row.dataset.cfgAuto === undefined) setRowAuto(row, true);  // else a Save of this row turns the approval off
-  const own = !configOpen && selected === name;
+  const own = shows(name);
   const err = own || show ? $(configOpen ? 'cfg-error' : 'error') : null;  // another view shows the reason with the profile's name
   if (why && err) {  // one line per reason, below the ones that stand there
     const text = (own ? why : name + ': ' + why).replace(/\s+/g, ' '), shown = reasonsOf(err);
@@ -2246,16 +2279,14 @@ async function cancelDeviceLogin(name) {
   } catch (e) { return String(e); }
 }
 async function expireLasting(name) {
-  const d = DEVICE[name]; if (!d || d.ending) return;
-  d.ending = true;
   await cancelDeviceLogin(name);
   if (!DEVICE[name]) return;
   await finishLastingEnable(name, 'the approval code expired');
 }
-function tickLasting(name) {
-  const d = DEVICE[name]; if (!d) return;
+function tickLasting() {  // the strip of the open profile
+  const d = DEVICE[selected]; if (!d) return;
   const ex = $('lasting-expiry'); if (!ex) return;
-  if (d.deadline - Date.now() <= 0) { ex.textContent = 'Code expired'; expireLasting(name); return; }
+  if (d.deadline - Date.now() <= 0) { ex.textContent = 'Code expired'; return; }  // the next poll ends it; one that waits for the vault unlock ends first
   ex.textContent = 'Code expires in ' + fmtCountdown(d.deadline - Date.now());
 }
 async function pollPortalDevice(name, deadline) {
@@ -2287,20 +2318,20 @@ async function startLastingAutoRenew() {
     const {j} = await postJson('portal-device', {profile: name});
     if (j.error || !j.url) {
       renderSession();
-      showReason($('error'), 'Auto-renew failed: ' + (j.error || 'no approval URL returned'));
+      showReason(bannerOf(name), 'Auto-renew failed: ' + (j.error || 'no approval URL returned'));
       return;
     }
     const deadline = Date.now() + Math.max(1, Number(j.expires_in) || 600) * 1000;
     const d = {url: String(j.url), user_code: String(j.user_code || ''), deadline: deadline, timer: null, tick: null};
     DEVICE[name] = d;
-    signing[name] = 'Waiting for approval';
+    signing[name] = APPROVAL_WAIT;
     renderSidebar();
     renderSession();
-    d.tick = setInterval(() => { tickLasting(name); }, 1000);
+    d.tick = setInterval(tickLasting, 1000);
     d.timer = setTimeout(() => { pollPortalDevice(name, deadline); }, 2000);
   } catch (e) {
     renderSession();
-    showReason($('error'), 'Auto-renew failed: ' + e);
+    showReason(bannerOf(name), 'Auto-renew failed: ' + e);
   } finally { STARTING.delete(name); }
 }
 async function disableLastingAutoRenew(name) {
@@ -2310,7 +2341,7 @@ async function disableLastingAutoRenew(name) {
   try {
     const {j} = await postJson('portal-device', {profile: name, disable: true});
     if (j.error) {
-      showReason($('error'), 'Auto-renew failed: ' + j.error);
+      showReason(bannerOf(name), 'Auto-renew failed: ' + j.error);
       return;
     }
     off = true;
@@ -2319,7 +2350,7 @@ async function disableLastingAutoRenew(name) {
     renderSidebar(); renderMaster();
   } catch (e) {
     renderSidebar(); renderSession();
-    showReason($('error'), (off ? 'Auto-renew turned off; the list could not be reloaded: ' : 'Auto-renew failed: ') + e, off);
+    showReason(bannerOf(name), (off ? 'Auto-renew turned off; the list could not be reloaded: ' : 'Auto-renew failed: ') + e, off);
   } finally { const b = $('lasting'); if (b && b.isConnected) b.disabled = false; }
 }
 async function onLastingClick() {
@@ -2339,7 +2370,7 @@ async function cancelLastingAutoRenew() {
   const p = current(); if (!p || !DEVICE[p.name]) return;
   clearBanners(true, p.name);
   const error = await cancelDeviceLogin(p.name);
-  if (error) showReason($('error'));
+  if (error) showReason(bannerOf(p.name));
   await finishLastingEnable(p.name, error);
 }
 // A banner shows one reason per line, {text, approval: the profile whose approval ended, reload: the next good refresh removes it}
@@ -2352,9 +2383,13 @@ function holdReasons(err, name) {  // an action starts: the banner empties; show
   err.held = [...(err.held || []), ...reasonsOf(err)].filter(r => r.approval && r.approval !== name);
   setReasons(err, []);
 }
-function showReason(err, text, reload) {  // the reason of the user's action, below those of approvals and of actions that ran beside it
+function showReason(err, text, reload, name) {  // the reason of the user's action, below those of approvals and of actions that ran beside it
+  if (err && !err.isConnected) {  // CONFIG closed during the request: the open view shows the reason, with the profile's name when it shows another one
+    err = $(configOpen ? 'cfg-error' : 'error');
+    if (name && !shows(name) && !text.startsWith(name + ': ')) text = name + ': ' + text;  // a reason that moves a second time has the name
+  }
   if (!err) return;
-  const reasons = [...(err.held || []), ...reasonsOf(err), ...(text ? [{text, reload}] : [])];
+  const reasons = [...(err.held || []), ...reasonsOf(err), ...(text ? [{text, reload, name}] : [])];
   err.held = [];
   setReasons(err, reasons.filter((r, i) => reasons.findIndex(x => x.text === r.text) === i));
   if (text) err.scrollIntoView({block: 'nearest'});
@@ -2383,7 +2418,7 @@ async function onRenewNow() {
   try {
     const {j} = await postJson('renew', {profile: name});
     if (j.error) {
-      showReason($('error'), 'Renewal failed: ' + j.error);
+      showReason(bannerOf(name), 'Renewal failed: ' + j.error);
       return;
     }
     renewed = true;
@@ -2391,7 +2426,7 @@ async function onRenewNow() {
     renderSidebar();
     renderMaster();
   } catch (e) {
-    showReason($('error'), (renewed ? 'Renewed; the list could not be reloaded: ' : 'Renewal failed: ') + e, renewed);
+    showReason(bannerOf(name), (renewed ? 'Renewed; the list could not be reloaded: ' : 'Renewal failed: ') + e, renewed);
   } finally {
     renewing.delete(name);
     const cur = current();
@@ -2400,25 +2435,37 @@ async function onRenewNow() {
     if (b && b.isConnected && !(cur && renewing.has(cur.name))) b.disabled = false;
   }
 }
-function setStatus(status, word, detail, error) {
-  const badge = $('badge'); if (!badge) return;
+function setStatus(name, status, word, detail, error) {
+  const badge = $('badge'); if (!badge || !shows(name)) return;
   badge.dataset.status = status; badge.textContent = word;
   $('detail').textContent = detail || '';
   if (error) showReason($('error'), error);
 }
 function setRealStatus(p) {
-  const badge = $('badge'); if (!badge || !p) return;
+  const badge = $('badge'); if (!badge || !p || !shows(p.name)) return;
   const st = stateOf(p, Date.now());
   badge.dataset.status = st.status; badge.textContent = st.word;
   $('detail').textContent = st.detail || '';
 }
 function showSignInBlocked(url, p) {
-  setRealStatus(p);
   renderSidebar();
+  if (!shows(p.name)) return;  // a click on the link starts the wait of the open profile
+  setRealStatus(p);
   const link = $('go-link'), row = $('go-link-row');
   if (link) link.href = url;
   if (row) row.hidden = false;
   showReason($('error'), 'The browser blocked the sign-in tab. Use "Open sign-in page" or allow pop-ups for this page.');
+}
+function waitForSignIn(p) {  // the sign-in page opened, by Sign in or by the link shown for a blocked tab
+  const methodKey = methodKeyOf(p);
+  if (methodKey === 'saml-azlogin' || methodKey === 'static-vault') { setRealStatus(p); renderSidebar(); return; }
+  const step = methodKey === 'portal-token' ? PORTAL_WAIT : SAML_WAIT;
+  clearWaits(step, p.name);
+  signInOpened[p.kind] = p.name;
+  signing[p.name] = step;
+  startSignInTimer(p.name, step);
+  setRealStatus(current());  // another profile can be open: the start route answers later than the click
+  renderSidebar();
 }
 async function signIn() {
   const p = current(); if (!p) return;
@@ -2426,65 +2473,69 @@ async function signIn() {
   const methodKey = methodKeyOf(p);
   let url = p.setup_link || '';
   if (methodKey === 'saml-passkey' && !p.setup_link_set) {
+    delete signing[p.name];  // a refused click shows no wait of an earlier one
+    clearSignInTimer(p.name);
+    setRealStatus(p);
+    renderSidebar();
     try {
       const r = await authFetch('start?profile=' + encodeURIComponent(p.name));
       const j = await readJson(r);
-      if (j.error) return setStatus('error', 'Error', '', 'Sign-in could not start: ' + j.error);
+      if (j.error) return setStatus(p.name, 'error', 'Error', '', 'Sign-in could not start: ' + j.error);
       url = j.url;
-    } catch (e) { return setStatus('error', 'Error', '', 'Sign-in could not start: ' + e); }
+    } catch (e) { return setStatus(p.name, 'error', 'Error', '', 'Sign-in could not start: ' + e); }
+    if (!profiles.some(x => x.name === p.name)) return;  // removed meanwhile
   }
-  if (!url) return setStatus('error', 'Error', '', 'No setup link is configured for this profile');
-  clearPortalWaits(p.name);
+  if (!url) return setStatus(p.name, 'error', 'Error', '', 'No setup link is configured for this profile');
+  clearWaits(PORTAL_WAIT, p.name);
   delete signing[p.name];
   clearSignInTimer(p.name);
   const target = methodKey === 'portal-token' ? 'aws-portal' : methodKey === 'saml-passkey' ? 'azure-saml' : 'aws-external';
   let win = null;
   try { win = window.open(url, target); } catch (e) { win = null; }
   if (!win) return showSignInBlocked(url, p);
-  if (methodKey === 'saml-azlogin' || methodKey === 'static-vault') { setRealStatus(p); renderSidebar(); return; }
-  const step = methodKey === 'portal-token' ? PORTAL_WAIT : 'Waiting for the bookmark on the AWS page Select a role';
-  signing[p.name] = step;
-  startSignInTimer(p.name, step);
-  setStatus('busy', 'Signing in', signing[p.name]);
-  renderSidebar();
+  waitForSignIn(p);
 }
-async function submit(route, data) {
+async function submit(route, data) {  // p.name, read again after each wait: a rename in CONFIG changes it
   const p = current(); if (!p) return;
-  const name = p.name;
   clearBanners(true);
-  clearSignInTimer(name);
-  signing[name] = route === 'saml' ? 'Assuming the role' : 'Checking the credentials';
-  setStatus('busy', 'Signing in', signing[name]);
+  clearSignInTimer(p.name);
+  delete signInOpened[p.kind];
+  if (p.kind === 'saml') clearWaits(SAML_WAIT, p.name);
+  signing[p.name] = route === 'saml' ? 'Assuming the role' : 'Checking the credentials';
+  setStatus(p.name, 'busy', 'Signing in', signing[p.name]);
   renderSidebar();
   const go = $('go'); if (go) go.disabled = true;
   let signedIn = false;
   try {
-    const {j} = await postJson(route, {profile: name, ...data});
+    const {j} = await postJson(route, {profile: p.name, ...data});
     if (j.error) {
-      delete signing[name];
-      if (route === 'portal') clearPortalWaits(name);
-      setStatus('error', 'Error', '', 'Sign-in failed: ' + j.error);
+      delete signing[p.name];
+      if (route === 'portal') clearWaits(PORTAL_WAIT, p.name);
+      setStatus(p.name, 'error', 'Error', '', 'Sign-in failed: ' + j.error);
       renderSidebar();
     } else {
-      delete signing[name];
-      if (route === 'portal') clearPortalWaits(name);
+      delete signing[p.name];
+      if (route === 'portal') clearWaits(PORTAL_WAIT, p.name);
       pasteDraft = '';
       const paste = $('paste'); if (paste) paste.value = '';
       signedIn = true;
-      acceptRow(j.profile, {expires: j.expires, expires_estimated: !!j.expires_estimated, issued: new Date().toISOString(),
+      acceptRow(p.name, {expires: j.expires, expires_estimated: !!j.expires_estimated, issued: new Date().toISOString(),
         renews_at: p.auto_renew ? new Date(new Date(j.expires) - RENEW_AHEAD_MS) : null, ...(j.token && {token: true})});  // without a token in the answer the bridge keeps the stored one
-      await loadProfiles();
-      if (j.profile && profiles.some(x => x.name === j.profile)) selected = j.profile;
+      const cfg = $('cfg-error'), late = cfg ? [cfg, $('cfg-add-error')].flatMap(reasonsOf).filter(r => r.name !== undefined) : [];  // the answer closes CONFIG: the reasons of its actions go to the open view; the name of a refused Add can be empty
+      if (profiles.some(x => x.name === p.name) && !shows(p.name)) { clearBanners(); selected = p.name; }  // the reason and the link of another profile do not move to this one
       configOpen = false; setHash('');
       if (currentView !== 'aws') goView('aws', {replace: true});
       else renderAll();
+      late.forEach(r => showReason(cfg, r.text, r.reload, r.name));
+      await loadProfiles();  // after the view opened: a rename that waited for this answer moves the open view
+      renderOpenView();
     }
   } catch (e) {
-    delete signing[name];
-    if (route === 'portal') clearPortalWaits(name);
+    delete signing[p.name];
+    if (route === 'portal') clearWaits(PORTAL_WAIT, p.name);
     renderSidebar();  // before the reason scrolls into view: the row can change the list's height
-    if (signedIn) { renderSession(); showReason($('error'), 'Signed in; the list could not be reloaded: ' + e, true); }
-    else setStatus('error', 'Error', '', 'Sign-in failed: ' + e);
+    if (signedIn) { renderSession(); showReason(bannerOf(p.name), 'Signed in; the list could not be reloaded: ' + e, true); }
+    else setStatus(p.name, 'error', 'Error', '', 'Sign-in failed: ' + e);
   }
   finally { const b = $('go'); if (b) b.disabled = false; }
 }
@@ -2499,11 +2550,12 @@ function normStartUrl(u) {
   }
 }
 function portalProfile(account, start_url) {
+  if (openerGone('portal')) return null;
   const ps = grouped().filter(p => p.kind === 'portal'), cur = current();
   const ns = normStartUrl(start_url);
   const acc = account == null ? '' : String(account).trim();
   const matched = p => !!p.start_url && !!ns && normStartUrl(p.start_url) === ns;
-  const isWaiting = p => signing[p.name] === PORTAL_WAIT;
+  const isWaiting = p => p.name === signInOpened.portal;
   let p = null;
   if (acc) {
     const withAcc = ps.filter(x => String(x.account) === acc);
@@ -2524,11 +2576,18 @@ function portalProfile(account, start_url) {
   if (p && (selected !== p.name || configOpen)) { clearBanners(); selected = p.name; configOpen = false; setHash(''); renderAll(); }
   return p;
 }
+function refuseAnswer(msg) {
+  const err = $(configOpen ? 'cfg-error' : 'error');
+  holdReasons(err);
+  showReason(err, msg);
+  alert(msg);
+}
 addEventListener('message', async e => {
   if (AWS_SAML_ORIGIN.test(e.origin) && e.data && e.data.saml) {
-    let p = current();
-    if (!p || p.kind !== 'saml') p = grouped().find(x => x.kind === 'saml');
-    if (p) {
+    const ps = grouped().filter(x => x.kind === 'saml');
+    const p = ps.find(x => x.name === signInOpened.saml) || ps.find(x => x.name === selected) || ps[0];
+    if (openerGone('saml')) refuseAnswer('The profile that opened this sign-in is no longer in the list. Select a profile in the AWS bridge view of the Authentication tab and click Sign in.');
+    else if (p) {
       if (selected !== p.name || configOpen) { clearBanners(); selected = p.name; configOpen = false; setHash(''); renderAll(); }
       act(submit('saml', {saml: e.data.saml}));
     }
@@ -2536,12 +2595,7 @@ addEventListener('message', async e => {
   if (AWS_PORTAL_ORIGIN.test(e.origin) && e.data && e.data.portal) {
     const p = portalProfile(e.data.portal.account_id, e.data.portal.start_url);
     if (p) act(submit('portal', {payload: e.data.portal}));
-    else {
-      const msg = 'No access portal profile matched this bookmarklet; select the profile in the AWS bridge view of the Authentication tab and click its bookmarklet again. A profile without a group gets its group in CONFIG first.';
-      holdReasons($('error'));
-      showReason($('error'), msg);
-      alert(msg);
-    }
+    else refuseAnswer('No access portal profile matched this bookmarklet; select the profile in the AWS bridge view of the Authentication tab and click its bookmarklet again. A profile without a group gets its group in CONFIG first.');
   }
   const view = ['saml', 'oauth'].find(v => RELAY[v].tab && e.source === RELAY[v].tab);
   if (!view || !e.data || typeof e.data.answer !== 'string') return;
@@ -2676,6 +2730,7 @@ async function onClick(e) {
   if (secretIco) { e.preventDefault(); e.stopPropagation(); await copyCachedIcon(secretIco); return; }
   const chip = e.target.closest('#bm,#pbm,#saml-bm,#oauth-bm');
   if (chip) { e.preventDefault(); return; }
+  if (e.target.closest('#go-link') && current()) { holdReasons($('error')); waitForSignIn(current()); return; }  // the link itself opens the page
   const openBridge = e.target.closest('[data-open-bridge]');
   if (openBridge) { goView(openBridge.dataset.openBridge); return; }
   const bridgeRow = e.target.closest('[data-bridge-nav]');
@@ -2847,7 +2902,7 @@ const RELAY_UNREADABLE = 'This address is not complete, or its server name is wr
 const RELAY_NO_ANSWER = 'The command does not answer. It may have ended.';
 const RELAY_BLOCKED = 'The browser blocked the new tab. Allow pop-ups for this page and click Sign in again.';
 function newRelayState() {
-  return {state: {}, refusal: '', busy: false, polling: false, known: '', seen: false, hold: null, ended: false, replies: 0, tab: null, tabAddress: ''};
+  return {state: {}, refusal: '', busy: false, polling: false, known: '', seen: false, hold: null, ended: false, replies: 0, tab: null, tabAddress: '', wait: 0};
 }
 const RELAY = {saml: newRelayState(), oauth: newRelayState()};
 const RELAY_BM_HREF = "javascript:(()=>{const f=n=>document.querySelector('[name='+n+']')?.value||'';const s=f('SAMLResponse');" +
@@ -2916,6 +2971,7 @@ function relaySummary(v) {
   if (s.result) return s.result;
   const name = s.name ? s.name + ' ' : '';
   if (s.status === 'delivered') return name ? name + 'delivered' : 'Answer delivered';
+  if (s.status === 'ready' && RELAY[v].wait) return name ? name + 'waits for the sign-in' : 'Waiting for the sign-in';
   if (s.status === 'ready') return name ? name + 'ready' : 'Ready to sign in';
   if (s.status === 'terminal') return name ? name + 'takes its code in the terminal' : 'Code in the terminal';
   return name ? name + 'waiting' : 'Waiting for a sign-in address';
@@ -2928,7 +2984,7 @@ function updateChooser() {
 function relayDelivered(s, refusal) {
   return !!(s && s.status === 'delivered' && !(s.result || '') && !refusal);
 }
-function relayStatusText(s, refusal, ended) {
+function relayStatusText(s, refusal, ended, waiting) {
   s = s || {};
   const result = s.result || '';
   if (relayDelivered(s, refusal)) {
@@ -2942,18 +2998,27 @@ function relayStatusText(s, refusal, ended) {
   let host;
   try { host = new URL(address).host; } catch (e) { return RELAY_UNREADABLE; }
   if (s.status === 'terminal') return `This sign-in does not return to the lab. Sign in at ${host}, copy the code it shows and paste it in the terminal.`;
+  if (waiting) return `Waiting for the sign-in at ${host}. Then send the answer as described below. Keep this page open.`;
   return `Ready. Sign in at ${host}, then send the answer as described below. Keep this page open.`;
+}
+function relaySetWait(v, on) {  // the status only: the command keeps its own wait
+  const R = RELAY[v];
+  clearTimeout(R.wait);
+  R.wait = on ? setTimeout(() => relaySetWait(v, false), SIGNIN_ABANDON_MS) : 0;
+  relayDraw(v);
+  updateChooser();
 }
 function relayDraw(v) {
   const R = RELAY[v], s = R.state || {};
   const line = $(v + '-status'), span = $(v + '-status-text');
   if (!line || !span) return;
-  const text = relayStatusText(s, R.refusal, R.ended);
+  const text = relayStatusText(s, R.refusal, R.ended, R.wait);
   const old = span.textContent;
   if (text !== old) text.startsWith(old) ? span.append(text.slice(old.length)) : span.textContent = text;
   const delivered = relayDelivered(s, R.refusal);
   line.classList.toggle('is-error', !!(s.result || (R.refusal && !delivered)));
   line.classList.toggle('is-ok', delivered);
+  line.classList.toggle('is-busy', !!R.wait && !R.refusal);
   const mark = $(v + '-delivered'); if (mark) mark.hidden = !delivered;
   for (const id of [v + '-sign-in', v + '-deliver', v + '-reset']) {
     const b = $(id); if (b) b.disabled = R.busy;
@@ -2981,6 +3046,7 @@ function relayRender(v, s) {
     if (answer) answer.value = '';
     R.known = ''; R.refusal = '';
   }
+  if (s.status !== 'ready' || s.address !== R.known || s.token !== R.state.token) { clearTimeout(R.wait); R.wait = 0; }
   if (s.address !== R.known || s.status !== (R.state && R.state.status)) R.refusal = '';
   if (s.address !== R.known) {
     if (field && (!field.value.trim() || field.value === R.known)) field.value = s.address || '';
@@ -3024,6 +3090,7 @@ async function relayAction(v, action) {
   const R = RELAY[v];
   if (!R) return;
   if (action === 'sign-in') {
+    relaySetWait(v, false);  // a refused or blocked click shows no wait of an earlier one
     const field = $(v + '-address'), text = field ? field.value : '';
     let ok = true;
     try { new URL(text.replace(/\s/g, '')); } catch (e) { ok = false; }
@@ -3036,6 +3103,7 @@ async function relayAction(v, action) {
     if (opened) {
       try { opened.location = url; } catch (e) {}
       R.tab = opened; R.tabAddress = url;
+      if (taken.status === 'ready') relaySetWait(v, true);
     } else { R.refusal = RELAY_BLOCKED; relayDraw(v); }
     return;
   }

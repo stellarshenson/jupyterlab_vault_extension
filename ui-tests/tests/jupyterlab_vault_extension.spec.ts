@@ -1,4 +1,4 @@
-import { expect, test } from '@jupyterlab/galata';
+import { expect, test } from './galata';
 import * as fs from 'fs';
 import * as path from 'path';
 

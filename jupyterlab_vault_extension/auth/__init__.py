@@ -120,24 +120,13 @@ def load_helper(path):
         return module
 
 
-_CALLER_LOCK = threading.RLock()  # all threads share os.environ; vault calls may nest
-
-
 @contextlib.contextmanager
 def caller_env(prefix, name):
-    """Show '<prefix> · <name>' as the vault caller for one call; keep a stated caller and restore the old value."""
-    with _CALLER_LOCK:
-        from .. import cli as _cli, env as _env
-        previous = os.environ.get("JUPYTERLAB_PASSKEY_CALLER")
-        stated = _env.get("CALLER") or ""
-        if not any(c.isprintable() and not c.isspace() for c in stated):
-            label = f"{prefix} · "
-            os.environ["JUPYTERLAB_PASSKEY_CALLER"] = (
-                label + str(name)[: _cli.CALLER_MAX - len(label)])
-        try:
-            yield
-        finally:
-            if previous is None:
-                os.environ.pop("JUPYTERLAB_PASSKEY_CALLER", None)
-            else:
-                os.environ["JUPYTERLAB_PASSKEY_CALLER"] = previous
+    """Show '<prefix> · <name>' as the vault caller of this thread for one call; an outer block keeps its name."""
+    from .. import cli as _cli
+    label = f"{prefix} · "
+    outer = _cli.CALLER.set(_cli.CALLER.get() or label + str(name)[: _cli.CALLER_MAX - len(label)])
+    try:
+        yield
+    finally:
+        _cli.CALLER.reset(outer)

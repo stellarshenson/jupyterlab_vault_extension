@@ -138,6 +138,57 @@ async def test_relay_start_view_and_mode_errors_are_400(jp_fetch):
     assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
 
 
+async def test_relay_start_uses_chosen_token_and_refuses_bad_ones(jp_fetch):
+    chosen = "R1" * 16
+    for bad in ("short", "k" * 31, "k" * 129, "k" * 31 + "!", "k" * 31 + "."):
+        code, data, _ = await fails(jp_fetch, "relay-start", {
+            "view": "oauth", "mode": "run-any", "name": "", "address": "", "token": bad})
+        assert code == 400 and data["error"]
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
+    state = await post_json(jp_fetch, "relay-start", {
+        "view": "oauth", "mode": "run-any", "name": "", "address": "", "token": chosen})
+    assert state["active"] is True and state["token"] == chosen
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["token"] == chosen
+    await post_json(jp_fetch, "relay-stop", {"view": "oauth"},
+                    headers={"X-Auth-Relay-Token": chosen})
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
+
+
+async def test_relay_stop_and_start_orders_leave_the_view_inactive(jp_fetch):
+    token = "R2" * 16
+    stopped = await post_json(jp_fetch, "relay-stop", {"view": "oauth"},
+                              headers={"X-Auth-Relay-Token": token})
+    assert stopped["active"] is False
+    code, data, _ = await fails(jp_fetch, "relay-start", {
+        "view": "oauth", "mode": "run-any", "name": "", "address": "", "token": token})
+    assert code == 400 and data["error"]
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
+
+    token = "R3" * 16
+    state = await post_json(jp_fetch, "relay-start", {
+        "view": "oauth", "mode": "run-any", "name": "", "address": "", "token": token})
+    assert state["active"] is True and state["token"] == token
+    stopped = await post_json(jp_fetch, "relay-stop", {"view": "oauth"},
+                              headers={"X-Auth-Relay-Token": token})
+    assert stopped["active"] is False
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
+
+
+async def test_relay_stop_wrong_token_on_active_session_changes_nothing(jp_fetch):
+    token, other = "R4" * 16, "R5" * 16
+    await post_json(jp_fetch, "relay-start", {
+        "view": "oauth", "mode": "run-any", "name": "", "address": "", "token": token})
+    for bad in (other, "wrong", ""):
+        code, data, _ = await fails(jp_fetch, "relay-stop", {"view": "oauth"},
+                                    headers={"X-Auth-Relay-Token": bad})
+        assert code == 403 and data["error"] == "This page belongs to an earlier command. Open the page of this one."
+    state = await get_json(jp_fetch, "relay-state", params={"view": "oauth"})
+    assert state["active"] is True and state["token"]
+    await post_json(jp_fetch, "relay-stop", {"view": "oauth"},
+                    headers={"X-Auth-Relay-Token": state["token"]})
+    assert (await get_json(jp_fetch, "relay-state", params={"view": "oauth"}))["active"] is False
+
+
 # ---- answers and waiting ----
 
 async def test_relay_saml_answer_refusal_leaves_waiting_and_delivers(jp_fetch):
@@ -247,7 +298,7 @@ async def test_relay_wait_timeout_stop_and_missing_session(jp_fetch):
                                 headers={"X-Auth-Relay-Token": token})
     assert code == 404 and data["error"] == "no active sign-in in this view"
     again = await post_json(jp_fetch, "relay-stop", {"view": "oauth"},
-                            headers={"X-Auth-Relay-Token": "stale"})
+                            headers={"X-Auth-Relay-Token": "stale" * 7})
     assert again["active"] is False
     await start(jp_fetch, "oauth", mode="run-any", name="")
     code, _, _ = await fails(jp_fetch, "relay-start", {"view": "oauth", "mode": "run-any", "name": ""})
@@ -262,9 +313,11 @@ async def test_relay_views_share_the_same_engine_functions(jp_fetch, monkeypatch
     original_answer = relay.engine.answer
     original_state = relay.engine.state
 
-    def spy_start(kind, mode="", name="", address=""):
+    def spy_start(kind, mode="", name="", address="", token=None):
         calls.append(("start", kind, mode))
-        return original_start(kind, mode, name, address)
+        if token is None:
+            return original_start(kind, mode, name, address)
+        return original_start(kind, mode, name, address, token=token)
 
     def spy_answer(view, text, token=None):
         calls.append(("answer", view))

@@ -98,7 +98,7 @@ def reset_bridge_module():
     from jupyterlab_vault_extension.auth import bridge
 
     for cache in (bridge.TOKENS, bridge.SESSIONS, bridge.STATIC_KEYS, bridge.RENEWAL,
-                  bridge.ASKED, bridge.PENDING, bridge.COUNTED):
+                  bridge.ASKED, bridge.WAITING, bridge.PENDING, bridge.COUNTED):
         cache.clear()
     if bridge._LOG is not None:
         for handler in list(bridge._LOG.handlers):
@@ -108,12 +108,35 @@ def reset_bridge_module():
     bridge._select_state_location()
 
 
+def key_ring():
+    """A stand-in for keyctl() of the session helper: the user keys of @u in memory, each with its name as its id."""
+    keys = {}
+
+    def keyctl(*args, data=None):
+        call, *rest = args
+        if call == "padd":
+            keys[rest[1]] = data
+            return rest[1] + "\n"
+        if call == "search":
+            return rest[2] + "\n" if rest[2] in keys else None
+        if call == "pipe":
+            return keys.get(rest[0])
+        if call == "unlink":
+            return keys.pop(rest[0], None) and ""
+        return ""
+
+    return keyctl
+
+
 @pytest.fixture(autouse=True)
 def auth_env(_temporary_home, monkeypatch):
     """A fresh bridge state, caches and log redirection under this test's temporary HOME."""
     for name in ("AWS_LOGIN_BRIDGE_DATA_DIR", "AWS_LOGIN_BRIDGE_LOG_DIR", "AWS_LOGIN_BRIDGE_CACHE_FILE"):
         monkeypatch.delenv(name, raising=False)
     reset_bridge_module()
+    from jupyterlab_vault_extension.auth import bridge
+
+    monkeypatch.setattr(bridge.helper, "keyctl", key_ring())  # no test reaches the key ring of the user
     yield
     handlers = sys.modules.get("jupyterlab_vault_extension.auth.handlers")
     if handlers is not None:
@@ -179,13 +202,6 @@ def auth_vault(vault_env, monkeypatch):
         except client.VaultClientError:
             return False
 
-    def rename_entry(old, new):
-        try:
-            Vault().rename(old, new)
-        except client.VaultClientError:
-            pass
-
     monkeypatch.setattr(bridge.az, "write_vault_entries", write_entries)
     monkeypatch.setattr(bridge, "_delete_vault_entry", delete_entry)
-    monkeypatch.setattr(bridge, "_rename_vault_entry", rename_entry)
     yield svc

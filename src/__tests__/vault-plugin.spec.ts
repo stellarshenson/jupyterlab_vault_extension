@@ -1157,6 +1157,112 @@ describe('a vault notification nothing waits for', () => {
     expect(mockNotices).toEqual([]);
   });
 
+  describe('a wait that ends between two polls', () => {
+    /** The status reads answer `status` with the server's clock `ahead` ms ahead. */
+    async function started(status = vaultStatus(), ahead = 0): Promise<void> {
+      jest.setSystemTime(SERVER_NOW * 1000 - ahead);
+      const starting = activate();
+      mockApi.status.mockImplementation(async () => ({
+        ...status,
+        now: (Date.now() + ahead) / 1000
+      }));
+      await starting;
+      await settled();
+    }
+
+    it.each([
+      ['equal to', 0],
+      ['10 min ahead of', 10 * 60_000],
+      ['10 min behind', -10 * 60_000]
+    ])(
+      'removes the notification at its end with the server clock %s the browser clock',
+      async (_name, ahead) => {
+        await started(vaultStatus(), ahead);
+        // Shown 5 s after its raise: it ends at 95 s, between the polls at 90 and 105 s.
+        const n = notice({
+          command: UNLOCK,
+          seconds: 100,
+          raised: SERVER_NOW - 5
+        });
+        await jest.advanceTimersByTimeAsync(94_999);
+        expect(mockNotices).toEqual([n]);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(mockNotices).toEqual([]);
+      }
+    );
+
+    it('keeps one with time left, and removes it at its own end', async () => {
+      await started();
+      notice({ command: UNLOCK, seconds: 95, raised: SERVER_NOW });
+      const later = notice({
+        command: UNLOCK,
+        seconds: 100,
+        raised: SERVER_NOW
+      });
+      await jest.advanceTimersByTimeAsync(95_000);
+      expect(mockNotices).toEqual([later]);
+      await jest.advanceTimersByTimeAsync(4_999);
+      expect(mockNotices).toEqual([later]);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(mockNotices).toEqual([]);
+    });
+
+    it('reads no more after the last one went', async () => {
+      // No vault: only a notification keeps the poll.
+      await started(NEW_VAULT());
+      notice({ command: SETUP_COMMAND, seconds: 20, raised: SERVER_NOW });
+      await jest.advanceTimersByTimeAsync(20_000);
+      expect(mockNotices).toEqual([]);
+      // At the start, at 15 s and at the end.
+      expect(mockApi.status).toHaveBeenCalledTimes(3);
+      await jest.advanceTimersByTimeAsync(3 * REFRESH_MS);
+      expect(mockApi.status).toHaveBeenCalledTimes(3);
+    });
+
+    it('reads once a second at most while the server clock is a fraction behind', async () => {
+      await started();
+      const n = notice({ command: UNLOCK, seconds: 20, raised: SERVER_NOW });
+      await jest.advanceTimersByTimeAsync(19_000);
+      const reads = mockApi.status.mock.calls.length;
+      mockApi.status.mockImplementation(async () => ({
+        ...vaultStatus(),
+        now: SERVER_NOW + 19.99
+      }));
+      await jest.advanceTimersByTimeAsync(3_000);
+      expect(mockNotices).toEqual([n]);
+      expect(mockApi.status.mock.calls.length - reads).toBeLessThanOrEqual(3);
+    });
+
+    it('leaves the next read to the poll when the read at the end fails', async () => {
+      await started();
+      const n = notice({ command: UNLOCK, seconds: 20, raised: SERVER_NOW });
+      await jest.advanceTimersByTimeAsync(19_000);
+      const reads = mockApi.status.mock.calls.length;
+      mockApi.status.mockRejectedValue(new Error('offline'));
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(mockNotices).toEqual([n]);
+      expect(mockApi.status).toHaveBeenCalledTimes(reads + 1);
+    });
+
+    it('reads nothing at the end in a hidden tab', async () => {
+      await started();
+      const n = notice({ command: UNLOCK, seconds: 20, raised: SERVER_NOW });
+      await jest.advanceTimersByTimeAsync(19_000);
+      const reads = mockApi.status.mock.calls.length;
+      Object.defineProperty(document, 'hidden', {
+        value: true,
+        configurable: true
+      });
+      try {
+        await jest.advanceTimersByTimeAsync(2_000);
+        expect(mockApi.status).toHaveBeenCalledTimes(reads);
+        expect(mockNotices).toEqual([n]);
+      } finally {
+        delete (document as any).hidden;
+      }
+    });
+  });
+
   // The notifications extension fetches the pending ones before this plugin starts,
   // as when a tab opens or reloads while a CLI waits. activate() sets the API double
   // at once and reads only after its lazy imports, so a change to it right after the

@@ -3,8 +3,10 @@
 import json
 import stat
 import threading
+import time
 import types
 import urllib.error
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -779,6 +781,841 @@ async def test_rename_and_remove_routes_update_config_and_state(jp_fetch):
     assert await get_json(jp_fetch, "profiles") == []
     candidates = await get_json(jp_fetch, "config-candidates")
     assert [c["name"] for c in candidates["profiles"]] == ["static-two"]
+
+
+@pytest.mark.parametrize("answer", ["saml", "portal", "device", "renew", "renew-now"])
+def test_rename_waits_for_an_answer_that_is_being_checked(auth_vault, monkeypatch, answer):
+    """DEF-AUTHUI-179-RENAME-ANSWER: the answer is stored first, then everything moves to the new name."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    old, cached = "work", bridge.SESSIONS if answer == "saml" else bridge.TOKENS
+    write_config(profile_sections(saml_section(old) if answer == "saml" else portal_section(old),
+                                  static_section("other")))
+    write_state({old: {"token": answer != "saml", "auto_renew": True, "cache_token": True, "expires": iso(60),
+                       "sso_region": "eu-north-1", "start_url": START_URL},
+                 "other": {"added": True, "method": "static-vault"}})
+    auth_vault.add(f"aws-sso-token/{old}", {"password": "TOKEN", "notes": {"sso_region": "eu-north-1"}})
+    creds = patch_portal_credentials(monkeypatch)
+    renames, finished_early = [], []
+
+    def hold(*args):  # the answer is open here: the network has not answered
+        if not renames:
+            for name, new, wait in ((old, "work-two", 1), ("other", "other-two", 30)):
+                renames.append(threading.Thread(target=bridge.rename, args=(name, new), daemon=True))
+                renames[-1].start()
+                renames[-1].join(wait)
+            finished_early.extend(not thread.is_alive() for thread in renames)
+        return dict(creds)
+
+    if answer == "saml":
+        monkeypatch.setattr(bridge.az, "parse_role", lambda saml, want: ("role", "principal"))
+        monkeypatch.setattr(bridge.az, "assume_role", hold)
+    else:
+        monkeypatch.setattr(bridge.helper, "role_credentials", hold)
+
+    if answer == "saml":
+        bridge.login(old, "SAMLResponse-X")
+    elif answer == "portal":
+        bridge.portal_login(old, {"token": "TOKEN", "sso_region": "eu-north-1", "start_url": START_URL})
+    elif answer == "device":
+        patch_device_login(monkeypatch)
+        bridge.portal_device_start(old)
+        assert bridge.portal_device_status(old)["status"] == "done"
+    elif answer == "renew":  # as the 60 s loop calls it
+        bridge.renew(old, bridge.read_state()[old])
+    else:
+        bridge.renew_now(old)
+    for thread in renames:
+        thread.join(30)
+
+    state = bridge.read_state()
+    vault_names = {e["name"] for e in auth_vault.list_entries()}
+    assert {"early": finished_early, "state": set(state), "old in vault": {n for n in vault_names if n.endswith("/" + old)},
+            "old in cache": old in cached} == {
+        "early": [False, True], "state": {"work-two", "other-two"}, "old in vault": set(), "old in cache": False}
+    assert state["work-two"]["expires"] == creds["Expiration"]
+    assert {"aws-session/work-two", "aws-session-token/work-two", "aws-sso-token/work-two"} <= vault_names
+    bridge.fill_cache("work-two")
+    assert "work-two" in cached
+    assert bridge.rename("work-two", old)["name"] == old
+
+
+def test_a_request_that_waited_for_the_rename_is_refused_under_the_old_name(auth_vault, monkeypatch):
+    """DEF-AUTHUI-179-RENAME-ANSWER: the name is checked after the wait, before any unlock request."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    portal_config_and_state("portal")
+    last = bridge.read_state()["portal"]
+    unlocks, errors = [], []
+    monkeypatch.setattr(bridge, "_unlock_vault", lambda profile: unlocks.append(profile))
+    write_section = bridge._rename_config_section
+
+    def renew_now():
+        try:
+            bridge.renew_now("portal")
+        except ValueError as e:
+            errors.append(str(e))
+
+    waiting = threading.Thread(target=renew_now, daemon=True)
+
+    def hold(*args):
+        auth_vault.lock()  # the rename has read the vault, which holds no entry of the profile
+        waiting.start()
+        waiting.join(1)
+        assert waiting.is_alive()
+        write_section(*args)
+
+    monkeypatch.setattr(bridge, "_rename_config_section", hold)
+    bridge.rename("portal", "renamed")
+    waiting.join(30)
+    assert errors == ["profile 'portal' is not a bridge profile"]
+    with pytest.raises(SystemExit, match="profile 'portal' not found"):
+        bridge.renew("portal", last)
+    assert unlocks == [] and bridge.RENEWAL == {} and set(bridge.read_state()) == {"renamed"}
+
+
+def in_thread(call, *args):
+    """Run call in a thread; the thread and the list that gets its result or its error text."""
+    ended = []
+
+    def run():
+        try:
+            ended.append(call(*args))
+        except (Exception, SystemExit) as e:
+            ended.append(str(e))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, ended
+
+
+@pytest.fixture(params=["tick", "renew-now", "device"])
+def waiting_renewal(request, auth_vault, monkeypatch):
+    """A renewal of the profile work that waits for the owner to unlock the vault, started in each of the three ways."""
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault
+
+    portal_config_and_state("work", cache_token=True, expires=iso(60))
+    auth_vault.add("aws-sso-token/work", {"password": "TOKEN", "notes": {"sso_region": "eu-north-1"}})
+    bridge.cache_token("work", "TOKEN", "eu-north-1")
+    creds = patch_portal_credentials(monkeypatch)
+    stored, unlocks, asked, owner = [], [], threading.Event(), threading.Event()
+
+    def unlock(vault):
+        if auth_vault.status()["unlocked"]:  # as the client: an open vault answers at once
+            return
+        unlocks.append(vault)
+        asked.set()
+        owner.wait(60)
+        auth_vault.unlock_recovery(PASS)
+
+    def store(profile, text):
+        stored.append(profile)
+        auth_vault.lock()  # the device sign-in has written its answer; the renewal after it finds a locked vault
+
+    monkeypatch.setattr(Vault, "unlock", unlock)
+    monkeypatch.setattr(bridge.helper, "store", store)
+    if request.param == "device":
+        patch_device_login(monkeypatch)
+        bridge.portal_device_start("work")
+    else:
+        auth_vault.lock()
+    thread, ended = in_thread(*{"tick": (bridge.renew_tick,), "renew-now": (bridge.renew_now, "work"),
+                                "device": (bridge.portal_device_status, "work")}[request.param])
+    assert asked.wait(30)
+
+    def finish():
+        owner.set()
+        thread.join(30)
+        assert not thread.is_alive()
+        return ended
+
+    yield types.SimpleNamespace(creds=creds, stored=stored, unlocks=unlocks, finish=finish)
+    owner.set()
+    thread.join(30)
+
+
+def test_no_request_waits_while_a_renewal_waits_for_the_unlock(waiting_renewal, monkeypatch):
+    """DEF-AUTHUI-182-RENEW-WAIT: renew now and a refused portal answer end, and no second unlock request is sent."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    def refuse(*args):
+        raise urllib.error.HTTPError(START_URL, 500, "refused", {}, None)
+
+    answers = []
+    with monkeypatch.context() as portal:
+        portal.setattr(bridge.helper, "role_credentials", refuse)
+        for call_it in ((bridge.renew_now, "work"),
+                        (bridge.portal_login, "work", {"token": "BAD", "sso_region": "eu-north-1"})):
+            thread, ended = in_thread(*call_it)
+            thread.join(10)
+            answers += ended or ["waits"]
+    assert "HTTP 500" in answers[0] and "refused the portal session (HTTP 500)" in answers[1], answers
+    expires = waiting_renewal.creds["Expiration"]
+    for _ in range(2):  # the first one gives the profile a new expiry, for which no unlock request was sent
+        thread, ended = in_thread(bridge.renew_now, "work")
+        thread.join(10)
+        assert ended == [{"profile": "work", "expires": expires}]
+    assert len(waiting_renewal.unlocks) == 1
+
+    waiting_renewal.finish()
+    assert len(waiting_renewal.unlocks) == 1
+    assert bridge.RENEWAL == {} and bridge.ASKED == {}
+    assert bridge.read_state()["work"]["expires"] == expires
+
+
+def test_a_renewal_writes_nothing_for_a_profile_removed_during_the_unlock_wait(waiting_renewal, auth_vault):
+    """DEF-AUTHUI-182-RENEW-WAIT: a removal ends during the wait, and the renewal then stops."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    waiting_renewal.stored.clear()
+    log_start = len(open(bridge._log_path()).read())
+    thread, ended = in_thread(bridge.remove, "work")
+    thread.join(10)
+    assert ended, "the request waits for the unlock"
+    state = bridge.read_state()
+    assert set(state) == {"work"}
+
+    waiting_renewal.finish()
+    assert auth_vault.status()["unlocked"]
+    assert bridge.read_state() == state
+    assert bridge.RENEWAL == {} and bridge.ASKED == {} and "work" not in bridge.TOKENS
+    assert "work" not in read_json(bridge._cache_file()) and waiting_renewal.stored == []
+    log_text = open(bridge._log_path()).read()[log_start:]
+    assert "failed" not in log_text and "renewed work" not in log_text
+    assert not Path(bridge._usage_file()).exists()
+
+
+@pytest.mark.parametrize("action", ["remove other", "remove", "unlock in remove", "cancel", "disable", "start", "none"])
+def test_a_device_approval_waits_for_the_unlock_without_the_lock_of_the_state(auth_vault, monkeypatch, action):
+    """A request during the wait ends at once, and one that ends the approval keeps its effect."""
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault
+
+    portal_config_and_state("work")
+    with open(home_dir() / ".aws" / "config", "a") as f:
+        f.write("\n" + profile_sections(portal_section("other")))
+    bridge.helper.note_state("other", added=True)
+    patch_portal_credentials(monkeypatch)
+    patch_device_login(monkeypatch)
+    asked, owner = threading.Event(), threading.Event()
+
+    def unlock(vault):
+        asked.set()
+        owner.wait(60)
+        auth_vault.unlock_recovery(PASS)
+
+    monkeypatch.setattr(Vault, "unlock", unlock)
+    bridge.portal_device_start("work")
+    auth_vault.lock()
+    approval, ended = in_thread(bridge.portal_device_status, "work")
+    assert asked.wait(30)
+    if action == "unlock in remove":  # the approval ends after the removal has written the state
+        uncache = bridge.uncache_profile
+
+        def unlock_first(profile):
+            owner.set()
+            approval.join(30)
+            uncache(profile)
+
+        monkeypatch.setattr(bridge, "uncache_profile", unlock_first)
+    early = [{}]
+    if action != "none":
+        thread, answered = in_thread(*{"remove other": (bridge.remove, "other"), "remove": (bridge.remove, "work"),
+                                       "unlock in remove": (bridge.remove, "work"),
+                                       "cancel": (bridge.portal_device_cancel, "work"),
+                                       "start": (bridge.portal_device_start, "work"),
+                                       "disable": (bridge.portal_device_disable, "work")}[action])
+        thread.join(10)
+        early = list(answered)
+    owner.set()
+    approval.join(30)
+    assert len(early) == 1 and isinstance(early[0], dict), "the request waits for the unlock"
+    state, stored = bridge.read_state(), {e["name"] for e in auth_vault.list_entries()}
+    if action in ("remove other", "none"):
+        assert ended[0]["status"] == "done" and state["work"]["refresh_token"] is True
+        assert "aws-sso-refresh/work" in stored
+        assert state["other"] == ({"excluded": True} if action == "remove other" else {"added": True})
+    else:
+        assert ended == ["Auto-renew was cancelled or started again, or the profile was removed, "
+                         "before the vault was unlocked"]
+        assert stored == set() and not state["work"].get("refresh_token")
+        assert (state["work"] == {"excluded": True}) == (action in ("remove", "unlock in remove"))
+        assert ("work" in bridge.PENDING) == (action == "start")
+
+
+def test_no_vault_call_waits_for_the_unlock_wait_of_another_profile(auth_vault, monkeypatch, capsys):
+    """DEF-AUTHUI-185-CALLER-LOCK: each call ends at its own limit, and one notification serves them all."""
+    from jupyterlab_vault_extension import cli
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault, client
+
+    for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
+        monkeypatch.delenv(name, raising=False)
+    portal_config_and_state("work", expires=iso(60))
+    with open(home_dir() / ".aws" / "config", "a") as f:
+        f.write("\n" + profile_sections(portal_section("other")))
+    bridge.helper.note_state("other", added=True, sso_region="eu-north-1")
+    auth_vault.add("aws-sso-token/work", {"password": "TOKEN", "notes": {"sso_region": "eu-north-1"}})
+    creds = patch_portal_credentials(monkeypatch)
+    patch_device_login(monkeypatch)
+    raised, asked = [], threading.Event()
+    monkeypatch.setattr(cli, "_trigger", lambda *a, **k: raised.append(cli._caller()) or asked.set())
+    monkeypatch.setattr(client, "WAIT_POLL", 0.01)
+    monkeypatch.setattr(Vault.__init__, "__defaults__", (0.1,))  # the 120 s of the other calls, not of the renewal
+    bridge.portal_device_start("other")
+    auth_vault.lock()
+    renewal, renewed = in_thread(bridge.renew_now, "work")
+    assert asked.wait(30)
+    answers = []
+    for call_it in ((bridge.portal_device_status, "other"), (bridge.vault_token, "other"),
+                    (bridge.portal_device_disable, "other")):
+        thread, ended = in_thread(*call_it)
+        thread.join(10)
+        answers += ended or ["waits"]
+    assert answers == [client.LOCKED, client.LOCKED,
+                       {"profile": "other", "refresh_token": False, "disabled": True}]
+    assert renewal.is_alive() and raised == ["aws · work"]
+
+    auth_vault.unlock_recovery(PASS)
+    renewal.join(30)
+    assert renewed == [{"profile": "work", "expires": creds["Expiration"]}] and len(raised) == 1
+
+
+class _TurnClock:
+    """The clock of several waiting threads: it moves on when all of them sleep, to the first that wakes."""
+
+    def __init__(self):
+        self.now, self.threads, self.sleeps, self.plan = 0.0, 0, [], []
+        self.turn = threading.Condition()
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        with self.turn:
+            mine = (self.now + seconds, threading.get_ident())
+            self.sleeps.append(mine)
+            self.turn.notify_all()
+            assert self.turn.wait_for(
+                lambda: len(self.sleeps) == self.threads and min(self.sleeps) == mine, 60)
+            self.sleeps.remove(mine)
+            self.now = mine[0]
+        while self.plan and self.plan[0][0] <= self.now:
+            self.plan.pop(0)[1]()
+
+    def run(self, call, *args):
+        """in_thread() for a thread of this clock; its list gets the result and the second of the end."""
+        def timed():
+            try:
+                return call(*args), self.now
+            finally:
+                with self.turn:
+                    self.threads -= 1
+                    self.turn.notify_all()
+
+        with self.turn:
+            self.threads += 1
+        return in_thread(timed)
+
+
+@pytest.fixture
+def renewal_wait(auth_vault, monkeypatch):
+    """wait(first, *plan) starts the renewal of work on a locked vault, behind the notification of the approval
+    of other when first is "approval"; plan holds (second, call) pairs. It returns the result of the renewal,
+    the second of its end and the second that the page named; wait.raised holds (second, caller, seconds)."""
+    from jupyterlab_vault_extension import cli
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import client
+
+    for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
+        monkeypatch.delenv(name, raising=False)
+    portal_config_and_state("work", expires=iso(60))
+    with open(home_dir() / ".aws" / "config", "a") as f:
+        f.write("\n" + profile_sections(portal_section("other")))
+    bridge.helper.note_state("other", added=True, sso_region="eu-north-1")
+    auth_vault.add("aws-sso-token/work", {"password": "TOKEN", "notes": {"sso_region": "eu-north-1"}})
+    patch_portal_credentials(monkeypatch)
+    patch_device_login(monkeypatch)
+    bridge.portal_device_start("other")
+    auth_vault.lock()
+    clock, renewals, named = _TurnClock(), [], []
+    began = datetime.now(timezone.utc).replace(microsecond=0)
+    for module in (cli, client, bridge):
+        monkeypatch.setattr(module, "time", clock)
+    monkeypatch.setattr(bridge, "now_iso", lambda seconds=0: (
+        began + timedelta(seconds=clock.now + seconds)).isoformat(timespec="seconds"))
+
+    def read_page():
+        until = datetime.fromisoformat(bridge.RENEWAL["work"]["until"])
+        named.append((until - began).total_seconds())
+
+    def renew():
+        renewals.append(clock.run(bridge.renew, "work", bridge.read_state()["work"]))
+
+    def trigger(command, args, label, message, seconds=None):
+        wait.raised.append((round(clock.now), cli._caller(), round(seconds)))
+        wait.nonces.append(args["nonce"])
+        if not renewals:
+            renew()
+
+    monkeypatch.setattr(cli, "_trigger", trigger)
+
+    def wait(first, *plan):
+        clock.plan = [(2, read_page), *plan]
+        if first == "approval":
+            clock.run(bridge.portal_device_status, "other")[0].join(60)
+        else:
+            renew()
+        thread, ended = renewals[0]
+        thread.join(60)
+        return (*ended[0], named[0])
+
+    wait.raised, wait.nonces = [], []
+    return wait
+
+
+def test_a_renewal_asks_again_after_a_shared_notification_that_nobody_answered(renewal_wait):
+    """DEF-AUTHUI-186-SHARED-WAIT: the renewal ends at the second that the page names, not with the shorter wait."""
+    result, ended, named = renewal_wait("approval")
+    (first, second) = renewal_wait.raised
+    assert first == (0, "aws · other", 120)
+    # The second one comes after the window of the first, and lasts until the named end.
+    assert second[1] == "aws · work" and 120 <= second[0] <= 122 and second[0] + second[2] == 300
+    assert result is None and named == 300 and 0 <= ended - named < 1
+
+
+def test_an_unlock_during_the_second_notification_renews(renewal_wait, auth_vault):
+    result, ended, _ = renewal_wait("approval", (200, lambda: auth_vault.unlock_recovery(PASS)))
+    assert result and 200 <= ended < 202
+    assert [caller for _, caller, _ in renewal_wait.raised] == ["aws · other", "aws · work"]
+
+
+def test_a_refused_shared_notification_ends_the_renewal_wait(renewal_wait):
+    from jupyterlab_vault_extension import relay
+
+    def refuse():
+        nonce = renewal_wait.nonces[0]
+        relay.stage(nonce, "json", json.dumps({"nonce": nonce, "ok": False, "error": "not-allowed"}))
+
+    result, ended, _ = renewal_wait("approval", (60, refuse))
+    assert result is None and 60 <= ended < 63
+    assert renewal_wait.raised == [(0, "aws · other", 120)]
+
+
+def test_a_renewal_whose_own_notification_nobody_answers_raises_one(renewal_wait):
+    result, ended, named = renewal_wait("renewal")
+    assert result is None and named == 300 and 0 <= ended - named < 1
+    assert renewal_wait.raised == [(0, "aws · work", 300)]
+
+
+@pytest.mark.parametrize("ended_by", ["removal", "renew now", "Auto-renew off"])
+def test_a_renewal_that_the_page_no_longer_shows_asks_no_more(renewal_wait, ended_by):
+    """It happens while the notification of the approval is shared, so the end of that one raises none for work."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    def event():
+        if ended_by == "removal":
+            bridge.remove("work")
+        elif ended_by == "Auto-renew off":
+            bridge.config("work", "portal-token", "", auto_renew=False)
+        else:
+            bridge.helper.note_state("work", cache_token=True)
+            bridge.cache_token("work", "TOKEN", "eu-north-1")
+            bridge.renew_now("work")
+
+    renewal_wait("approval", (60, event))
+    assert renewal_wait.raised == [(0, "aws · other", 120)]
+
+
+@pytest.mark.parametrize("line", ["the vault is locked - run it", "no vault at x"])
+def test_an_unlock_that_ends_at_once_ends_the_renewal_wait(monkeypatch, line):
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault, client
+
+    asked = []
+
+    def unlock(vault):
+        asked.append(vault.timeout)
+        raise client.VaultClientError(line, "locked")
+
+    monkeypatch.setattr(Vault, "unlock", unlock)
+    assert bridge._unlock_vault("work") is False and len(asked) == 1
+
+
+def test_a_cache_fill_during_a_sign_in_keeps_the_parts_of_one_session(auth_vault, monkeypatch):
+    """The key and the token of a session are two vault entries, and a sign-in writes both."""
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault
+
+    write_config(profile_sections(saml_section("work")))
+    write_state({"work": {"cache_token": True, "azlogin": False}})
+    monkeypatch.setattr(bridge.az, "parse_role", lambda saml, want: ("role", "principal"))
+    monkeypatch.setattr(bridge.helper, "store", lambda *a: None)
+    monkeypatch.setattr(bridge.az, "assume_role", lambda role, principal, saml, *a: {
+        "AccessKeyId": saml, "SecretAccessKey": saml, "SessionToken": saml, "Expiration": iso(3600)})
+    bridge.login("work", "OLD")
+    sign_ins, export = [], Vault.export
+
+    def sign_in_after_the_first_entry(vault, name):
+        entry = export(vault, name)
+        if not sign_ins:
+            sign_ins.append(in_thread(bridge.login, "work", "NEW")[0])
+            sign_ins[0].join(1)
+        return entry
+
+    monkeypatch.setattr(Vault, "export", sign_in_after_the_first_entry)
+    bridge.fill_session_cache("work")
+    sign_ins[0].join(30)
+    kept = bridge.SESSIONS["work"]
+    assert [kept[k] for k in ("AccessKeyId", "SecretAccessKey", "SessionToken")] == ["NEW"] * 3
+
+
+def test_a_device_approval_without_an_unlock_writes_nothing(auth_vault, monkeypatch):
+    """The page gets the reason of the vault, and `auto-renew enable` gets it before its own request ends."""
+    from jupyterlab_vault_extension.auth import bridge, client
+    from jupyterlab_vault_extension.vault import Vault
+    from jupyterlab_vault_extension.vault.client import VaultClientError
+
+    limits = []
+
+    def unlock(vault):
+        limits.append(vault.timeout)
+        raise VaultClientError("passkey refused by the browser: NotAllowedError", "usage")
+
+    portal_config_and_state("work")
+    before = bridge.read_state()
+    patch_portal_credentials(monkeypatch)
+    patch_device_login(monkeypatch)
+    bridge.portal_device_start("work")
+    auth_vault.lock()
+    monkeypatch.setattr(Vault, "unlock", unlock)
+    with pytest.raises(ValueError, match="^passkey refused by the browser: NotAllowedError$"):
+        bridge.portal_device_status("work")
+    assert len(limits) == 1 and limits[0] < client.PORTAL_TIMEOUT
+    auth_vault.unlock_recovery(PASS)
+    assert bridge.read_state() == before and auth_vault.list_entries() == []
+
+
+def test_a_rename_during_the_unlock_wait_is_refused_and_the_renewal_finishes(waiting_renewal, auth_vault):
+    """DEF-AUTHUI-183-LOCKED-RENAME: the refusal comes at once; the renewal then stores its result under its name."""
+    from jupyterlab_vault_extension.auth import bridge
+
+    waiting_renewal.stored.clear()
+    thread, ended = in_thread(bridge.rename, "work", "work-two")
+    thread.join(10)
+    assert ended == [LOCKED_RENAME]
+    assert set(bridge.read_state()) == {"work"}
+
+    waiting_renewal.finish()
+    expires = waiting_renewal.creds["Expiration"]
+    assert waiting_renewal.stored == ["work"] and len(waiting_renewal.unlocks) == 1
+    assert bridge.RENEWAL == {} and bridge.read_state()["work"]["expires"] == expires
+    auth_vault.unlock_recovery(PASS)
+    assert set(session_entries(auth_vault)) == {"work"}
+    assert session_entries(auth_vault)["work"]["aws-session"] == waiting_renewal.creds["SecretAccessKey"]
+
+
+# DEF-AUTHUI-183-LOCKED-RENAME: a rename moves the session vault entries, or it is refused and changes nothing
+
+FAMILIES = ("aws-session", "aws-session-token", "aws-sso-token", "aws-sso-refresh")
+LOCKED_RENAME = ("the vault is locked, so the profile keeps its name; "
+                 "unlock the vault, then rename the profile again")
+
+
+def marked(mark, families=FAMILIES):
+    return {family: f"{mark}:{family}" for family in families}
+
+
+def add_session_entries(vault, name, mark, families=FAMILIES):
+    for family, password in marked(mark, families).items():
+        vault.add(f"{family}/{name}", {"password": password, "notes": {"sso_region": "eu-north-1", "expires": iso(3600)}})
+
+
+def session_entries(vault):
+    """{profile name in the vault: {family: password}} of every session entry."""
+    from jupyterlab_vault_extension.vault import Vault
+
+    found = {}
+    for entry in vault.list_entries():
+        family, name = entry["name"].split("/", 1)
+        if family in FAMILIES:
+            found.setdefault(name, {})[family] = Vault().export(entry["name"])["password"]
+    return found
+
+
+@pytest.fixture
+def renaming(auth_vault, monkeypatch):
+    """The portal profiles work and other and the static profile keys in an open vault. A request for the unlock is
+    recorded, and the entries of other and of keys stay as they are."""
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault
+
+    portal_config_and_state("work", refresh_token=True, cache_token=True)
+    with open(home_dir() / ".aws" / "config", "a") as f:
+        f.write("\n" + profile_sections(portal_section("other"),
+                                        static_section("keys", "work", f"{bridge.vault_cp()} work")))
+    bridge.helper.note_state("other", token=True, expires=iso(3600), issued=iso(-60))
+    bridge.helper.note_state("keys", added=True, method="static-vault")
+    add_session_entries(auth_vault, "work", "WORK")
+    add_session_entries(auth_vault, "other", "OTHER")
+    auth_vault.add("aws/work", {"username": "AKIA-STATIC", "password": "STATIC"})
+    bridge.cache_token("work", "WORK:aws-sso-token", "eu-north-1")
+    patch_portal_credentials(monkeypatch)
+    unlocks = []
+    monkeypatch.setattr(Vault, "unlock", lambda vault, **kwargs: unlocks.append(vault))
+    yield types.SimpleNamespace(bridge=bridge, vault=auth_vault, unlocks=unlocks,
+                                open=lambda: auth_vault.unlock_recovery(PASS))
+    auth_vault.unlock_recovery(PASS)
+    assert unlocks == [] and session_entries(auth_vault)["other"] == marked("OTHER")
+    assert Vault().export("aws/work")["password"] == "STATIC"
+
+
+def failing_vault(monkeypatch, fails_for, code="server"):
+    """Let the vault refuse each call (action, entry name) for which fails_for is true."""
+    from jupyterlab_vault_extension.vault import client
+
+    request = client.request
+
+    def answer(method, action, body=None, params=None):
+        if fails_for(action, (body or {}).get("name")):
+            raise client.VaultClientError("vault failed: no space left", code)
+        return request(method, action, body, params)
+
+    monkeypatch.setattr(client, "request", answer)
+
+
+def test_a_rename_with_a_locked_vault_is_refused_and_works_after_the_unlock(renaming, monkeypatch):
+    bridge, vault = renaming.bridge, renaming.vault
+    vault.lock()
+    before, tokens = state_snapshot(), dict(bridge.TOKENS)
+    with pytest.raises(ValueError) as refused:
+        bridge.rename("work", "two")
+    assert str(refused.value) == LOCKED_RENAME
+    assert state_snapshot() == before and bridge.TOKENS == tokens and "work" in tokens
+    renaming.open()
+    assert session_entries(vault) == {"work": marked("WORK"), "other": marked("OTHER")}
+
+    state, used = bridge.read_state(), []
+    assert bridge.rename("work", "two")["name"] == "two"
+    assert session_entries(vault) == {"two": marked("WORK"), "other": marked("OTHER")}
+    assert bridge.read_state() == {"two": state["work"], "other": state["other"], "keys": state["keys"]}
+    assert "work" not in bridge.TOKENS
+    credentials = bridge.helper.role_credentials
+    monkeypatch.setattr(bridge.helper, "role_credentials", lambda token, *a: used.append(token) or credentials())
+    assert bridge.renew_now("two")["expires"] == credentials()["Expiration"]
+    assert used == ["WORK:aws-sso-token"]
+    assert session_entries(vault)["two"]["aws-session"] == "SK-PORTAL-SENTINEL"
+
+
+@pytest.mark.parametrize("answer", ["saml", "portal", "device"])
+def test_a_rename_is_refused_at_once_while_a_sign_in_waits_for_the_unlock(auth_vault, monkeypatch, answer):
+    """The sign-in holds the locks that a rename takes until the owner unlocks the vault; it then ends under its name."""
+    from jupyterlab_vault_extension.auth import bridge
+    from jupyterlab_vault_extension.vault import Vault
+
+    write_config(profile_sections(saml_section("work") if answer == "saml" else portal_section("work"),
+                                  portal_section("other")))
+    write_state({"work": {"sso_region": "eu-north-1", "start_url": START_URL}, "other": {"added": True}})
+    creds = patch_portal_credentials(monkeypatch)
+    monkeypatch.setattr(bridge.az, "parse_role", lambda saml, want: ("role", "principal"))
+    monkeypatch.setattr(bridge.az, "assume_role", lambda *args: creds)
+    patch_device_login(monkeypatch)
+    asked, owner = threading.Event(), threading.Event()
+
+    def unlock(vault):
+        asked.set()
+        owner.wait(60)
+        auth_vault.unlock_recovery(PASS)
+
+    monkeypatch.setattr(Vault, "unlock", unlock)
+    if answer == "device":
+        bridge.portal_device_start("work")
+    auth_vault.lock()
+    sign_in, ended = in_thread(*{
+        "saml": (bridge.login, "work", "SAMLResponse-X"),
+        "portal": (bridge.portal_login, "work", {"token": "TOKEN", "sso_region": "eu-north-1", "start_url": START_URL}),
+        "device": (bridge.portal_device_status, "work")}[answer])
+    assert asked.wait(30)
+    refused = []
+    for name in ("work", "other"):
+        thread, answered = in_thread(bridge.rename, name, name + "-two")
+        thread.join(10)
+        refused += answered or ["waits"]
+    owner.set()
+    sign_in.join(30)
+    assert refused == [LOCKED_RENAME] * 2
+    assert ended[0]["profile"] == "work" and set(bridge.read_state()) == {"work", "other"}
+    assert set(session_entries(auth_vault)) == {"work"}
+
+
+def test_a_rename_is_refused_when_the_vault_gives_an_error(renaming, monkeypatch):
+    bridge = renaming.bridge
+    before = state_snapshot()
+    failing_vault(monkeypatch, lambda action, name: action == "entries")
+    with pytest.raises(ValueError, match="^the vault gave an error, so the profile keeps its name: "
+                                         "vault failed: no space left$"):
+        bridge.rename("work", "two")
+    assert state_snapshot() == before and "work" in bridge.TOKENS
+
+
+async def test_a_rename_needs_no_vault_and_a_locked_one_refuses_it_on_the_server(jp_fetch, vault_env):
+    """The codes of the vault routes, read by the real client: no vault set up, then a locked vault."""
+    from jupyterlab_vault_extension.vault import handlers
+
+    portal_config_and_state("work")
+    assert (await post_json(jp_fetch, "rename", {"profile": "work", "name": "two"}))["name"] == "two"
+    handlers._service.init(PASS)
+    handlers._service.lock()
+    code, data, _ = await fails(jp_fetch, "rename", {"profile": "two", "name": "three"})
+    assert (code, data) == (400, {"error": LOCKED_RENAME})
+    assert set(read_json(data_dir() / "aws-login-bridge-state.json")) == {"two"}
+
+
+def test_a_static_profile_is_renamed_while_the_vault_is_locked(renaming):
+    bridge = renaming.bridge
+    renaming.vault.lock()
+    assert bridge.rename("keys", "keys-two")["name"] == "keys-two"
+    renaming.open()
+    assert bridge.vault_static("keys-two") == {"AccessKeyId": "AKIA-STATIC", "SecretAccessKey": "STATIC"}
+
+
+def test_a_rename_deletes_left_over_entries_with_the_new_name(renaming):
+    bridge, vault = renaming.bridge, renaming.vault
+    vault.delete("aws-sso-refresh/work")
+    add_session_entries(vault, "two", "OLD")
+    vault.add("aws/two", {"password": "KEPT"})
+    bridge.rename("work", "two")
+    assert session_entries(vault) == {"two": marked("WORK", FAMILIES[:3]), "other": marked("OTHER")}
+    assert "aws/two" in {e["name"] for e in vault.list_entries()}
+
+
+@pytest.mark.parametrize("step", ["delete", "rename", "lock", "cache"])
+def test_a_rename_that_fails_in_the_middle_puts_everything_back(renaming, monkeypatch, step):
+    bridge, vault = renaming.bridge, renaming.vault
+    add_session_entries(vault, "two", "OLD", FAMILIES[2:3])
+    before, tokens = state_snapshot(), dict(bridge.TOKENS)
+    with monkeypatch.context() as m:
+        if step == "cache":
+            m.setattr(bridge, "_write_cache_payload", lambda data: OSError("no space left"))
+        else:
+            wrong = "aws-sso-token/" + ("two" if step == "delete" else "work")
+            failing_vault(m, lambda action, name: (action, name) == ("delete" if step == "delete" else "rename", wrong),
+                          "locked" if step == "lock" else "server")
+        with pytest.raises((ValueError, OSError)) as refused:
+            bridge.rename("work", "two")
+    assert (str(refused.value) == LOCKED_RENAME) == (step == "lock")
+    assert "no space left" in str(refused.value) or step == "lock"
+    assert session_entries(vault)["work"] == marked("WORK")
+    assert state_snapshot() == before and bridge.TOKENS == tokens
+    bridge.rename("work", "two")
+    assert session_entries(vault)["two"] == marked("WORK")
+
+
+@pytest.mark.parametrize("code, reason", [
+    ("server", "the vault gave an error, so the profile keeps its name: vault failed: no space left"),
+    ("locked", "the vault is locked, so the profile keeps its name")])
+def test_a_rename_names_the_entries_that_the_vault_did_not_give_back(renaming, monkeypatch, code, reason):
+    """The owner must not rename the profile before these entries: the next rename deletes entries with the new name."""
+    bridge, vault = renaming.bridge, renaming.vault
+    before = state_snapshot()
+    failing_vault(monkeypatch, lambda action, name: action == "rename" and name != "aws-session/work", code)
+    with pytest.raises(ValueError) as refused:
+        bridge.rename("work", "two")
+    assert str(refused.value) == (
+        f"the rename could not be completed ({reason}); profile 'work' keeps its name, but these vault entries can have "
+        "the new one: aws-session/two, aws-session-token/two; first give them their former names, which end with "
+        "'/work', in the vault, and only after that rename the profile again")
+    assert state_snapshot() == before
+    assert session_entries(vault)["work"] == marked("WORK", FAMILIES[1:])
+
+
+# DEF-AUTHUI-184-KEY-CACHE: the session helper reads the kernel key of a profile before the vault
+
+def session_text(mark):
+    return json.dumps({"Version": 1, "AccessKeyId": f"AKIA-{mark}", "SecretAccessKey": f"SK-{mark}",
+                       "SessionToken": f"ST-{mark}", "Expiration": iso(3600)}) + "\n"
+
+
+def test_a_rename_deletes_the_kernel_keys_of_both_names(renaming):
+    helper = renaming.bridge.helper
+    kept = session_text("OTHER")
+    for name, text in (("work", session_text("WORK")), ("two", session_text("OLD")), ("other", kept)):
+        helper.keyctl("padd", "user", helper.DESC + name, "@u", data=text)
+    renaming.bridge.rename("work", "two")
+    assert {name: helper.cached(name) for name in ("work", "two", "other")} == {"work": None, "two": None, "other": kept}
+
+
+def test_an_azure_sign_in_replaces_the_kernel_key(auth_vault, monkeypatch):
+    from jupyterlab_vault_extension.auth import bridge
+
+    write_config(profile_sections(saml_section("saml")))
+    bridge.helper.store("saml", session_text("FORMER"))
+    creds = {key: value for key, value in json.loads(session_text("NEW")).items() if key != "Version"}  # as aws answers
+    monkeypatch.setattr(bridge.az, "parse_role", lambda saml, want: ("role", "principal"))
+    monkeypatch.setattr(bridge.az, "assume_role", lambda *args: creds)
+    bridge.login("saml", "SAMLResponse-X")
+    assert json.loads(bridge.helper.cached("saml")) == {"Version": 1, **creds}  # aws needs the version
+
+
+def test_azlogin_replaces_the_kernel_key(auth_env, monkeypatch):
+    from jupyterlab_vault_extension.auth import bridge
+
+    def unwritable(*args, **kwargs):
+        raise OSError("no space left")
+
+    # azlogin resolves the helper on its own; another one would write to the key ring of the user
+    monkeypatch.setenv("AWS_LOGIN_BRIDGE_HELPER", bridge.HELPER)
+    bridge.helper.store("saml", session_text("FORMER"))
+    creds = {key: value for key, value in json.loads(session_text("NEW")).items() if key != "Version"}
+    bridge.az.record_bridge_state("saml", "role", creds)
+    assert json.loads(bridge.helper.cached("saml")) == {"Version": 1, **creds}
+    assert bridge.read_state()["saml"]["expires"] == creds["Expiration"]
+    bridge.helper.store("saml", session_text("FORMER"))
+    with monkeypatch.context() as m:
+        m.setattr(bridge.helper, "note_state", unwritable)
+        with pytest.raises(OSError):  # run_login() reports it and ends the sign-in as completed
+            bridge.az.record_bridge_state("saml", "role", creds)
+    assert json.loads(bridge.helper.cached("saml")) == {"Version": 1, **creds}
+    monkeypatch.delattr(bridge.helper, "store")  # a custom session helper without a kernel key
+    bridge.az.record_bridge_state("saml", "custom", creds)
+    assert bridge.read_state()["saml"]["role"] == "custom"
+
+
+def test_a_removal_keeps_a_state_write_of_the_background_pass():
+    from jupyterlab_vault_extension.auth import bridge
+
+    portal_config_and_state("work")
+    with bridge._state_lock():
+        state = bridge.read_state()
+        thread, ended = in_thread(bridge.remove, "work")
+        thread.join(1)
+        assert ended == [], "the removal does not wait for the open write"
+        bridge._write_state({**state, "other": {"token": True}})
+    thread.join(30)
+    assert ended == [{"removed": "work"}]
+    assert bridge.read_state() == {"work": {"excluded": True}, "other": {"token": True}}
+
+
+@pytest.mark.parametrize("profile", ["missing", ["portal"], {"a": 1}, None])
+def test_an_unknown_profile_value_gives_the_same_error(profile):
+    from jupyterlab_vault_extension.auth import bridge
+
+    portal_config_and_state("portal")
+    for call_it, message in (
+            (lambda: bridge.login(profile, "X"), f"profile {profile} has no Azure SAML settings"),
+            (lambda: bridge.portal_device_status(profile), f"no device login pending for {profile!r}; "
+                                                           "switch Auto-renew on to start one"),
+            (lambda: bridge.renew_now(profile), f"profile {profile!r} is not a bridge profile"),
+            (lambda: bridge.rename(profile, "new"), f"profile {profile!r} is not a bridge profile")):
+        with pytest.raises(ValueError) as exc:
+            call_it()
+        assert str(exc.value) == message
+    with pytest.raises(TypeError if isinstance(profile, (list, dict)) else SystemExit):
+        bridge.portal_login(profile, {})
 
 
 # --------------------------------------------------------------------------- #

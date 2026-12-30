@@ -29,6 +29,7 @@ import json
 import math
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -790,10 +791,11 @@ def _relay_command(fn):
     return run
 
 
-def _relay_start(view, mode, name, address):
-    state = client.request("POST", "relay-start",
-                           {"view": view, "mode": mode, "name": name, "address": address},
-                           timeout=REQUEST_TIMEOUT)
+def _relay_start(view, mode, name, address, token=None):
+    body = {"view": view, "mode": mode, "name": name, "address": address}
+    if token is not None:
+        body["token"] = token
+    state = client.request("POST", "relay-start", body, timeout=REQUEST_TIMEOUT)
     if not isinstance(state, dict) or not isinstance(state.get("token"), str) or not state["token"]:
         raise AuthClientError("the auth route relay-start returned no session", "server")
     return state
@@ -838,13 +840,44 @@ def _tell_page(view):
 
 @contextlib.contextmanager
 def _relay_session(view, mode, name, address=""):
-    state = _relay_start(view, mode, name, address)
-    token = state["token"]
+    # Discovery runs with the former SIGINT handler: Ctrl-C here ends the command before any request.
+    client.server("relay-start")
+    chosen = secrets.token_urlsafe(32)
+    # The server opens the session before its reply is read: Ctrl-C waits until the token is known.
+    previous = signal.getsignal(signal.SIGINT)
+    token = None
+    held = False
+
+    def hold(*_):
+        nonlocal held
+        held = True
+
+    def stop_while_held(which):
+        # Ctrl-C during the final stop waits for it, then ends the command; the signal is not lost.
+        nonlocal held
+        signal.signal(signal.SIGINT, hold)
+        try:
+            _relay_stop(view, which)
+        finally:
+            signal.signal(signal.SIGINT, previous)
+            if held:
+                held = False
+                signal.raise_signal(signal.SIGINT)
+
+    # shortcut: Ctrl-C waits up to REQUEST_TIMEOUT (10 s) for relay-start and for the final stop, upgrade if a user must cancel a hung server sooner
+    signal.signal(signal.SIGINT, hold)
     try:
+        try:
+            token = _relay_start(view, mode, name, address, chosen)["token"]
+        finally:
+            signal.signal(signal.SIGINT, previous)
+            if held:
+                held = False
+                signal.raise_signal(signal.SIGINT)
         _tell_page(view)
         yield token
     finally:
-        _relay_stop(view, token)
+        stop_while_held(token or chosen)
 
 
 def _relay_capture(view, address, as_json=False):

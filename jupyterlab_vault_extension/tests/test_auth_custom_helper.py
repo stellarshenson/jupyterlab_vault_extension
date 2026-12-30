@@ -35,6 +35,7 @@ import urllib.error
 from pathlib import Path
 
 from jupyterlab_vault_extension.auth import bridge
+from jupyterlab_vault_extension.vault import client
 
 assert hasattr(bridge.helper, "RENEW") and hasattr(bridge.helper, "note_state")
 assert not hasattr(bridge.helper, "_state_lock")
@@ -43,6 +44,13 @@ assert not hasattr(bridge.helper, "_refresh_disabled")
 assert bridge.STATE.startswith(os.environ["AWS_LOGIN_BRIDGE_DATA_DIR"])
 state_path = Path(bridge.STATE)
 bridge.vault_unlocked = lambda: False
+
+
+def no_vault(*args, **kwargs):
+    raise client.NoVault("no vault", "no-vault")
+
+
+client.request = no_vault
 
 
 def state():

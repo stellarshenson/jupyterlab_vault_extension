@@ -736,6 +736,14 @@ The vault server side, CLI and Python API
   - root-cause: 2026-12-24T17:24:18Z @kj the server stored the category as typed and every comparison was exact: `cmd_list` and `cmd_rename_category` with `==`, `_renderList` in `panel.ts` with a Map keyed by `e.category`, and the Category menu with a Set of the categories as stored
   - log: 2026-12-24T17:24:18Z @kj added; reason: the item states one behaviour with its exceptions
   - log: 2026-12-24T17:24:19Z @kj closed
+- [x] `DEF-VAULT-180-PARSE-CLOCK` **Cookie parse time test fails when the process waits for a processor** - MINOR; pytest `test_a_one_mib_copy_of_many_headers_is_parsed_in_under_a_second` sometimes fails, 1.63 s against 1 s; the parser is not slow; cause: the test limits elapsed time, not processor time; `test_a_one_mib_word_is_parsed_in_under_a_second` measures the same way; `tests/test_vault_cookies.py`
+  - evidence: timing-verify: both tests limit time.process_time() at 1 s and passed 20 of 20 runs each at load average 188 to 233; test_vault_cookies.py 174 passed, 0 failed. timing-mutants.log: both fail on a slow parser
+  - repro: run the test alone 10 times at load average 213 to 237 on 64 cores: 5 fail
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T00:43:21Z @kj time.perf_counter() counts the time the process waits for a processor: one 70000-header text took 0.30 to 2.15 s elapsed and 0.29 to 0.34 s of processor time
+  - log: 2026-12-30T00:43:21Z @kj added
+  - log: 2026-12-30T01:01:36Z @kj attempted: both tests limit time.process_time() at 1 s; 10 of 10 runs alone pass at load average 254; both fail on a slow parser in a scratch copy; test_vault_cookies.py 174 passed
+  - log: 2026-12-30T01:16:54Z @kj closed
 
 ## Vault panel `PANEL`
 
@@ -1388,11 +1396,52 @@ The vault sidebar panel, its dialogs and styles
   - root-cause: 2026-12-24T15:49:33Z @kj _failed() in src/vault/panel.ts drops a failure older than the newest answer, and refresh() then left _entriesRead true; _tick() reads the entries again only on a changed state or a read error
   - log: 2026-12-24T15:49:33Z @kj added
   - log: 2026-12-24T16:53:32Z @kj closed
-- [ ] `DEF-PANEL-165-LOCK-BUTTON` **Vault panel header lock button locks an unlocked vault at one press** - MEDIUM; Owner reports the vault locked again ~5 min after unlocking for git; log shows browser POST /vault/lock at 10:04:56, 3m49s after the 10:01:07 unlock, not expiry; the header "Lock the vault" icon between authentication and filter locks at once without confirmation; `src/vault/panel.ts`
+- [x] `DEF-PANEL-165-LOCK-BUTTON` **Vault panel header lock button locks an unlocked vault at one press** - MEDIUM; Owner reports the vault locked again ~5 min after unlocking for git; log shows browser POST /vault/lock at 10:04:56, 3m49s after the 10:01:07 unlock, not expiry; the header "Lock the vault" icon between authentication and filter locks at once without confirmation; `src/vault/panel.ts`
+  - evidence: src/vault/panel.ts: the lock icon goes through _pressTwice; Galata vault.spec.ts 'ACC-PANEL-562-LOCK-CONFIRM' sees no lock request at the first press, file 61/61; jest 'arms on the first press, sends no request and keeps the focus', 748/748; 2026-12-29
   - repro: unlock the vault, open the vault panel, click the lock icon in the header; the vault locks immediately even though the user was trying to view or unlock
   - test-tags: UNIT, FUNCTIONAL
   - root-cause: 2026-12-29T09:09:12Z @kj `src/vault/panel.ts:378`: _lockButton calls _lock(), then _api.lock() POSTs vault/lock; the button is always shown in the header with no confirmation
   - log: 2026-12-29T09:09:12Z @kj added
+  - log: 2026-12-29T16:58:08Z @kj closed
+- [x] `DEF-PANEL-166-LONG-TASK` **Long-task test fails when the browser waits for a core** - MINOR; Galata test "a fold and a glide leave no main-thread task over 50 ms" sometimes fails, 8 of 20 runs beside a busy process; panel code is not slow; cause: the longtask observer counts time waiting for a core; fix: measure processor time; `ui-tests/tests/vault.spec.ts`
+  - evidence: vault.spec.ts compares processor time (tdur) from a Chromium trace with 50 ms; beside a busy process on one core 20 of 20 pass, before 8 of 20 failed; slow handler fails 5 of 5; full vault.spec.ts 61/61, 2026-12-29
+  - related: ACC-PANEL-407-FRAME-BUDGET
+  - repro: pin Chrome and one busy process to the same core with taskset, run the test "a fold and a glide leave no main-thread task over 50 ms" 20 times
+  - test-tags: E2E
+  - root-cause: 2026-12-29T13:11:31Z @kj the longtask PerformanceObserver counts elapsed time; in traced failing runs, tasks over 50 ms elapsed used 14 to 23 ms of processor time. The two first failures, 74 ms and 51 ms, were not traced: same cause likely, not shown
+  - log: 2026-12-29T13:11:31Z @kj added
+  - log: 2026-12-29T16:58:09Z @kj closed
+- [x] `DEF-PANEL-167-HELD-ENTER` **Held Enter confirms Remove without a second press** - MEDIUM; Enter held on a Remove button under Unlock methods arms it, then confirms it: one passkeys-remove request without a second press; held Space does not; cause: no guard against repeated keydown; fix: one guard for every two-press control; `src/vault/panel.ts`
+  - evidence: ignoreHeldEnter in src/vault/panel.ts guards both two-press controls; Galata 'one held key on Remove removes no unlock method, and a second press does', file 61/61; jest 'prevents the repeats of a held Enter on Remove and on Confirm', 748/748; 2026-12-29
+  - related: ACC-PANEL-562-LOCK-CONFIRM
+  - repro: unlock a vault with two passkeys, open the cog view, focus Remove on a passkey, hold Enter for 2 s; a passkeys-remove request goes out
+  - test-tags: UNIT, E2E
+  - root-cause: 2026-12-29T13:11:31Z @kj Chrome clicks a focused button at each repeated keydown of a held Enter; the first click arms Remove in _pressTwice, a repeat 500 ms later confirms it. Only the lock icon prevents the repeats. Held Space sends one click, at release
+  - log: 2026-12-29T13:11:31Z @kj added
+  - log: 2026-12-29T13:11:51Z @kj edited title "Held Enter on Remove removes the unlock method" -> "Held Enter confirms Remove without a second press"; repro "unlock a vault with two passkeys, open the cog view, focus Remove on a passkey, hold Enter for 2 s; the passkey is removed" -> "unlock a vault with two passkeys, open the cog view, focus Remove on a passkey, hold Enter for 2 s; a passkeys-remove request goes out"
+  - log: 2026-12-29T16:58:10Z @kj closed
+- [x] `DEF-PANEL-170-START-WAIT` **Galata tests fail when JupyterLab starts slower than 15 s** - MINOR; a Galata test sometimes fails in page.goto with "Timed out waiting for condition to be fulfilled." before it checks anything; the product is correct; cause: two Galata waits of 15 s; fix: 60 s for both, time added to the test; `ui-tests/tests/galata.ts`
+  - evidence: ui-tests/tests/galata.ts gives both start waits 60 s and all four specs import it; extension script delayed 20 s: failed after 15.4 s before, passes now; Galata 90/90 (vault, cli, jupyterlab_vault_extension) and auth 35/35, load about 150 on 64 cores, 2026-12-29
+  - repro: delay the extension remoteEntry script by 20 s with page.route, run a test that calls page.goto; it fails after 15 s
+  - test-tags: E2E
+  - root-cause: 2026-12-29T15:34:50Z @kj Galata waits 15 s twice after a page load: waitForAppStarted for window.jupyterapp.started, then the waitForApplication fixture for the active Launcher tab. Both use the default limit of waitForCondition; a slower start fails either one
+  - log: 2026-12-29T15:34:50Z @kj added
+  - log: 2026-12-29T16:58:11Z @kj closed
+- [x] `DEF-PANEL-171-TOAST-LIMIT` **Vault unlocked toast test fails on a slow machine** - MINOR; Galata test "the Vault unlocked toast leaves no centre row, by its close button or its 3 s autoClose" sometimes fails: one toast still shown after 5 s; the product is correct; cause: the limit is elapsed time; fix: read the configured 3 s; `ui-tests/tests/vault.spec.ts`
+  - evidence: vault.spec.ts reads the configured 3000ms in the page; CPU throttling 20: failed before, passes now; autoClose 5000 and false both fail the test; Galata 'the Vault unlocked toast leaves no centre row', file 61/61, 2026-12-29
+  - repro: set Emulation.setCPUThrottlingRate to 20 before the unlock in that test; it fails at the 5 s check with Received: 1
+  - test-tags: E2E
+  - root-cause: 2026-12-29T15:34:51Z @kj the test gives a toast with a 3 s autoClose 5 s of elapsed time to leave; its progress bar and exit animations end later when the page gets little processor time
+  - log: 2026-12-29T15:34:51Z @kj added
+  - log: 2026-12-29T16:58:12Z @kj closed
+- [x] `DEF-PANEL-172-SWIPE-LIMIT` **Jest swipe test exceeds 10 s on a loaded machine** - MINOR; Jest test "ACC-PANEL-414-NO-SIGNAL: without lifts, a swipe from the list end turns one section at most, and then moves nothing" sometimes fails with "Exceeded timeout of 10000 ms for a test."; the product is correct; cause: limit is elapsed time; fix: 60 s limit; `src/__tests__/vault.spec.ts`
+  - evidence: src/__tests__/vault.spec.ts: the test has its own 60000 ms limit; with --testTimeout=1000 it failed before and passes now; full jest suite 748/748, 2026-12-29
+  - repro: remove the 60000 limit from that test, run `npx jest src/__tests__/vault.spec.ts -t "a swipe from the list end" --testTimeout=1000`; it fails, with 60000 it passes
+  - test-tags: UNIT
+  - root-cause: 2026-12-29T15:53:13Z @kj the test replays every recorded swipe on fake timers: its result does not depend on time, but its processor work takes 3 to 6 s, and a machine with load above its 64 cores stretches that past 10 s
+  - log: 2026-12-29T15:53:13Z @kj added
+  - log: 2026-12-29T16:57:52Z @kj edited text "Jest test "ACC-PANEL-414: without lifts, a swipe from the list end turns one section at most, and then moves nothing" sometimes fails with "Exceeded timeout of 10000 ms for a test."; the product is correct; cause: limit is elapsed time; fix: 60 s limit; `src/__tests__/vault.spec.ts`" -> "Jest test "ACC-PANEL-414-NO-SIGNAL: without lifts, a swipe from the list end turns one section at most, and then moves nothing" sometimes fails with "Exceeded timeout of 10000 ms for a test."; the product is correct; cause: limit is elapsed time; fix: 60 s limit; `src/__tests__/vault.spec.ts`"
+  - log: 2026-12-29T16:58:13Z @kj closed
 
 ## Lint `LINT`
 
@@ -1439,6 +1488,13 @@ Notifications this extension raises in the JupyterLab tab: their text, their cen
   - root-cause: 2026-12-05T21:30:54Z @kj the DEF-PANEL-154 fix added 4 lines to _unlockRecovery in panel.ts; the round's verifier ran only the upgrade, git and cli pytest files
   - log: 2026-12-05T21:30:54Z @kj added
   - log: 2026-12-06T12:21:45Z @kj closed
+- [x] `DEF-NOTIFY-188-ENDED-STAYS` **Ended notification stays up to 15 s** - MINOR; a vault notification whose wait has ended sometimes stays in a visible tab for up to 15 s (REFRESH_MS), beside the new one of a renewal that asks again; fix: the tab also reads when the earliest wait ends; `src/vault/plugin.ts`
+  - evidence: relay-20 gate: Jest 756/756, 14 suites; pytest 1732, Galata 156, 0 failed; 8 new 'a wait that ends between two polls' tests pass: removes the notification at its end with the server clock equal to the browser clock; reads nothing at the end in a hidden tab
+  - repro: locked vault, visible tab, unlock notification whose wait ends between two status reads, press nothing: it stays until the next 15 s read
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T13:31:06Z @kj `dismissStale` in `src/vault/plugin.ts` removes an ended notification only when `watch` runs, and only the REFRESH_MS timer started the read; nothing read at the end of the wait
+  - log: 2026-12-30T13:31:06Z @kj added
+  - log: 2026-12-30T15:35:26Z @kj closed: fixed: the tab reads again when the earliest wait of a notification ends
 
 ## Documentation `DOCS`
 
@@ -1528,6 +1584,126 @@ Authentication tab, its bridge views and controls
   - root-cause: 2026-12-28T16:06:24Z @kj the request listener checks req.url().includes('8765'), so the substring matches the microchat poll timestamp or test port rather than the relay port 8765
   - log: 2026-12-28T16:06:24Z @kj added
   - log: 2026-12-28T17:34:37Z @kj closed: verified with tests and review
+- [x] `DEF-AUTHUI-168-SAML-PROFILE` **SAML answer goes to the wrong profile** - MEDIUM; with CONFIG or a portal profile open, a SAML answer is sent for the first SAML profile, not the one that opened the sign-in; a portal answer is not sent with a SAML profile selected and two portal profiles on one start URL; cause: no opener record per kind; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: signInOpened in auth/page.py records the opener per kind; Galata auth.spec.ts 'a saml answer goes to the profile that opened the sign-in until another saml profile is selected' and its portal twin, file 35/35; both failed on the old page; 2026-12-29
+  - repro: two SAML profiles saml-one and saml-two; start the sign-in of saml-two, open CONFIG, click the bookmarklet on the AWS page: the answer is sent for saml-one
+  - test-tags: E2E
+  - root-cause: 2026-12-29T13:30:00Z @kj the message handler takes the selected SAML profile, else the first; it does not record which one opened the sign-in. portalOpened is cleared when any other profile is selected, also one of another kind
+  - log: 2026-12-29T13:30:00Z @kj added
+  - log: 2026-12-29T16:58:14Z @kj closed
+- [x] `DEF-AUTHUI-169-BUSY-CONTRAST` **Waiting status is too pale in the light theme** - MINOR; in JupyterLab Light the waiting badge text has contrast 2.00:1 (limit 4.5), the sidebar status text 1.60:1, the SAML and OAuth dots 1.91:1 (limit 3); Dark meets the limits; cause: --jp-brand-color2 as the busy colour; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: --al-busy in auth/page.py; Light: badge 6.26:1, sidebar 5.67:1, dots 6.74:1; Galata auth.spec.ts 'an answer ends the waiting status in the AWS, SAML and OAuth bridges' asserts 4.5 and 3 in both themes, file 35/35; 2026-12-29
+  - repro: JupyterLab Light, Authentication tab, start a sign-in in the AWS, SAML or OAuth bridge; measure the contrast of the waiting badge, sidebar status and dot
+  - test-tags: E2E
+  - root-cause: 2026-12-29T13:30:00Z @kj the busy colour is --jp-brand-color2, #64b5f6 in JupyterLab Light, on light backgrounds. Plain --jp-brand-color1 does not meet the text limit either: badge 3.84:1 Light, 4.27:1 Dark
+  - log: 2026-12-29T13:30:00Z @kj added
+  - log: 2026-12-29T16:58:15Z @kj closed
+- [x] `DEF-AUTHUI-173-SAML-REPLACED` **Replaced AWS SAML sign-in keeps its waiting status** - MEDIUM; with two saml-passkey profiles, the first keeps "Signing in" after the sign-in of the second replaced it in the same browser tab, also after the answer was taken for the second, until its own 60 seconds end; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: clearWaits(SAML_WAIT) in selectAccount(), waitForSignIn() and submit(), auth/page.py; both Galata tests naming DEF-AUTHUI-173-SAML-REPLACED failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)
+  - related: ACC-AUTHUI-561-SIGNIN-WAITING
+  - repro: two saml-passkey profiles: Sign in on the first, select the second, Sign in on the second; the row of the first still shows "Signing in"
+  - test-tags: E2E
+  - root-cause: 2026-12-29T17:11:56Z @kj clearPortalWaits() ends only PORTAL_WAIT entries; selectAccount(), waitForSignIn() and submit() delete or move signInOpened.saml without ending the wait of the profile it named
+  - log: 2026-12-29T17:11:56Z @kj added
+  - log: 2026-12-29T18:03:51Z @kj closed
+  - log: 2026-12-29T18:04:12Z @kj edited evidence "clearWaits(SAML_WAIT) in selectAccount(), waitForSignIn() and submit(), auth/page.py; both Galata tests naming DEF-AUTHUI-173 failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)" -> "clearWaits(SAML_WAIT) in selectAccount(), waitForSignIn() and submit(), auth/page.py; both Galata tests naming DEF-AUTHUI-173-SAML-REPLACED failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)"
+- [x] `DEF-AUTHUI-174-SAML-REFUSED` **Refused second AWS SAML Sign in keeps the waiting status** - MEDIUM; a saml-passkey profile without its own setup link waits, a second Sign in is refused: the badge shows "Error", but the sidebar row keeps "Signing in", and the badge returns to it at the next 30-second refresh; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: signIn() ends the earlier wait before GET auth/start, auth/page.py; the Galata test naming DEF-AUTHUI-174-SAML-REFUSED failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)
+  - related: ACC-AUTHUI-561-SIGNIN-WAITING
+  - repro: saml-passkey profile without a setup link: Sign in, make GET auth/start answer an error, Sign in again; the row still shows "Signing in", after 30 seconds the badge too
+  - test-tags: E2E
+  - root-cause: 2026-12-29T17:11:57Z @kj signIn() returns on the refused GET auth/start before it deletes the signing entry and the timer of the first click, and it does not render the sidebar
+  - log: 2026-12-29T17:11:57Z @kj added
+  - log: 2026-12-29T18:03:52Z @kj closed
+  - log: 2026-12-29T18:04:13Z @kj edited evidence "signIn() ends the earlier wait before GET auth/start, auth/page.py; the Galata test naming DEF-AUTHUI-174 failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)" -> "signIn() ends the earlier wait before GET auth/start, auth/page.py; the Galata test naming DEF-AUTHUI-174-SAML-REFUSED failed on the old page.py (saml-wait.json) and passed in gate-6 (Galata 68 passed, 0 failed; pytest -k auth 262 passed)"
+- [x] `DEF-AUTHUI-175-OPENER-GONE` **SAML answer goes to another profile after a rename or removal** - MEDIUM; After Sign in, a rename in CONFIG ends the waiting status of the profile, and its SAML answer is sent for the selected or the first SAML profile; after a removal too. A portal answer can also go to another portal profile; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: gate-8: 4 Galata tests naming DEF-AUTHUI-175-OPENER-GONE passed, rename and removal for portal and SAML (Galata 77 passed, 0 failed; pytest -k auth 262 passed, 0 failed); last-faults: the new tests failed on the page without the fix
+  - related: ACC-AUTHUI-560-SIGNIN-ABANDON
+  - repro: two SAML profiles: Sign in on saml-two, rename it in CONFIG, click the bookmarklet on the AWS page: the answer is sent for saml-one
+  - test-tags: E2E
+  - root-cause: 2026-12-29T18:09:25Z @kj signing, SIGNIN_TIMERS and signInOpened are keyed by profile name; a rename leaves the old name in them, and a recorded name that matches no profile counts as no record
+  - log: 2026-12-29T18:09:25Z @kj added
+  - log: 2026-12-29T19:24:02Z @kj closed: fixed: renameSignIn() moves the wait, its timer and the opener record to the new name; openerGone() refuses the answer of a removed profile
+- [x] `DEF-AUTHUI-176-LATE-RESULT` **Late result of one AWS profile appears on another profile** - MEDIUM; Select another profile while Sign in waits for its start address: "Sign-in could not start", or the link "Open sign-in page", appears on that profile; a click on the link sends the answer to it. A failed answer does the same; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: gate-8: 5 Galata tests naming DEF-AUTHUI-176-LATE-RESULT passed: refused start, blocked tab, failed answer, link, portal requests (Galata 77 passed, 0 failed; pytest -k auth 262 passed, 0 failed); last-faults: the new tests failed on the page without the fix
+  - related: ACC-AUTHUI-561-SIGNIN-WAITING
+  - repro: two saml-passkey profiles: delay GET auth/start of the first, Sign in, select the second, let the start fail: the second shows Error and the reason
+  - test-tags: E2E
+  - root-cause: 2026-12-29T18:09:25Z @kj setStatus(), setRealStatus(), showSignInBlocked() and showReason() write into the open view; after the awaited request no caller checks that this view still shows the profile of the request
+  - log: 2026-12-29T18:09:25Z @kj added
+  - log: 2026-12-29T19:24:02Z @kj closed: fixed: shows() and bannerOf() draw a badge, reason or link only while the view of its profile is open
+- [x] `DEF-AUTHUI-177-START-RENAME` **Rename during an AWS sign-in request leaves the status under the old name** - MEDIUM; Rename the profile in CONFIG while Sign in waits for its start address and the list reloaded: it shows no waiting status; its answer is refused. A removed profile still opens the sign-in page. After a rename during a sent answer, neither "Assuming the role" nor "Sign-in failed" shows; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: gate-10-v2: the 4 Galata tests naming DEF-AUTHUI-177-START-RENAME passed: rename and removal while the sign-in starts, failed and successful answer renamed while sent (Galata 68 passed, 0 failed); all 4 failed on the former page.py
+  - related: ACC-AUTHUI-561-SIGNIN-WAITING
+  - repro: hold GET auth/start of a SAML profile, click Sign in, open CONFIG, wait 30 s, rename it, let start answer: the new name shows Signed in, not Signing in
+  - test-tags: E2E
+  - root-cause: 2026-12-29T19:43:09Z @kj loadProfiles() replaced every profile object, so signIn() kept one with the old name and never checked that the profile still exists; submit() kept the name as text and renameSignIn() did not move its entry
+  - log: 2026-12-29T19:43:09Z @kj added
+  - log: 2026-12-30T01:16:48Z @kj closed
+- [x] `DEF-AUTHUI-178-COPY-CUE` **Copy cue floats at the top edge without its icon** - MINOR; Click the cached-secret icon and open another profile or CONFIG before the answer: "copied" or "Copy failed" appears at the top edge of the page. When the 30-second refresh replaced the icon, the failure reason is also missing; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: gate-10-v2: the 3 Galata tests naming DEF-AUTHUI-178-COPY-CUE passed: no copied or Copy failed cue without its icon, failure reason shown after the refresh (Galata 68 passed, 0 failed); all 3 failed on the former page.py
+  - repro: hold GET auth/token, click the cached-secret icon in the Token row, select another profile, let it answer: the cue appears at the top edge
+  - test-tags: E2E
+  - root-cause: 2026-12-29T19:43:10Z @kj flashTokenIcon() placed the cue beside an icon that was removed or hidden, whose position reads as 0; copyCachedIcon() looked for the view of the icon only after the request
+  - log: 2026-12-29T19:43:10Z @kj added
+  - log: 2026-12-29T21:27:16Z @kj attempted: gate 10 failed the 3 E2E tests: the DEF-AUTHUI-175 tests rename and remove portal-cached, which drops its token from bridge memory; cache.json is read only at server start, so no icon
+  - log: 2026-12-29T21:27:18Z @kj tests corrected: they set token_cached in the GET auth/profiles answer; 7 passed with DEF-AUTHUI-175 before DEF-AUTHUI-178 in one server; on the former page.py the 3 tests fail on the cue
+  - log: 2026-12-30T01:16:50Z @kj closed
+- [x] `DEF-AUTHUI-179-RENAME-ANSWER` **Rename while the server checks an AWS answer loses the sign-in** - MEDIUM; Rename a profile while the server checks its sign-in answer: the renamed profile shows Signed out without a reason, and a rename back is refused, "already exists in ~/.aws/config or the bridge state"; `jupyterlab_vault_extension/auth/bridge.py`
+  - evidence: gate-10-v2: pytest -k auth 272 passed, 0 failed, with 6 cases naming DEF-AUTHUI-179-RENAME-ANSWER in test_auth_routes.py; its Galata test passed (Galata 68 passed, 0 failed). On the former bridge.py 6 pytest cases failed
+  - repro: send a SAML answer, rename the profile in CONFIG before AWS answers: the new name shows Signed out; rename it back: refused
+  - test-tags: UNIT
+  - root-cause: 2026-12-29T21:21:45Z @kj rename() does not wait for an open request of the profile; login(), portal_login(), portal_device_status() and renew() then store the session, vault entries, helper cache and state under the old name they were given
+  - log: 2026-12-29T21:21:45Z @kj added
+  - log: 2026-12-30T01:16:52Z @kj closed
+- [x] `DEF-AUTHUI-181-RENAME-REASON` **A refused rename shows no reason when a sign-in answer closed CONFIG** - MEDIUM; Confirm a rename in CONFIG while the server checks a sign-in answer: the accepted answer opens the profile, and neither "Profile not renamed" nor "Profile renamed; the list could not be reloaded" shows. A failed Save, Remove or Add loses its reason too; `jupyterlab_vault_extension/auth/page.py`
+  - evidence: approval-16 gate: 8 Galata tests naming DEF-AUTHUI-181-RENAME-REASON in auth.spec.ts passed (Galata 95 passed, 0 failed; auth.spec.ts 66)
+  - repro: send a SAML answer of saml-two, rename saml-two to saml-one in CONFIG before AWS answers: saml-two opens, the name is unchanged, no reason shows
+  - test-tags: E2E
+  - root-cause: 2026-12-30T01:21:49Z @kj onRenameConfirm(), onSaveConfig(), onRemoveConfig() and onAddConfig() keep the banner node of CONFIG from before the request; submit() removes that node when it opens the profile, and showReason() writes to the removed node
+  - log: 2026-12-30T01:21:49Z @kj added
+  - log: 2026-12-30T10:33:50Z @kj closed: fixed: showReason() writes the reason to the open view when CONFIG closed, with the profile name when another profile is open; submit() keeps the CONFIG reasons
+- [x] `DEF-AUTHUI-182-RENEW-WAIT` **Renew now, a refused portal answer and Rename wait for the vault unlock** - MEDIUM; While a renewal waits up to 5 minutes for the owner to unlock the vault, renew now, the refusal of a portal answer and Rename of the same profile also wait, although nothing is being written; `jupyterlab_vault_extension/auth/bridge.py`
+  - evidence: approval-16 gate: 14 pytest cases in test_auth_routes.py passed, among them test_no_request_waits_while_a_renewal_waits_for_the_unlock (pytest 1697 passed, 0 failed); 2 Galata tests naming DEF-AUTHUI-182-RENEW-WAIT passed (Galata 95 passed, 0 failed)
+  - repro: lock the vault, let the background renewal of a portal profile ask for the unlock, do not answer, rename the profile in CONFIG: no answer until the request ends
+  - test-tags: UNIT, E2E
+  - root-cause: 2026-12-30T01:24:06Z @kj renew() holds the lock of the profile, added for DEF-AUTHUI-179-RENAME-ANSWER, while _unlock_vault() waits up to UNLOCK_WAIT seconds; renew_now() and portal_device_status() hold the same lock around renew()
+  - log: 2026-12-30T01:24:06Z @kj added
+  - log: 2026-12-30T08:20:33Z @kj attempted: an Auto-renew approval asks for the unlock before it takes the lock of the state file, so requests of other profiles do not wait. A cancel, disable, new start or removal during the wait ends the approval and stores nothing
+  - log: 2026-12-30T09:26:37Z @kj attempted: a failed unlock ends an Auto-renew approval with the reason of the vault, after 120 s at most. The code countdown no longer cancels an approval that waits for the unlock. A removal drops the pending approval before it writes the state
+  - log: 2026-12-30T10:33:50Z @kj edited test-tags "UNIT" -> "UNIT, E2E"
+  - log: 2026-12-30T10:33:51Z @kj closed: fixed: _request_unlock() waits without the profile lock; _renew() takes the lock and reads the state again; an Auto-renew approval waits without the state lock
+- [x] `DEF-AUTHUI-183-LOCKED-RENAME` **Rename with a locked vault breaks every later renewal of the profile** - MEDIUM; Rename a signed-in portal profile while the vault is locked, then unlock it: every renewal fails with "no entry named 'aws-sso-token/<new name>'" until a new sign-in; the four vault entries keep the old name; `jupyterlab_vault_extension/auth/bridge.py`
+  - evidence: approval-16 gate: 17 pytest cases in test_auth_routes.py passed, among them test_a_rename_with_a_locked_vault_is_refused_and_works_after_the_unlock (pytest 1697 passed, 0 failed)
+  - repro: sign in to a portal profile, lock the vault, rename the profile in CONFIG, unlock the vault, click Renew now: the renewal fails with "no entry named"
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T04:00:09Z @kj rename_vault_entries() returns without a record when the vault is locked, and nothing renames the entries aws-session, aws-session-token, aws-sso-token and aws-sso-refresh after the unlock
+  - log: 2026-12-30T04:00:09Z @kj added
+  - log: 2026-12-30T06:51:38Z @kj attempted: a queue of vault renames after the unlock, withdrawn: it could delete valid entries and the session helper did not know it. Now a rename with a locked or failing vault is refused and changes nothing
+  - log: 2026-12-30T08:20:32Z @kj attempted: a locked vault now refuses the rename before it takes the locks that a sign-in holds. When the vault refuses to give entries their former names, the error names them and says to rename the profile only after they have these names
+  - log: 2026-12-30T10:33:52Z @kj closed: fixed: rename() refuses at once when the vault is locked or fails, and changes nothing; with an open vault it moves the four session entries
+- [x] `DEF-AUTHUI-184-KEY-CACHE` **aws uses the credentials of another or a former session after a rename or an Azure SAML sign-in** - MAJOR; Rename a profile and add a new one with the former name: aws gives the new one the credentials of the renamed profile until they end. After an Azure SAML sign-in aws also keeps the former session; `jupyterlab_vault_extension/auth/bridge.py`
+  - evidence: approval-16 gate: test_a_rename_deletes_the_kernel_keys_of_both_names, test_an_azure_sign_in_replaces_the_kernel_key and test_azlogin_replaces_the_kernel_key passed (pytest 1697 passed, 0 failed)
+  - repro: Run aws with profile work, rename work to two, add a profile work of another account, run aws sts get-caller-identity --profile work: it shows the account of two
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T06:48:43Z @kj The session helper reads the kernel key aws-session-cache:<profile> before the vault. rename() deletes no key, and login() does not replace the key as the portal sign-ins do
+  - log: 2026-12-30T06:48:43Z @kj added
+  - log: 2026-12-30T08:20:33Z @kj attempted: azlogin replaces the kernel key before it writes the bridge state, so a failed state write leaves no former credentials. A custom session helper without store() still completes the sign-in
+  - log: 2026-12-30T10:33:53Z @kj closed: fixed: rename() deletes the kernel keys of both names; login() and azlogin replace the kernel key
+- [x] `DEF-AUTHUI-185-CALLER-LOCK` **A vault call of the auth server waits for the unlock wait of another profile** - MINOR; While a background renewal waits up to 300 s for the vault unlock, every other vault call that names its profile waits too. An Auto-renew approval that nobody answers ends after 421 s, not after its 120 s; `jupyterlab_vault_extension/auth/__init__.py`
+  - evidence: caller-17 gate: pytest 1702 passed, 0 failed, with 3 tests that fail on the old code: test_no_vault_call_waits_for_the_unlock_wait_of_another_profile, test_two_threads_at_the_same_time_name_each_its_own_caller, test_a_caller_block_keeps_the_outer_and_the_stated_name; browser 95 passed. Measured with scaled time: the approval ends after 120 s, not 420 s
+  - repro: lock the vault, let the renewal of one portal profile ask for the unlock, approve Auto-renew of another profile at AWS, answer no notification: the reason shows after 421 s
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T10:48:51Z @kj caller_env() writes the caller name to os.environ, which all threads share, and holds _CALLER_LOCK, one lock for the whole server, until the vault call ends
+  - log: 2026-12-30T10:48:51Z @kj added
+  - log: 2026-12-30T11:46:03Z @kj closed: fixed: the ContextVar CALLER in cli.py keeps the name per thread; the lock and the change of os.environ are gone; fill_session_cache() holds the profile lock. Review round 15: 0 changes ordered
+- [x] `DEF-AUTHUI-186-SHARED-WAIT` **The renewal ends with a shorter shared unlock notification** - MINOR; When another request raised the unlock notification with 120 s and nobody answers, the background renewal ends after 121 s, not 300 s, and asks no more for these credentials. The Renewal row names an end up to 3 minutes too late; `jupyterlab_vault_extension/auth/bridge.py`
+  - evidence: relay-20 gate: pytest 1732 passed, 0 failed; Galata 156 passed, 0 failed; Jest 756 passed of 756; tests test_a_renewal_asks_again_after_a_shared_notification_that_nobody_answered, test_an_unlock_during_the_second_notification_renews, test_a_refused_shared_notification_ends_the_renewal_wait, test_a_renewal_whose_own_notification_nobody_answers_raises_one, test_a_renewal_that_the_page_no_longer_shows_asks_no_more, test_an_unlock_that_ends_at_once_ends_the_renewal_wait pass
+  - repro: lock the vault, approve Auto-renew of one portal profile at AWS, let the renewal of another ask for the unlock at the same time, answer nothing: one notification, the renewal ends after 121 s, the row said 300 s
+  - test-tags: UNIT
+  - root-cause: 2026-12-30T11:53:29Z @kj _unlock_vault() calls Vault.unlock() once; the client shares a raised notification and ends every wait on it when its window ends, also a wait with a longer limit
+  - log: 2026-12-30T11:53:29Z @kj added
+  - log: 2026-12-30T15:35:28Z @kj closed: fixed: renewal asks again after an unanswered shared notification while its row shows renewal
 
 ## Authentication part `AUTH`
 
@@ -1542,4 +1718,19 @@ The auth part of the extension: server environment, routes, relay, CLI and skill
   - root-cause: 2026-12-28T00:17:48Z @kj auth/azlogin.py ran os.environ.setdefault('COLORTERM', 'truecolor') at module top; the server extension imports azlogin through handlers and bridge, so loading it ran the line in the server process and terminal children inherited it
   - log: 2026-12-28T00:17:48Z @kj added
   - log: 2026-12-28T01:03:17Z @kj closed: fixed
+- [x] `DEF-AUTH-187-CTRLC-START` **Ctrl-C at the start of a relay command leaves the sign-in open** - MINOR; Ctrl-C while auth-relay saml, oauth or run starts: exit 130, but the session sometimes stays active; the page shows a waiting command that does not exist, and the next command is refused, "A sign-in is already running in this view."; `jupyterlab_vault_extension/auth/cli.py`
+  - evidence: relay-20 gate: pytest 1732 passed, 0 failed; Galata 156 passed, 0 failed; Jest 756 passed of 756; test_ctrl_c_during_relay_start_stops_the_session (4 cases), test_ctrl_c_during_discovery_sends_no_relay_start, test_ctrl_c_during_a_failed_relay_start (3 cases), test_ctrl_c_during_the_final_stop_finishes_the_stop pass
+  - repro: run auth-relay saml https://idp.test/saml, send SIGINT while the server handles relay-start, then read relay-state: active is true
+  - test-tags: FUNCTIONAL, UNIT
+  - root-cause: 2026-12-30T13:29:05Z @kj _relay_session() called _relay_start() before its try block; the server opens the session before the reply is read, so a Ctrl-C in between never reaches the finally block that sends relay-stop
+  - log: 2026-12-30T13:29:05Z @kj added
+  - log: 2026-12-30T15:35:29Z @kj closed: fixed: Ctrl-C before relay-start ends at once; in flight held until reply then relay-stop runs; stop runs under the hold
+- [x] `DEF-AUTH-189-RELAY-LEAK` **A relay-start that times out or returns no token leaves the sign-in active** - MINOR; When relay-start times out or answers without a token, the session the server opened stays active and the next command is refused with "A sign-in is already running in this view."; fix: the client sends a chosen token, and relay-stop stops or cancels the session; `jupyterlab_vault_extension/auth/`
+  - evidence: relay-20 gate: pytest 1732 passed, 0 failed; Galata 156 passed, 0 failed; Jest 756 passed of 756; tests test_relay_start_timeout_stops_the_session_it_opened, test_relay_stop_before_a_delayed_start_cancels_it, test_relay_start_reply_without_a_token_stops_the_chosen_session, test_chosen_token_is_the_session_token, test_chosen_token_is_validated, test_cancelled_token_is_refused_and_pruned, test_cancelled_tokens_are_bounded, test_stop_before_start_cancels_and_start_before_stop_stops, test_mismatched_token_on_active_session_is_still_refused, test_relay_start_uses_chosen_token_and_refuses_bad_ones, test_relay_stop_and_start_orders_leave_the_view_inactive, test_relay_stop_wrong_token_on_active_session_changes_nothing pass
+  - repro: run auth relay saml with a server that stores the session and then times out or replies without a token; read relay-state: active is true
+  - test-tags: UNIT, INTEGRATION
+  - root-cause: 2026-12-30T14:42:02Z @kj the server chose the token in relay-start and returned it only in its reply; after a timeout or a reply without a token the client had no token for relay-stop, and a stop that arrived first had nothing to cancel
+  - log: 2026-12-30T14:42:02Z @kj added
+  - log: 2026-12-30T15:35:29Z @kj closed: fixed: relay-start carries a client-chosen token; relay-stop stops or cancels the session
+  - log: 2026-12-30T15:35:47Z @kj edited evidence "relay-20 gate: pytest 1732 passed, 0 failed; Galata 156 passed, 0 failed; Jest 756 passed of 756; test_relay_start_timeout_stops_the_session_it_opened, test_relay_stop_before_a_delayed_start_cancels_it, test_relay_start_reply_without_a_token_stops_the_chosen_session, test_chosen_token_is_the_session_token, test_stop_before_start_cancels_and_start_before_stop_stops, test_relay_start_uses_chosen_token_and_refuses_bad_ones pass" -> "relay-20 gate: pytest 1732 passed, 0 failed; Galata 156 passed, 0 failed; Jest 756 passed of 756; tests test_relay_start_timeout_stops_the_session_it_opened, test_relay_stop_before_a_delayed_start_cancels_it, test_relay_start_reply_without_a_token_stops_the_chosen_session, test_chosen_token_is_the_session_token, test_chosen_token_is_validated, test_cancelled_token_is_refused_and_pruned, test_cancelled_tokens_are_bounded, test_stop_before_start_cancels_and_start_before_stop_stops, test_mismatched_token_on_active_session_is_still_refused, test_relay_start_uses_chosen_token_and_refuses_bad_ones, test_relay_stop_and_start_orders_leave_the_view_inactive, test_relay_stop_wrong_token_on_active_session_changes_nothing pass"
 

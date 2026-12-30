@@ -105,6 +105,26 @@ async function answerCli(
 }
 
 /**
+ * The ms left of the wait `n` names in its data, Infinity when it names none. With no
+ * `now`, the server's clock in seconds, or no raise time, the wait runs from when this
+ * tab showed the notification.
+ */
+function waitLeft(n: Notification.INotification, now?: number): number {
+  const { seconds, raised } = (n.options.data ?? {}) as {
+    seconds?: unknown;
+    raised?: unknown;
+  };
+  if (typeof seconds !== 'number') {
+    return Infinity;
+  }
+  const age =
+    typeof raised === 'number' && typeof now === 'number'
+      ? (now - raised) * 1000
+      : Date.now() - n.createdAt;
+  return seconds * 1000 - age;
+}
+
+/**
  * Dismiss the vault notifications in this tab that nothing waits for, and say whether
  * one is left. An unlock notification goes when `status` shows the vault unlocked, and
  * a set-up one when it shows a vault, with its read begun at `since`, after the
@@ -133,14 +153,9 @@ export function dismissStale(status: IStatus | null, since = 0): boolean {
     } else if (typeof data.seconds !== 'number') {
       continue;
     }
-    const age =
-      typeof data.raised === 'number' && typeof status?.now === 'number'
-        ? (status.now - data.raised) * 1000
-        : Date.now() - n.createdAt;
     const over =
       (status !== null || typeof data.raised !== 'number') &&
-      typeof data.seconds === 'number' &&
-      age >= data.seconds * 1000;
+      waitLeft(n, status?.now) <= 0;
     if (over || (reached && since > n.createdAt)) {
       Notification.dismiss(n.id);
     } else {
@@ -192,6 +207,11 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
     // Whether the last read found a vault, which keeps the timer reading as long as
     // one exists.
     let hasVault = false;
+    // Reads when the earliest wait of a notification ends, if that is before the next
+    // poll.
+    let endTimer: number | undefined;
+    // The server's clock minus this browser's at the last read, in ms.
+    let ahead: number | null = null;
     const watch = (status: IStatus | null = null, since = 0): void => {
       if (status) {
         if (wasUnlocked === false && status.unlocked) {
@@ -203,8 +223,23 @@ export const vaultPlugin: JupyterFrontEndPlugin<void> = {
         // raises one, 'Vault created'.
         wasUnlocked = status.initialized ? status.unlocked : null;
         hasVault = status.initialized;
+        if (typeof status.now === 'number') {
+          ahead = status.now * 1000 - Date.now();
+        }
       }
       const left = dismissStale(status, since);
+      window.clearTimeout(endTimer);
+      const now = ahead === null ? undefined : (Date.now() + ahead) / 1000;
+      // A wait already over is left to the poll: its read failed.
+      const next = Math.min(
+        ...Notification.manager.notifications
+          .map(n => waitLeft(n, now))
+          .filter(ms => ms > 0)
+      );
+      if (next < REFRESH_MS) {
+        // At least 1 s: a server clock a fraction behind starts no loop of reads.
+        endTimer = window.setTimeout(read, Math.max(next, 1000));
+      }
       if ((left || hasVault) && timer === null) {
         timer = window.setInterval(read, REFRESH_MS);
         document.addEventListener('visibilitychange', read);

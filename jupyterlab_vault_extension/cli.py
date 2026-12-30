@@ -27,6 +27,7 @@ the button when it pops.
 
 import argparse
 import base64
+import contextvars
 import json
 import math
 import os
@@ -333,19 +334,23 @@ def _loopback_call(url, headers, body, method, timeout):
 # The longest caller name a notification shows, and the name when none can be read.
 CALLER_MAX = 60
 NO_CALLER = "an unknown project"
+# The name for the calls of one server thread: all threads share os.environ.
+CALLER = contextvars.ContextVar("caller", default="")
 
 
 def _caller() -> str:
     """Who a notification says is asking: the name the caller states - `--caller`,
     which main() puts in `JUPYTERLAB_PASSKEY_CALLER`, or that variable set by a caller with
-    no command line (the Python `Vault` class) - else the project the command runs in:
-    the name of the nearest directory, from the working directory upwards, that holds
-    `.git`, or of the working directory when none does. One line of at most
-    CALLER_MAX characters, so a name cannot push the request out of sight. The name is
-    the caller's own statement: it tells the person who clicks which project asks,
-    and it proves nothing."""
+    no command line (the Python `Vault` class) - else the name in `CALLER`, else the
+    project the command runs in: the name of the nearest directory, from the working
+    directory upwards, that holds `.git`, or of the working directory when none does. One
+    line of at most CALLER_MAX characters, so a name cannot push the request out of sight.
+    The name is the caller's own statement: it tells the person who clicks which project
+    asks, and it proves nothing."""
     name = env.get("CALLER") or ""
     if not any(c.isprintable() and not c.isspace() for c in name):
+        name = CALLER.get()
+    if not name:
         try:
             here = os.getcwd()
         except OSError:

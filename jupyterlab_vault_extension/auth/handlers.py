@@ -204,7 +204,7 @@ def _relay_timeout(value):
 
 def _relay_start(body, token):
     return 200, relay.start(body.get("view"), body.get("mode", ""), body.get("name", ""),
-                            body.get("address", "")).state()
+                            body.get("address", ""), token=body.get("token")).state()
 
 
 def _relay_address(body, token):
@@ -221,6 +221,8 @@ def _relay_stop(body, token):
     session = relay.engine.active(view)
     if session is not None:
         relay.stop(session, token=token)
+    elif token:
+        relay.cancel(token)
     return 200, relay.state(view)
 
 

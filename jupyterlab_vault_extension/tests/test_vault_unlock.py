@@ -10,6 +10,7 @@ import contextlib
 import http.server
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -159,6 +160,34 @@ def test_a_shared_wait_ends_at_its_own_deadline_and_blocks_nobody(vault, monkeyp
     assert time.monotonic() - start < 10
     assert str(refused.value) == client.LOCKED
     assert _record()["state"] == "pending"
+
+
+def test_threads_of_one_process_share_one_notification(vault, monkeypatch):
+    # The server waits for one unlock in several threads. A shorter wait ends no other wait
+    # unless it raised the notification, and one unlock ends them all.
+    raised, asked, start = [], threading.Event(), threading.Barrier(4)
+    monkeypatch.setattr(cli, "_trigger", lambda *a, **k: raised.append(a) or asked.set())
+    monkeypatch.setattr(client, "WAIT_POLL", 0.01)
+    opened = []
+
+    def wait():
+        start.wait(30)
+        opened.append(client.Vault(timeout=60).unlock()["unlocked"])
+
+    threads = [threading.Thread(target=wait) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    try:
+        assert asked.wait(30)
+        with pytest.raises(client.VaultClientError, match="^" + re.escape(client.LOCKED) + "$"):
+            client.Vault(timeout=0.1).unlock()
+        client._refuse_after_no_answer(client.UNLOCK_COMMAND)  # raises nothing: the request is open
+        assert _record()["state"] == "pending" and opened == []
+    finally:
+        vault.unlock_recovery(PASS)
+        for thread in threads:
+            thread.join(30)
+    assert opened == [True] * 4 and len(raised) == 1
 
 
 def test_a_new_claim_ends_the_wait_on_the_unlock_before_it(vault, monkeypatch):

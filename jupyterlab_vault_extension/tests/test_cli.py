@@ -17,11 +17,13 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
 
 from jupyterlab_vault_extension import cli, relay
+from jupyterlab_vault_extension.auth import caller_env
 from jupyterlab_vault_extension.routes import (
     NONCE_RE,
     relay_dir as server_relay_dir,
@@ -166,6 +168,54 @@ def test_a_stated_caller_is_one_bounded_line(tmp_path, monkeypatch):
     for nothing in (" \n\t ", "\x1b\u200b", "\x7f"):
         monkeypatch.setenv("JUPYTERLAB_PASSKEY_CALLER", nothing)
         assert cli._caller() == "ksef", repr(nothing)
+
+
+@pytest.fixture
+def no_name_stated(tmp_path, monkeypatch):
+    """No name in the environment, in the project ksef."""
+    for name in ("JUPYTERLAB_PASSKEY_CALLER", "JLAB_PASSKEY_CALLER"):
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "ksef" / ".git").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "ksef")
+
+
+def test_two_threads_at_the_same_time_name_each_its_own_caller(no_name_stated):
+    """DEF-AUTHUI-185-CALLER-LOCK: no thread waits for the block of another one."""
+    before, both, names = dict(os.environ), threading.Barrier(2, timeout=10), {}
+
+    def ask(profile):
+        with contextlib.suppress(threading.BrokenBarrierError), caller_env("aws", profile):
+            both.wait()  # both threads are in their block
+            names[profile] = cli._caller(), dict(os.environ) == before
+            both.wait()
+
+    threads = [threading.Thread(target=ask, args=(profile,)) for profile in ("one", "two")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert names == {"one": ("aws · one", True), "two": ("aws · two", True)}
+
+
+def test_a_caller_block_keeps_the_outer_and_the_stated_name(no_name_stated, monkeypatch):
+    before = dict(os.environ)
+    with caller_env("aws", "work"):
+        with caller_env("aws-authentication", "inner"):
+            assert cli._caller() == "aws · work"
+        assert cli._caller() == "aws · work"
+        assert dict(os.environ) == before
+    with pytest.raises(ValueError), caller_env("aws", "x" * 80):
+        assert cli._caller() == "aws · " + "x" * 54
+        raise ValueError
+    assert cli._caller() == "ksef"
+
+    for variable in ("JLAB_PASSKEY_CALLER", "JUPYTERLAB_PASSKEY_CALLER"):
+        monkeypatch.setenv(variable, "stated")
+        with caller_env("aws", "work"):
+            assert cli._caller() == "stated"
+        monkeypatch.setenv(variable, " \x1b")  # nothing printable: no name is stated
+        with caller_env("aws", "work"):
+            assert cli._caller() == "aws · work"
 
 
 def test_caller_option_names_who_asks_and_outranks_the_variable(relay_dir, tmp_path, posted, monkeypatch):

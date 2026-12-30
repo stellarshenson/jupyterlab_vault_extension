@@ -187,23 +187,23 @@ SITES: tuple[Site, ...] = (
     # that browser_step calls for every vault notification. Its texts are the
     # messages its callers pass; a new caller must add its message here.
     Site(
-        key=f"{CLI}:519",
+        key=f"{CLI}:524",
         kind="cli",
         helper="_run",
         rows=(
             _cli_row(
                 "Register a passkey", "Register passkey",
-                message=Source(CLI, 564, '"Register a passkey"'),
-                label_from=Source(CLI, 564, '"Register passkey"'),
-                caller=Source(CLI, 562, "_run("),
+                message=Source(CLI, 569, '"Register a passkey"'),
+                label_from=Source(CLI, 569, '"Register passkey"'),
+                caller=Source(CLI, 567, "_run("),
                 origin="literal in cmd_create, passed to _run",
                 verb="Register", obj="passkey",
             ),
             _cli_row(
                 "Approve the passkey request", "Approve passkey",
-                message=Source(CLI, 586, '"Approve the passkey request"'),
-                label_from=Source(CLI, 586, '"Approve passkey"'),
-                caller=Source(CLI, 586, "_run("),
+                message=Source(CLI, 591, '"Approve the passkey request"'),
+                label_from=Source(CLI, 591, '"Approve passkey"'),
+                caller=Source(CLI, 591, "_run("),
                 origin="literal in cmd_get, passed to _run",
                 verb="Approve", obj="passkey",
             ),
@@ -242,35 +242,35 @@ SITES: tuple[Site, ...] = (
         ),
     ),
     Site(
-        key=f"{CLI}:627",
+        key=f"{CLI}:632",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Enter the secret", "Enter secret",
-                message=Source(CLI, 630, '"Enter the secret"'),
-                label_from=Source(CLI, 629, '"Enter secret"'),
+                message=Source(CLI, 635, '"Enter the secret"'),
+                label_from=Source(CLI, 634, '"Enter secret"'),
                 origin="false branch of the a.twice ternary in cmd_passphrase",
                 verb="Enter", obj="secret",
             ),
             _cli_row(
                 "Enter the passphrase", "Enter passphrase",
-                message=Source(CLI, 630, '"Enter the passphrase"'),
-                label_from=Source(CLI, 629, '"Enter passphrase"'),
+                message=Source(CLI, 635, '"Enter the passphrase"'),
+                label_from=Source(CLI, 634, '"Enter passphrase"'),
                 origin="true branch of the a.twice ternary in cmd_passphrase",
                 verb="Enter", obj="passphrase",
             ),
         ),
     ),
     Site(
-        key=f"{CLI}:772",
+        key=f"{CLI}:777",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Copy **example-secret**", "Copy to clipboard",
-                message=Source(CLI, 751, 'f"Copy **{a.label}**"'),
-                label_from=Source(CLI, 772, '"Copy to clipboard"'),
+                message=Source(CLI, 756, 'f"Copy **{a.label}**"'),
+                label_from=Source(CLI, 777, '"Copy to clipboard"'),
                 origin="f-string in cmd_copy; a.label is --label; sample example-secret",
                 verb="Copy", obj="example-secret", entry_name=True,
                 samples=(("a.label", "example-secret"),),
@@ -278,14 +278,14 @@ SITES: tuple[Site, ...] = (
         ),
     ),
     Site(
-        key=f"{CLI}:846",
+        key=f"{CLI}:851",
         kind="cli",
         helper="",
         rows=(
             _cli_row(
                 "Show **example-secret**", "Show the code",
-                message=Source(CLI, 836, 'f"Show **{a.label}**"'),
-                label_from=Source(CLI, 846, '"Show the code"'),
+                message=Source(CLI, 841, 'f"Show **{a.label}**"'),
+                label_from=Source(CLI, 851, '"Show the code"'),
                 origin="f-string in cmd_show; a.label is --label; sample example-secret",
                 verb="Show", obj="example-secret", entry_name=True,
                 samples=(("a.label", "example-secret"),),
@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:329",
+        key=f"{PANEL_TS}:347",
         kind="page",
         helper="",
         rows=(
@@ -449,9 +449,9 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="unlocked", obj="Vault",
                 origin="translated literal passed to raiseSuccessToast, which raises it "
                        "with Notification.emit in this tab",
-                message=Source(PLUGIN_TS, 199, "trans.__('Vault unlocked')"),
+                message=Source(PLUGIN_TS, 219, "trans.__('Vault unlocked')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 199, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 219, "raiseSuccessToast("),
             ),
             Row(
                 text="Vault created",
@@ -459,23 +459,23 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="created", obj="Vault",
                 origin="translated literal of the set-up notification's step, passed "
                        "to raiseSuccessToast once setupVault made a vault",
-                message=Source(PLUGIN_TS, 415, "trans.__('Vault created')"),
+                message=Source(PLUGIN_TS, 450, "trans.__('Vault created')"),
                 label_from=None,
-                caller=Source(PLUGIN_TS, 415, "raiseSuccessToast("),
+                caller=Source(PLUGIN_TS, 450, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 846, 816, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 956, 938,
+            _panel_row("Vault created", "created", "Vault", 869, 839, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 979, 961,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 957, 938, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 980, 961, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 984, 970, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 1014, 990,
+                       "authenticator app", 1007, 993, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 1037, 1013,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 1041, 1025, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2473, 2470, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 1064, 1048, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2530, 2527, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2495, 2492, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2516, 2513,
+                       "authenticator app", 2552, 2549, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2573, 2570,
                        "remove("),
             Row(
                 text="Copied example-entry",
@@ -483,10 +483,10 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="copied", obj="example-entry",
                 origin="template literal passed as done toward _act, which passes it "
                        "to raiseSuccessToast",
-                message=Source(PANEL_TS, 1159, "`Copied ${entry.name}`"),
+                message=Source(PANEL_TS, 1182, "`Copied ${entry.name}`"),
                 label_from=None,
                 samples=(("entry.name", "example-entry"),),
-                caller=Source(PANEL_TS, 1146, "this._act("),
+                caller=Source(PANEL_TS, 1169, "this._act("),
             ),
         ),
     ),
@@ -966,7 +966,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:329")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:347")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

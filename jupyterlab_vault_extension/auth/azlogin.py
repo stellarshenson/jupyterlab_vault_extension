@@ -295,11 +295,13 @@ def write_session_to_vault(profile, creds, extra=()):
     write_vault_entries(doc)
 
 
-def record_bridge_state(profile, role, expires):
-    """Record the completed SAML session in the AWS login bridge page's state."""
+def record_bridge_state(profile, role, creds):
+    """Record the completed SAML session in the helper's kernel key and in the AWS login bridge page's state."""
     issued = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
     helper = load_helper(resolve_helper(HELPER_ENV, SESSION_HELPER_NAME))
-    helper.note_state(profile, role=role, expires=expires, expires_estimated=False,
+    if hasattr(helper, "store"):  # a custom helper can have no such key; else the helper serves the old cached keys
+        helper.store(profile, json.dumps({"Version": 1, **creds}) + "\n")
+    helper.note_state(profile, role=role, expires=creds["Expiration"], expires_estimated=False,
                       vault_synced=True, issued=issued)
 
 
@@ -628,7 +630,7 @@ def run_login(chrome, cfg, password, method, hooks, new_password=None) -> dict:
     hooks.stage("creds", "active")
     write_session_to_vault(cfg["_profile"], creds)
     try:
-        record_bridge_state(cfg["_profile"], role, creds["Expiration"])
+        record_bridge_state(cfg["_profile"], role, creds)
     except (Exception, SystemExit) as e:
         print(f"azlogin: bridge state not updated ({type(e).__name__})", file=sys.stderr)
     hooks.stage("creds", "done")

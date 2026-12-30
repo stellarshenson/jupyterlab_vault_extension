@@ -25,6 +25,7 @@ The commands call the auth routes `relay-start`, `relay-address`, `relay-wait`, 
 
 - the Authentication tab uses the AWS cube icon; the Generic SAML bridge sidebar row is a document with `</>`, and the Generic OAuth bridge row is a blue card
 - wrong usage exits 2
+- Ctrl-C before relay-start is sent ends the command at once and sends no request; while relay-start is in flight it takes effect after the server's reply, at most 10 seconds later when the server does not answer, and the command then stops its sign-in; during the final stop it waits for the stop request
 - stderr holds the page address and errors, never the answer
 - `saml` and `oauth` print a bearer secret: pass it to the program that needs it, never into chat or a log
 - an agent runs the command as a background job and tells the user to open the printed page address, or the Authentication tab with `Open OAuth bridge` or `Open SAML bridge`
@@ -33,7 +34,7 @@ The commands call the auth routes `relay-start`, `relay-address`, `relay-wait`, 
 
 Open the Authentication tab from the vault panel authentication button or the command palette (`Open SAML bridge`, `Open OAuth bridge`), or open the printed address `<base>/jupyterlab-vault-extension/auth/page?view=<saml|oauth>`. The page is the same Authentication page; a view reads and writes its relay routes with the session token from `relay-state`.
 
-The address field, `Sign in`, the bookmarklet and the section `2. Paste the answer` (answer field and `Deliver`) are visible from the start, after a reload and in every state. The status line at the top shows one of: waiting for a sign-in address, ready to sign in, answer delivered, refused with the reason, the code is taken in the terminal, the command has ended.
+The address field, `Sign in`, the bookmarklet and the section `2. Paste the answer` (answer field and `Deliver`) are visible from the start, after a reload and in every state. The status line at the top shows one of: waiting for a sign-in address, ready to sign in, waiting for the sign-in, answer delivered, refused with the reason, the code is taken in the terminal, the command has ended.
 
 1. Run the command; it prints the view address on stderr. Open that address or choose the matching view in the Authentication tab
 2. A tool that uses `BROWSER` fills in its address. If the field stays empty, paste the address that the terminal shows
@@ -41,6 +42,8 @@ The address field, `Sign in`, the bookmarklet and the section `2. Paste the answ
 4. Click the bookmarklet on the last page of the sign-in, which often cannot connect; for `saml` on the page that holds the SAML response. Without the bookmarklet copy the whole address of that page, or the SAMLResponse, paste it under `2. Paste the answer` and click `Deliver`
 5. Continue in the terminal
 
+- after `Sign in` opened its tab, the status line says `Waiting for the sign-in at <host>. ...` with a dot in the busy colour for 60 seconds, and the chooser card says that it waits. Another click on `Sign in` starts a new 60 seconds. The waiting status ends at once on a delivered answer, a provider error, `Start over`, another address, or the end of the command. A blocked tab, a refused `Sign in` and a sign-in that takes its code in the terminal show no waiting status
+- the 60 seconds are a status of the page only: the ready text shows again, the command keeps its own wait (10 minutes for `saml` and `oauth`), and a later answer is still accepted
 - after a delivery that the provider and the program did not refuse, the status line is green (`Answer delivered. Continue in the terminal.`) and `✓ Delivered` stands next to `Deliver`, also when the command has ended
 - another address can replace the present one at any time with `run`, also after a delivery: paste it and click `Sign in`. A paste replaces the address in the field
 - `Start over`, only in the `run` modes (`run-tool` and `run-any`), empties the address, the answer and the status in the view. The command keeps running

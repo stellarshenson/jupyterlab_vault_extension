@@ -1,6 +1,7 @@
-import { expect, test } from '@jupyterlab/galata';
+import { expect, test } from './galata';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
+import * as http from 'http';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
@@ -140,8 +141,8 @@ function resetAuth(kind: 'seeded' | 'empty' = 'seeded'): void {
   }
   fs.writeFileSync(AUTH_CONFIG, SEED_CONFIG);
   fs.writeFileSync(AUTH_STATE, JSON.stringify(SEED_STATE, null, 2) + '\n');
-  // At server start-up this file is what puts portal-cached in the bridge token
-  // cache; writing it again keeps the fixture complete for the record.
+  // The bridge reads this file only at server start-up: writing it again does not
+  // give back a token that a rename or a removal dropped (see mockCachedToken).
   fs.writeFileSync(AUTH_CACHE, JSON.stringify(SEED_CACHE) + '\n');
 }
 
@@ -430,23 +431,21 @@ async function chooseCommandPalette(page: any, query: string): Promise<any> {
 
 async function contrastRatios(
   frame: any,
-  selectors: string[]
-): Promise<{ sel: string; missing: boolean; ratio: number; bg: string }[]> {
-  return frame
-    .locator('html')
-    .evaluate((_el: HTMLElement, selectors: string[]) => {
+  selectors: string[],
+  dot = false
+): Promise<{ sel: string; missing: boolean; ratio: number }[]> {
+  return frame.locator('html').evaluate(
+    (_el: HTMLElement, { selectors, dot }: any) => {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 1;
       const ctx = canvas.getContext('2d')!;
-      const rgb = (color: string, over?: string): [number, number, number] => {
-        if (over) {
-          ctx.fillStyle = over;
+      // The colour that the layers draw over each other, the lowest first.
+      const drawn = (layers: string[]): number[] => {
+        for (const color of ['white', ...layers]) {
+          ctx.fillStyle = color;
           ctx.fillRect(0, 0, 1, 1);
         }
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, 1, 1);
-        const d = ctx.getImageData(0, 0, 1, 1).data;
-        return [d[0], d[1], d[2]];
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
       };
       const lum = ([r, g, b]: number[]): number => {
         const f = (v: number) => {
@@ -455,38 +454,62 @@ async function contrastRatios(
         };
         return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
       };
-      const bgOf = (el: Element): string => {
-        let node: Element | null = el;
-        while (node) {
-          const bg = getComputedStyle(node).backgroundColor;
-          if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
-            return bg;
-          }
-          node = node.parentElement;
-        }
-        return 'rgb(255, 255, 255)';
-      };
-      return selectors.map(sel => {
+      const backgrounds = (el: Element | null): string[] =>
+        el
+          ? [
+              ...backgrounds(el.parentElement),
+              getComputedStyle(el).backgroundColor
+            ]
+          : [];
+      return selectors.map((sel: string) => {
         const el = document.querySelector(sel) as HTMLElement | null;
         if (!el) {
-          return { sel, missing: true, ratio: 0, bg: '' };
+          return { sel, missing: true, ratio: 0 };
         }
-        const bg = bgOf(el);
-        const bgRgb = rgb(bg);
-        const fgRgb = rgb(getComputedStyle(el).color, bg);
-        const l1 = lum(bgRgb);
-        const l2 = lum(fgRgb);
+        const own = getComputedStyle(el);
+        const under = backgrounds(dot ? el.parentElement : el);
+        const l1 = lum(drawn(under));
+        const l2 = lum(
+          drawn([...under, dot ? own.backgroundColor : own.color])
+        );
         const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-        return { sel, missing: false, ratio, bg };
+        return { sel, missing: false, ratio };
       });
-    }, selectors);
+    },
+    { selectors, dot }
+  );
 }
 
-async function expectContrast(frame: any, selectors: string[]): Promise<void> {
-  const rows = await contrastRatios(frame, selectors);
+/** At least 4.5 to 1 for the text of each element, 3 to 1 for a status dot. */
+async function expectContrast(
+  frame: any,
+  selectors: string[],
+  dot = false
+): Promise<void> {
+  const rows = await contrastRatios(frame, selectors, dot);
   for (const row of rows) {
     expect(row.missing, row.sel).toBe(false);
-    expect(row.ratio, row.sel).toBeGreaterThanOrEqual(4.5);
+    expect(row.ratio, row.sel).toBeGreaterThanOrEqual(dot ? 3 : 4.5);
+  }
+}
+
+async function expectContrastInBothThemes(
+  page: any,
+  frame: any,
+  selectors: string[],
+  dot = false
+): Promise<void> {
+  for (const theme of ['light', 'dark']) {
+    await (theme === 'light'
+      ? page.theme.setLightTheme()
+      : page.theme.setDarkTheme());
+    await expect
+      .poll(async () => {
+        const { parent, child } = await tokensOf(page, frame);
+        return child.theme === theme && child.layout1 === parent.layout1;
+      })
+      .toBe(true);
+    await expectContrast(frame, selectors, dot);
   }
 }
 
@@ -2378,4 +2401,1346 @@ azure_default_role_arn = arn:aws:iam::100000000004:role/AWSAdministratorAccess
   await expect(profileInput).toHaveAttribute('aria-expanded', 'false');
   await expect(dialog).toBeVisible();
   await expect(frame.locator('#cfg-add-layer')).toBeVisible();
+});
+
+const IDP_CALLBACK = 'http://127.0.0.1:9/callback';
+const IDP_ADDRESS = `https://idp.example.test/authorize?redirect_uri=${encodeURIComponent(
+  IDP_CALLBACK
+)}&state=STATEONE`;
+const RELAYS = {
+  saml: {
+    address: 'https://idp.example.test/saml',
+    answer: SAML_B64
+  },
+  oauth: {
+    address: IDP_ADDRESS,
+    answer: `${IDP_CALLBACK}?code=CODEONE&state=STATEONE`
+  }
+} as const;
+const RELAY_READY =
+  'Ready. Sign in at idp.example.test, then send the answer as described below. Keep this page open.';
+const RELAY_WAITING =
+  'Waiting for the sign-in at idp.example.test. Then send the answer as described below. Keep this page open.';
+
+/** The sign-in pages of the three bridges as empty mock pages. */
+async function mockSignInPages(context: any): Promise<void> {
+  await context.route(
+    /^https:\/\/(idp\.example\.test|acct\.portal\.eu-north-1\.app\.aws|login\.microsoftonline\.com)\//,
+    (route: any) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: `<!doctype html><html><body><script>document.cookie='x-amz-sso_authn=SYNTHETIC-PORTAL-TOKEN; path=/'</script><h1>Mock sign-in</h1></body></html>`
+      })
+  );
+}
+
+/** Records the posts to one AWS sign-in route and answers them for profile. */
+async function mockAwsSignIn(
+  context: any,
+  route: 'portal' | 'saml',
+  profile: string
+): Promise<any[]> {
+  const posts: any[] = [];
+  await context.route(
+    `**/jupyterlab-vault-extension/auth/${route}`,
+    async (r: any) => {
+      posts.push(r.request().postDataJSON());
+      await r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          profile,
+          role: 'AWSAdministratorAccess',
+          expires: '2099-01-01T00:00:00+00:00'
+        })
+      });
+    }
+  );
+  return posts;
+}
+
+/** Adds saml-two, a second profile like saml-one, and the given state entries. */
+function seedSamlTwo(state: Record<string, object> = {}): void {
+  fs.writeFileSync(
+    AUTH_CONFIG,
+    SEED_CONFIG +
+      SEED_CONFIG.slice(
+        SEED_CONFIG.indexOf('[profile saml-one]'),
+        SEED_CONFIG.indexOf('[profile static-one]')
+      ).replace('saml-one', 'saml-two')
+  );
+  fs.writeFileSync(
+    AUTH_STATE,
+    JSON.stringify({
+      ...SEED_STATE,
+      'saml-two': SEED_STATE['saml-one'],
+      ...state
+    })
+  );
+}
+
+/** Stops the page clock: from here only fastForward() moves the page's timers. */
+async function stopClock(context: any): Promise<void> {
+  await context.clock.install();
+  await context.clock.pauseAt(Date.now() + 60000);
+}
+
+/** Gives the page portal-cached with a cached token, also after a test that renamed or removed it on this server. */
+async function mockCachedToken(context: any): Promise<void> {
+  await context.route(
+    '**/jupyterlab-vault-extension/auth/profiles',
+    async (r: any) => {
+      const response = await r.fetch();
+      const profiles = await response.json();
+      profiles.find((p: any) => p.name === 'portal-cached').token_cached = true;
+      await r.fulfill({ response, json: profiles });
+    }
+  );
+}
+
+/** Until the next openAuthView(), which loads the page again. */
+async function blockPopups(frame: any): Promise<void> {
+  await frame.locator('body').evaluate(() => {
+    window.open = () => null;
+  });
+}
+
+async function openAwsProfile(page: any, profile: string): Promise<any> {
+  await openAuthView(page, 'aws');
+  const frame = authFrame(page);
+  await frame.locator(`.al-acct[data-profile="${profile}"]`).click();
+  await expect(frame.locator('.al-acct-title')).toHaveText(profile);
+  return frame;
+}
+
+async function openRelay(page: any, view: 'saml' | 'oauth'): Promise<any> {
+  await openAuthView(page, view);
+  const { address } = RELAYS[view];
+  const session = await startRelay(page, view, {
+    mode: view,
+    name: `auth-relay ${view}`,
+    address
+  });
+  const frame = authFrame(page);
+  await expect(frame.locator(`#${view}-address`)).toHaveValue(address, {
+    timeout: 15000
+  });
+  await expect(frame.locator(`#${view}-status-text`)).toHaveText(RELAY_READY);
+  return { frame, session };
+}
+
+/** Clicks a control that opens the sign-in page and returns when that page is open. */
+async function clickOpensPage(context: any, control: any): Promise<any> {
+  const popup = context.waitForEvent('page');
+  await control.click();
+  return popup;
+}
+
+/** Moves the tab of an AWS SAML sign-in to the page Select a role; page.goto() would drop window.opener. */
+async function openRolePage(context: any, popup: any): Promise<void> {
+  await context.route('https://signin.aws.amazon.com/saml', (route: any) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: `<!doctype html><html><body><input name="SAMLResponse" value="${SAML_B64}"></body></html>`
+    })
+  );
+  await popup.waitForURL(/login\.microsoftonline/);
+  await popup.evaluate(() =>
+    location.assign('https://signin.aws.amazon.com/saml')
+  );
+  await popup.waitForURL(/signin\.aws/);
+}
+
+/** Holds the requests to an auth route; the returned function answers them and returns when the page has the answer. */
+async function holdAnswer(
+  context: any,
+  frame: any,
+  route: string,
+  status: number,
+  body: object
+): Promise<() => Promise<void>> {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>(resolve => (release = resolve));
+  let answered: () => void = () => undefined;
+  const sent = new Promise<void>(resolve => (answered = resolve));
+  await context.route(
+    `**/jupyterlab-vault-extension/auth/${route}`,
+    async (r: any) => {
+      await held;
+      await r.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify(body)
+      });
+      answered();
+    }
+  );
+  return async () => {
+    release();
+    await sent;
+    // A later request of the page: its answer comes after the one above was drawn.
+    await frame.locator('body').evaluate(async () => {
+      await (await fetch('profiles', { cache: 'no-store' })).json();
+    });
+  };
+}
+
+for (const [profile, step] of [
+  ['portal-cached', 'Waiting for the bookmark on the access portal page'],
+  ['saml-one', 'Waiting for the bookmark on the AWS page Select a role']
+]) {
+  test(`ACC-AUTHUI-560-SIGNIN-ABANDON and ACC-AUTHUI-561-SIGNIN-WAITING - the AWS bridge waits 60 seconds for the sign-in of ${profile} and then shows the earlier status`, async ({
+    page,
+    context
+  }) => {
+    await mockSignInPages(context);
+    await openLab(page);
+    const frame = await openAwsProfile(page, profile);
+    const badge = frame.locator('#badge');
+    const detail = frame.locator('#detail');
+    await expect(badge).toHaveText('Signed in');
+    const before = (await detail.textContent()) ?? '';
+    await stopClock(context);
+    await clickOpensPage(context, frame.locator('#go'));
+    await expect(badge).toHaveText('Signing in');
+    await expect(badge).toHaveAttribute('data-status', 'busy');
+    await expect(detail).toHaveText(step);
+    await context.clock.fastForward(59000);
+    await expect(badge).toHaveText('Signing in');
+    await expect(detail).toHaveText(step);
+    await context.clock.fastForward(1000);
+    await expect(badge).toHaveText('Signed in');
+    await expect(detail).toHaveText(before);
+  });
+}
+
+for (const view of ['saml', 'oauth'] as const) {
+  test(`ACC-AUTHUI-560-SIGNIN-ABANDON and ACC-AUTHUI-561-SIGNIN-WAITING - the Generic ${view} bridge waits 60 seconds, then shows the earlier status and still takes a late answer`, async ({
+    page,
+    context
+  }) => {
+    await mockSignInPages(context);
+    await openLab(page);
+    const { frame, session } = await openRelay(page, view);
+    const text = frame.locator(`#${view}-status-text`);
+    const line = frame.locator(`#${view}-status`);
+    const summary = frame.locator(`#chooser-status-${view}`);
+    await expect(summary).toHaveText(`auth-relay ${view} ready`);
+    await stopClock(context);
+    await clickOpensPage(context, frame.locator(`#${view}-sign-in`));
+    await expect(text).toHaveText(RELAY_WAITING);
+    await expect(line).toHaveClass(/is-busy/);
+    await expect(summary).toHaveText(
+      `auth-relay ${view} waits for the sign-in`
+    );
+    await context.clock.fastForward(59000);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await context.clock.fastForward(1000);
+    await expect(text).toHaveText(RELAY_READY);
+    await expect(line).not.toHaveClass(/is-busy/);
+    await expect(summary).toHaveText(`auth-relay ${view} ready`);
+
+    await frame.locator(`#${view}-answer`).fill(RELAYS[view].answer);
+    await frame.locator(`#${view}-deliver`).click();
+    await expect(text).toHaveText(
+      'Answer delivered. Continue in the terminal.'
+    );
+    const taken = await relayWait(page, view, session.token);
+    expect(taken.body.answer).toBe(RELAYS[view].answer);
+  });
+}
+
+test('ACC-AUTHUI-560-SIGNIN-ABANDON - the AWS bridge gives a portal token that arrives after 60 seconds to the profile that opened the sign-in', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const posts = await mockAwsSignIn(context, 'portal', 'portal-cached');
+  await openLab(page);
+  // Two profiles with one start URL: only the opened sign-in tells them apart.
+  const start_url = SEED_STATE['portal-cached'].start_url;
+  fs.writeFileSync(
+    AUTH_STATE,
+    JSON.stringify({
+      ...SEED_STATE,
+      'portal-bare': { ...SEED_STATE['portal-bare'], start_url }
+    })
+  );
+  const frame = await openAwsProfile(page, 'portal-cached');
+  const bookmarklet = (await frame.locator('#pbm').getAttribute('href')) ?? '';
+  await stopClock(context);
+  const popup = await clickOpensPage(context, frame.locator('#go'));
+  await popup.waitForURL(/acct\.portal/);
+  await expect(frame.locator('#badge')).toHaveText('Signing in');
+  await frame.locator('#nav-config').click();
+  await expect(frame.locator('#view-config')).toBeVisible();
+  await context.clock.fastForward(61000);
+  await injectAndClickBookmarklet(popup, bookmarklet);
+  await expect.poll(() => posts.length, { timeout: 15000 }).toBe(1);
+  expect(posts[0].profile).toBe('portal-cached');
+  await expect(frame.locator('#badge')).toHaveText('Signed in');
+});
+
+for (const [kind, opened, other, otherKind] of [
+  ['portal', 'portal-cached', 'portal-bare', 'saml-one'],
+  ['saml', 'saml-two', 'saml-one', 'portal-bare']
+] as const) {
+  test(`ACC-AUTHUI-560-SIGNIN-ABANDON - a ${kind} answer goes to the profile that opened the sign-in until another ${kind} profile is selected`, async ({
+    page,
+    context
+  }) => {
+    await mockSignInPages(context);
+    const posts = await mockAwsSignIn(context, kind, opened);
+    await openLab(page);
+    // Two portal profiles with one start URL and two SAML profiles.
+    const start_url = SEED_STATE['portal-cached'].start_url;
+    seedSamlTwo({
+      'portal-bare': { ...SEED_STATE['portal-bare'], start_url }
+    });
+    await stopClock(context);
+    const row = (name: string) => `.al-acct[data-profile="${name}"]`;
+    for (const [next, receiver] of [
+      ['#nav-config', opened],
+      [row(otherKind), opened],
+      [row(other), other]
+    ]) {
+      const frame = await openAwsProfile(page, opened);
+      const bookmarklet = await frame
+        .locator(kind === 'saml' ? '#bm' : '#pbm')
+        .getAttribute('href');
+      const popup = await clickOpensPage(context, frame.locator('#go'));
+      await expect(frame.locator('#badge')).toHaveText('Signing in');
+      if (kind === 'saml') await openRolePage(context, popup);
+      else await popup.waitForURL(/acct\.portal/);
+      await frame.locator(next).click();
+      await context.clock.fastForward(61000);
+      posts.length = 0;
+      await injectAndClickBookmarklet(popup, bookmarklet ?? '');
+      await expect.poll(() => posts.length, { timeout: 15000 }).toBe(1);
+      expect(posts[0].profile, `after a click on ${next}`).toBe(receiver);
+    }
+  });
+}
+
+test('ACC-AUTHUI-561-SIGNIN-WAITING - an answer ends the waiting status in the AWS, SAML and OAuth bridges', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const posts = await mockAwsSignIn(context, 'portal', 'portal-cached');
+  await openLab(page);
+  let frame = await openAwsProfile(page, 'portal-cached');
+  await clickOpensPage(context, frame.locator('#go'));
+  await expect(frame.locator('#badge')).toHaveText('Signing in');
+  await expectContrastInBothThemes(page, frame, [
+    '#badge[data-status="busy"]',
+    '.al-gist[data-status="busy"]'
+  ]);
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill('SYNTHETIC-CREDENTIALS');
+  await frame.locator('#send').click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(frame.locator('#badge')).toHaveText('Signed in');
+
+  for (const view of ['saml', 'oauth'] as const) {
+    ({ frame } = await openRelay(page, view));
+    const text = frame.locator(`#${view}-status-text`);
+    const line = frame.locator(`#${view}-status`);
+    await clickOpensPage(context, frame.locator(`#${view}-sign-in`));
+    await expect(text).toHaveText(RELAY_WAITING);
+    await expectContrastInBothThemes(
+      page,
+      frame,
+      [`#${view}-status.is-busy .relay-status-dot`],
+      true
+    );
+    // A refused answer shows its refusal and not the busy look.
+    await frame.locator(`#${view}-answer`).fill('nonsense');
+    await frame.locator(`#${view}-deliver`).click();
+    await expect(line).toHaveClass(/is-error/);
+    await expect(line).not.toHaveClass(/is-busy/);
+    await expect(text).not.toContainText('Waiting');
+    await frame.locator(`#${view}-answer`).fill(RELAYS[view].answer);
+    await frame.locator(`#${view}-deliver`).click();
+    await expect(text).toHaveText(
+      'Answer delivered. Continue in the terminal.'
+    );
+    await expect(line).not.toHaveClass(/is-busy/);
+    await expect(frame.locator(`#chooser-status-${view}`)).not.toContainText(
+      'waits'
+    );
+  }
+});
+
+test('ACC-AUTHUI-561-SIGNIN-WAITING - a blocked sign-in tab shows no waiting status and the AWS link Open sign-in page starts the wait', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const posts = await mockAwsSignIn(context, 'portal', 'portal-cached');
+  await openLab(page);
+  let frame = await openAwsProfile(page, 'portal-cached');
+  await blockPopups(frame);
+  await frame.locator('#go').click();
+  await expect(frame.locator('#go-link')).toBeVisible();
+  await expect(frame.locator('#error')).toContainText(
+    'The browser blocked the sign-in tab.'
+  );
+  const badge = frame.locator('#badge');
+  await expect(badge).toHaveText('Signed in');
+
+  for (const view of ['saml', 'oauth'] as const) {
+    ({ frame } = await openRelay(page, view));
+    await blockPopups(frame);
+    await frame.locator(`#${view}-sign-in`).click();
+    await expect(frame.locator(`#${view}-status-text`)).toHaveText(
+      'The browser blocked the new tab. Allow pop-ups for this page and click Sign in again.'
+    );
+    await expect(frame.locator(`#${view}-status`)).not.toHaveClass(/is-busy/);
+    await expect(frame.locator(`#chooser-status-${view}`)).toHaveText(
+      `auth-relay ${view} ready`
+    );
+  }
+
+  frame = await openAwsProfile(page, 'portal-cached');
+  await blockPopups(frame);
+  await frame.locator('#go').click();
+  await expect(frame.locator('#go-link')).toBeVisible();
+  await stopClock(context);
+  await clickOpensPage(context, frame.locator('#go-link'));
+  await expect(badge).toHaveText('Signing in');
+  await expect(frame.locator('#error')).toBeHidden();
+  await context.clock.fastForward(59000);
+  await expect(badge).toHaveText('Signing in');
+  await context.clock.fastForward(1000);
+  await expect(badge).toHaveText('Signed in');
+  // The clock stands still: only the answer can end this wait.
+  const bookmarklet = (await frame.locator('#pbm').getAttribute('href')) ?? '';
+  const popup = await clickOpensPage(context, frame.locator('#go-link'));
+  await popup.waitForURL(/acct\.portal/);
+  await expect(badge).toHaveText('Signing in');
+  await injectAndClickBookmarklet(popup, bookmarklet);
+  await expect.poll(() => posts.length, { timeout: 15000 }).toBe(1);
+  await expect(badge).toHaveText('Signed in');
+});
+
+test('ACC-AUTHUI-561-SIGNIN-WAITING - the OAuth waiting status starts again with a second Sign in and ends on a refused Sign in, a terminal code, Start over, a provider error and the end of the command', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const port = await freePort();
+  const callback = `http://127.0.0.1:${port}/callback`;
+  const address = `https://idp.example.test/authorize?redirect_uri=${encodeURIComponent(
+    callback
+  )}&state=STATEONE`;
+  const server = http.createServer((_req, res) => res.end('ok'));
+  await new Promise<void>(resolve =>
+    server.listen(port, '127.0.0.1', () => resolve())
+  );
+  try {
+    await openLab(page);
+    await openAuthView(page, 'oauth');
+    await startRelay(page, 'oauth', { mode: 'run-any', name: '' });
+    const frame = authFrame(page);
+    const field = frame.locator('#oauth-address');
+    const signIn = frame.locator('#oauth-sign-in');
+    const text = frame.locator('#oauth-status-text');
+    const summary = frame.locator('#chooser-status-oauth');
+    await expect(frame.locator('#oauth-reset')).toBeVisible({ timeout: 15000 });
+    await stopClock(context);
+
+    await field.fill(address);
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await expect(summary).toHaveText('Waiting for the sign-in');
+    await context.clock.fastForward(40000);
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await context.clock.fastForward(59000);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await context.clock.fastForward(1000);
+    await expect(text).toHaveText(RELAY_READY);
+
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await field.fill('http://example.test/no-https');
+    await signIn.click();
+    await expect(frame.locator('#oauth-status')).toHaveClass(/is-error/);
+    await expect(summary).toHaveText('Ready to sign in');
+
+    await field.fill('https://idp.example.test/authorize?state=STATEONE');
+    await clickOpensPage(context, signIn);
+    await expect(text).toContainText(
+      'This sign-in does not return to the lab.'
+    );
+    await expect(frame.locator('#oauth-status')).not.toHaveClass(/is-busy/);
+
+    await field.fill(address);
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await frame.locator('#oauth-reset').click();
+    await expect(text).toHaveText('Waiting for a sign-in address.');
+    await expect(frame.locator('#oauth-status')).not.toHaveClass(/is-busy/);
+
+    await field.fill(address);
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await frame
+      .locator('#oauth-answer')
+      .fill(`${callback}?error=access_denied&state=STATEONE`);
+    await frame.locator('#oauth-deliver').click();
+    await expect(text).toHaveText(
+      'The sign-in provider refused: access_denied'
+    );
+    await expect(frame.locator('#oauth-status')).not.toHaveClass(/is-busy/);
+
+    await field.fill(address);
+    await clickOpensPage(context, signIn);
+    await expect(text).toHaveText(RELAY_WAITING);
+    await stopRelays(page);
+    await context.clock.fastForward(1000);
+    await expect(text).toContainText('The command has ended.');
+    await expect(frame.locator('#oauth-status')).not.toHaveClass(/is-busy/);
+  } finally {
+    server.close();
+  }
+});
+
+test('DEF-AUTHUI-173-SAML-REPLACED - a replaced AWS SAML sign-in ends its waiting status, and a portal profile or CONFIG does not', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const posts = await mockAwsSignIn(context, 'saml', 'saml-two');
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-one');
+  const row = (name: string) =>
+    frame.locator(`.al-acct[data-profile="${name}"]`);
+  const badge = frame.locator('#badge');
+  await stopClock(context);
+  await clickOpensPage(context, frame.locator('#go'));
+  await expect(badge).toHaveText('Signing in');
+  await row('portal-bare').click();
+  await expect(frame.locator('.al-acct-title')).toHaveText('portal-bare');
+  await expect(row('saml-one')).toContainText('Signing in');
+  await frame.locator('#nav-config').click();
+  await expect(frame.locator('#view-config')).toBeVisible();
+  await expect(row('saml-one')).toContainText('Signing in');
+
+  await row('saml-two').click();
+  await expect(badge).toHaveText('Signed in');
+  await expect(row('saml-one')).not.toContainText('Signing in');
+  await frame.locator('#go').click(); // the same browser tab
+  await expect(badge).toHaveText('Signing in');
+  await expect(row('saml-one')).not.toContainText('Signing in');
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].profile).toBe('saml-two');
+  await expect(badge).toHaveText('Signed in');
+  await expect(row('saml-one')).not.toContainText('Signing in');
+});
+
+test('DEF-AUTHUI-173-SAML-REPLACED - an AWS SAML sign-in that opens after another profile was selected takes over the wait, and a pasted answer ends it', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  const posts = await mockAwsSignIn(context, 'saml', 'saml-two');
+  let release: () => void = () => undefined;
+  const held = new Promise<void>(resolve => (release = resolve));
+  await context.route('**/auth/start?profile=saml-one', async (r: any) => {
+    await held;
+    await r.continue();
+  });
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-one');
+  const row = (name: string) =>
+    frame.locator(`.al-acct[data-profile="${name}"]`);
+  const badge = frame.locator('#badge');
+  await stopClock(context);
+  await frame.locator('#go').click();
+  await row('saml-two').click();
+  await clickOpensPage(context, frame.locator('#go'));
+  await expect(badge).toHaveText('Signing in');
+  await expect(row('saml-two')).toContainText('Signing in');
+  release();
+  await expect(row('saml-one')).toContainText('Signing in');
+  await expect(row('saml-two')).not.toContainText('Signing in');
+  await expect(badge).toHaveText('Signed in');
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].profile).toBe('saml-two');
+  await expect(row('saml-one')).not.toContainText('Signing in');
+});
+
+test('DEF-AUTHUI-174-SAML-REFUSED - a refused second Sign in ends the waiting status of an AWS SAML profile, also after the 30-second refresh', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  await openLab(page);
+  await stopClock(context); // before the page loads: its refresh runs on this clock
+  const frame = await openAwsProfile(page, 'saml-one');
+  const row = frame.locator('.al-acct[data-profile="saml-one"]');
+  const badge = frame.locator('#badge');
+  await clickOpensPage(context, frame.locator('#go'));
+  await expect(badge).toHaveText('Signing in');
+  await context.route('**/auth/start?profile=saml-one', (r: any) =>
+    r.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'refused by the bridge' })
+    })
+  );
+  await frame.locator('#go').click();
+  await expect(badge).toHaveText('Error');
+  await expect(frame.locator('#error')).toContainText(
+    'Sign-in could not start: refused by the bridge'
+  );
+  await expect.soft(row).not.toContainText('Signing in');
+  await context.clock.fastForward(30000);
+  await expect(badge).toHaveText('Signed in');
+  await expect(row).not.toContainText('Signing in');
+});
+
+for (const [kind, opened, reason] of [
+  ['portal', 'portal-cached', 'No access portal profile matched'],
+  ['saml', 'saml-two', 'The profile that opened this sign-in is no longer']
+] as const) {
+  for (const action of ['rename', 'remove'] as const) {
+    test(`DEF-AUTHUI-175-OPENER-GONE - ${
+      action === 'rename'
+        ? `a rename during a ${kind} sign-in keeps its waiting status, its 60 seconds and its answer`
+        : `the ${kind} answer of a profile removed during its sign-in goes to no other profile and the page shows the reason`
+    }`, async ({ page, context }) => {
+      await mockSignInPages(context);
+      const posts = await mockAwsSignIn(context, kind, 'renamed-one');
+      const alerts: string[] = [];
+      context.on('dialog', async (dialog: any) => {
+        alerts.push(dialog.message());
+        await dialog.accept();
+      });
+      await openLab(page);
+      // Two portal profiles with one start URL and two SAML profiles.
+      const start_url = SEED_STATE['portal-cached'].start_url;
+      seedSamlTwo({
+        'portal-bare': { ...SEED_STATE['portal-bare'], start_url }
+      });
+      const frame = await openAwsProfile(page, opened);
+      const row = (name: string) =>
+        frame.locator(`.al-acct[data-profile="${name}"]`);
+      const bookmarklet = await frame
+        .locator(kind === 'saml' ? '#bm' : '#pbm')
+        .getAttribute('href');
+      await stopClock(context);
+      const popup = await clickOpensPage(context, frame.locator('#go'));
+      await expect(frame.locator('#badge')).toHaveText('Signing in');
+      if (kind === 'saml') await openRolePage(context, popup);
+      else await popup.waitForURL(/acct\.portal/);
+      await context.clock.fastForward(20000);
+
+      await frame.locator('#nav-config').click();
+      const cfg = frame.locator(`.al-cfg-row[data-cfg-row="${opened}"]`);
+      await cfg.locator('.al-cfg-head').click();
+      // Enter, not a click: a lab notification can cover the last row, and it stays while the clock stands still.
+      if (action === 'rename') {
+        await cfg.locator(`[data-rename="${opened}"]`).press('Enter');
+        await cfg.locator('.al-cfg-rename-input').fill('renamed-one');
+        if (kind === 'portal') {
+          // The bridge renames the profile, but the page cannot reload its list.
+          await context.route(
+            '**/jupyterlab-vault-extension/auth/profiles',
+            (r: any) => r.abort(),
+            { times: 1 }
+          );
+        }
+        await cfg.locator(`[data-rename-confirm="${opened}"]`).press('Enter');
+        await expect(row('renamed-one')).toContainText('Signing in');
+        await context.clock.fastForward(39000);
+        await expect(row('renamed-one')).toContainText('Signing in');
+        await context.clock.fastForward(1000);
+        await expect(row('renamed-one')).not.toContainText('Signing in');
+        await injectAndClickBookmarklet(popup, bookmarklet ?? '');
+        await expect.poll(() => posts.length, { timeout: 15000 }).toBe(1);
+        expect(posts[0].profile).toBe('renamed-one');
+        await expect(frame.locator('.al-acct-title')).toHaveText('renamed-one');
+        expect(alerts).toEqual([]);
+      } else {
+        await cfg.locator(`[data-remove="${opened}"]`).press('Enter');
+        await cfg.locator(`[data-remove="${opened}"]`).press('Enter');
+        await expect(row(opened)).toHaveCount(0);
+        await injectAndClickBookmarklet(popup, bookmarklet ?? '');
+        await expect
+          .poll(() => alerts.length + posts.length, { timeout: 15000 })
+          .toBe(1);
+        expect(posts).toEqual([]);
+        expect(alerts[0]).toContain(reason);
+        await expect(frame.locator('#cfg-error')).toContainText(reason);
+      }
+    });
+  }
+}
+
+for (const [result, route, answer] of [
+  ['a refused start', 'start?profile=saml-one', { error: 'refused' }],
+  [
+    'a blocked sign-in tab',
+    'start?profile=saml-one',
+    { url: 'https://login.microsoftonline.com/late' }
+  ],
+  ['a failed answer', 'saml', { error: 'refused' }]
+] as const) {
+  test(`DEF-AUTHUI-176-LATE-RESULT - ${result} of an AWS SAML profile is not drawn on the profile selected since`, async ({
+    page,
+    context
+  }) => {
+    await mockSignInPages(context);
+    await openLab(page);
+    seedSamlTwo();
+    const frame = await openAwsProfile(page, 'saml-one');
+    const row = (name: string) =>
+      frame.locator(`.al-acct[data-profile="${name}"]`);
+    const badge = frame.locator('#badge');
+    const release = await holdAnswer(
+      context,
+      frame,
+      route,
+      'error' in answer ? 400 : 200,
+      answer
+    );
+    await blockPopups(frame);
+    if (route === 'saml') {
+      await frame.locator('#paste-title').click();
+      await frame.locator('#paste').fill(SAML_B64);
+      await frame.locator('#send').click();
+      await expect(badge).toHaveText('Signing in');
+    } else {
+      await frame.locator('#go').click();
+    }
+    await row('saml-two').click();
+    await expect(frame.locator('.al-acct-title')).toHaveText('saml-two');
+    await release();
+    await expect.soft(badge).toHaveText('Signed in');
+    await expect.soft(frame.locator('#error')).toBeHidden();
+    await expect.soft(frame.locator('#go-link')).toBeHidden();
+    // The profile of the request shows its own status and can sign in again.
+    await row('saml-one').click();
+    await expect(badge).toHaveText('Signed in');
+    await expect(row('saml-one')).not.toContainText('Signing in');
+    await expect(frame.locator('#go')).toBeEnabled();
+  });
+}
+
+test('DEF-AUTHUI-176-LATE-RESULT - the link Open sign-in page of one AWS profile does not move to the profile whose sign-in ends later', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-one');
+  const release = await holdAnswer(context, frame, 'saml', 200, {
+    profile: 'saml-one',
+    role: 'AWSAdministratorAccess',
+    expires: '2099-01-01T00:00:00+00:00'
+  });
+  await blockPopups(frame);
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await frame.locator('.al-acct[data-profile="saml-two"]').click();
+  await frame.locator('#go').click();
+  await expect(frame.locator('#go-link')).toBeVisible();
+  await release();
+  await expect(frame.locator('.al-acct-title')).toHaveText('saml-one');
+  await expect(frame.locator('#go-link')).toBeHidden();
+  await expect(frame.locator('#error')).toBeHidden();
+});
+
+test('DEF-AUTHUI-176-LATE-RESULT - a failed cache, copy, Auto-renew or renewal request of an AWS portal profile shows no reason on the profile selected since', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  for (const [control, route, refresh_token] of [
+    ['#cache', 'settings', false],
+    ['#copy-secrets', 'token?profile=portal-cached', false],
+    ['#renew-now', 'renew', false],
+    ['#lasting', 'portal-device', false],
+    ['#lasting', 'portal-device', true]
+  ] as const) {
+    fs.writeFileSync(
+      AUTH_STATE,
+      JSON.stringify({
+        ...SEED_STATE,
+        'portal-cached': {
+          ...SEED_STATE['portal-cached'],
+          auto_renew: true,
+          refresh_token
+        }
+      })
+    );
+    const frame = await openAwsProfile(page, 'portal-cached');
+    const release = await holdAnswer(context, frame, route, 400, {
+      error: 'refused'
+    });
+    await frame.locator(control).click();
+    await frame.locator('.al-acct[data-profile="portal-bare"]').click();
+    await expect(frame.locator('.al-acct-title')).toHaveText('portal-bare');
+    await release();
+    await expect
+      .soft(frame.locator('#error'), `${control} ${refresh_token}`)
+      .toBeHidden();
+  }
+});
+
+for (const approved of [true, false]) {
+  test(`DEF-AUTHUI-182-RENEW-WAIT - an Auto-renew approval whose code expires ${
+    approved
+      ? 'while the bridge waits for the vault unlock is not cancelled'
+      : 'before the owner approves is cancelled at the next poll'
+  }`, async ({ page, context }) => {
+    const posts: any[] = [];
+    let polls = 0;
+    let unlock: () => void = () => undefined;
+    const unlocked = new Promise<void>(resolve => (unlock = resolve));
+    await context.route(
+      '**/jupyterlab-vault-extension/auth/portal-device*',
+      async (r: any) => {
+        let answer: object = { status: 'pending' };
+        if (r.request().method() === 'POST') {
+          posts.push(r.request().postDataJSON());
+          answer = {
+            url: 'https://device.example.test/',
+            user_code: 'ABCD-EFGH',
+            expires_in: 600
+          };
+        } else {
+          polls++;
+          if (approved) {
+            await unlocked;
+            answer = { status: 'done', expires: '2099-01-01T00:00:00+00:00' };
+          }
+        }
+        await r.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(answer)
+        });
+      }
+    );
+    await openLab(page);
+    await stopClock(context); // before the page loads: its timers run on this clock
+    const frame = await openAwsProfile(page, 'portal-cached');
+    await frame.locator('#lasting').click();
+    await expect(frame.locator('#lasting-code')).toHaveText('ABCD-EFGH');
+    await context.clock.fastForward(2000);
+    await expect.poll(() => polls).toBe(1);
+    await context.clock.fastForward(600000);
+    if (approved) {
+      await expect(frame.locator('#lasting-expiry')).toHaveText('Code expired');
+      await context.clock.fastForward(500); // the next tick of this approval comes before the first one of portal-bare
+      await frame.locator('.al-acct[data-profile="portal-bare"]').click();
+      await frame.locator('#lasting').click();
+      await expect(frame.locator('#lasting-code')).toHaveText('ABCD-EFGH');
+      await context.clock.fastForward(500);
+      await expect(frame.locator('#lasting-expiry')).toHaveText(
+        'Code expires in 10:00'
+      );
+      await frame.locator('.al-acct[data-profile="portal-cached"]').click();
+      await expect(frame.locator('#lasting-expiry')).toHaveText('Code expired');
+      fs.writeFileSync(
+        AUTH_STATE,
+        JSON.stringify({
+          ...SEED_STATE,
+          'portal-cached': {
+            ...SEED_STATE['portal-cached'],
+            auto_renew: true,
+            refresh_token: true
+          }
+        })
+      );
+      unlock();
+      await expect(frame.locator('#lasting-card')).toBeHidden();
+      await expect(frame.locator('#lasting')).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
+      await expect(frame.locator('#error')).toBeHidden();
+      expect(posts).toEqual([
+        { profile: 'portal-cached' },
+        { profile: 'portal-bare' }
+      ]);
+    } else {
+      await expect
+        .poll(async () => {
+          await context.clock.fastForward(2000);
+          return posts.length;
+        })
+        .toBe(2);
+      expect(posts[1]).toEqual({ profile: 'portal-cached', cancel: true });
+      await expect(frame.locator('#error')).toHaveText(
+        'Auto-renew failed: the approval code expired'
+      );
+      await expect(frame.locator('#lasting-card')).toBeHidden();
+    }
+  });
+}
+
+for (const action of ['rename', 'remove'] as const) {
+  test(`DEF-AUTHUI-177-START-RENAME - ${
+    action === 'rename'
+      ? 'an AWS SAML sign-in whose profile is renamed while it starts waits, ends and is answered under the new name'
+      : 'an AWS SAML sign-in whose profile is removed while it starts opens no page and records no wait'
+  }`, async ({ page, context }) => {
+    await mockSignInPages(context);
+    const posts = await mockAwsSignIn(context, 'saml', 'renamed-one');
+    await openLab(page);
+    seedSamlTwo();
+    await stopClock(context); // before the page loads: its refresh runs on this clock
+    const frame = await openAwsProfile(page, 'saml-two');
+    const row = (name: string) =>
+      frame.locator(`.al-acct[data-profile="${name}"]`);
+    const bookmarklet = await frame.locator('#bm').getAttribute('href');
+    const release = await holdAnswer(
+      context,
+      frame,
+      'start?profile=saml-two',
+      200,
+      { url: 'https://login.microsoftonline.com/late' }
+    );
+    await frame.locator('#go').click();
+    await frame.locator('#nav-config').click();
+    const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+    await cfg.locator('.al-cfg-head').click();
+    // The 30-second refresh reloads the list while the start request is open.
+    const reload = async () => {
+      const reloaded = page.waitForResponse(/\/auth\/profiles$/);
+      await context.clock.fastForward(30000);
+      await (await reloaded).finished();
+    };
+    await reload();
+    if (action === 'rename') {
+      await cfg.locator('[data-rename="saml-two"]').press('Enter');
+      await cfg.locator('.al-cfg-rename-input').fill('renamed-one');
+      await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+      await expect(row('renamed-one')).toBeVisible();
+      const popup = context.waitForEvent('page');
+      await release();
+      await expect(row('renamed-one')).toContainText('Signing in');
+      await context.clock.fastForward(59000);
+      await expect(row('renamed-one')).toContainText('Signing in');
+      await context.clock.fastForward(1000);
+      await expect(row('renamed-one')).not.toContainText('Signing in');
+      await openRolePage(context, await popup);
+      await injectAndClickBookmarklet(await popup, bookmarklet ?? '');
+      await expect.poll(() => posts.length, { timeout: 15000 }).toBe(1);
+      expect(posts[0].profile).toBe('renamed-one');
+    } else {
+      await cfg.locator('[data-remove="saml-two"]').press('Enter');
+      await cfg.locator('[data-remove="saml-two"]').press('Enter');
+      await expect(row('saml-two')).toHaveCount(0);
+      const pages = context.pages().length;
+      await release();
+      expect.soft(context.pages().length).toBe(pages);
+      // A new profile of that name shows no wait of the removed one.
+      seedSamlTwo();
+      await reload();
+      await expect(row('saml-two')).toBeVisible();
+      await expect(row('saml-two')).not.toContainText('Signing in');
+    }
+  });
+}
+
+for (const [result, status, answer] of [
+  ['a failed', 400, { error: 'refused' }],
+  [
+    'a successful',
+    200,
+    {
+      profile: 'saml-two',
+      role: 'AWSAdministratorAccess',
+      expires: '2099-01-01T00:00:00+00:00'
+    }
+  ]
+] as const) {
+  test(`DEF-AUTHUI-177-START-RENAME - ${result} AWS SAML answer whose profile is renamed while it is sent keeps its status and shows its result under the new name`, async ({
+    page,
+    context
+  }) => {
+    await openLab(page);
+    seedSamlTwo();
+    const frame = await openAwsProfile(page, 'saml-two');
+    const row = frame.locator('.al-acct[data-profile="renamed-one"]');
+    const release = await holdAnswer(context, frame, 'saml', status, answer);
+    await frame.locator('#paste-title').click();
+    await frame.locator('#paste').fill(SAML_B64);
+    await frame.locator('#send').click();
+    await frame.locator('#nav-config').click();
+    const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+    await cfg.locator('.al-cfg-head').click();
+    await cfg.locator('[data-rename="saml-two"]').press('Enter');
+    await cfg.locator('.al-cfg-rename-input').fill('renamed-one');
+    await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+    await expect(row).toBeVisible();
+    await expect.soft(row).toContainText('Assuming the role');
+    if (status === 400) await row.click(); // a successful answer opens its profile itself
+    await release();
+    await expect(frame.locator('.al-acct-title')).toHaveText('renamed-one');
+    if (status === 400) {
+      await expect(frame.locator('#error')).toHaveText(
+        'Sign-in failed: refused'
+      );
+    }
+    await expect(row).not.toContainText('Signing in');
+  });
+}
+
+test('DEF-AUTHUI-179-RENAME-ANSWER - an accepted AWS SAML answer opens its profile, and the rename that waited for the answer moves the open view to the new name', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-two');
+  const release = await holdAnswer(context, frame, 'saml', 200, {
+    profile: 'saml-two',
+    role: 'AWSAdministratorAccess',
+    expires: '2099-01-01T00:00:00+00:00'
+  });
+  await context.route(
+    '**/jupyterlab-vault-extension/auth/rename',
+    async (r: any) => {
+      const response = await r.fetch(); // the bridge renames the profile
+      await release(); // the page gets the sign-in answer and the new list first
+      await expect(
+        frame.locator('.al-acct[data-profile="renamed-one"]')
+      ).toBeVisible();
+      await r.fulfill({ response });
+    }
+  );
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await frame.locator('#nav-config').click();
+  const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+  await cfg.locator('.al-cfg-head').click();
+  await cfg.locator('[data-rename="saml-two"]').press('Enter');
+  await cfg.locator('.al-cfg-rename-input').fill('renamed-one');
+  await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+  await expect(frame.locator('.al-acct-title')).toHaveText('renamed-one');
+  await expect(frame.locator('#badge')).toHaveText('Signed in');
+});
+
+for (const [profile, name, refusal, reason] of [
+  [
+    'saml-two',
+    'saml-one',
+    'before',
+    "Profile not renamed: profile 'saml-one' already exists in ~/.aws/config or the bridge state"
+  ],
+  [
+    'saml-two',
+    'saml-one',
+    'after',
+    "Profile not renamed: profile 'saml-one' already exists in ~/.aws/config or the bridge state"
+  ],
+  [
+    'saml-one',
+    'saml-two',
+    'after',
+    "saml-one: Profile not renamed: profile 'saml-two' already exists in ~/.aws/config or the bridge state"
+  ],
+  [
+    'saml-two',
+    'renamed-one',
+    'after',
+    'Profile renamed; the list could not be reloaded: auth/profiles unavailable (network)'
+  ]
+] as const) {
+  test(`DEF-AUTHUI-181-RENAME-REASON - the rename of ${profile} to ${name} that ends ${refusal} the reload of an accepted answer of saml-two shows its reason in the open view`, async ({
+    page,
+    context
+  }) => {
+    await openLab(page);
+    seedSamlTwo();
+    const frame = await openAwsProfile(page, 'saml-two');
+    const title = frame.locator('.al-acct-title');
+    const error = frame.locator('#error');
+    const release = await holdAnswer(context, frame, 'saml', 200, {
+      profile: 'saml-two',
+      role: 'AWSAdministratorAccess',
+      expires: '2099-01-01T00:00:00+00:00'
+    });
+    let released: Promise<void> | undefined;
+    let reload: () => void = () => undefined;
+    const reloaded = new Promise<void>(resolve => (reload = resolve));
+    const list = '**/jupyterlab-vault-extension/auth/profiles';
+    await context.route(
+      '**/jupyterlab-vault-extension/auth/rename',
+      async (r: any) => {
+        const response = await r.fetch();
+        if (refusal === 'before') {
+          await context.route(list, async (l: any) => {
+            await reloaded;
+            await l.continue();
+          });
+          released = release(); // its own request for the list waits too
+        } else await release();
+        await expect(title).toBeVisible();
+        if (name === 'renamed-one') {
+          await context.route(list, (l: any) => l.abort());
+        }
+        await r.fulfill({ response });
+      }
+    );
+    await frame.locator('#paste-title').click();
+    await frame.locator('#paste').fill(SAML_B64);
+    await frame.locator('#send').click();
+    await frame.locator('#nav-config').click();
+    const cfg = frame.locator(`.al-cfg-row[data-cfg-row="${profile}"]`);
+    await cfg.locator('.al-cfg-head').click();
+    await cfg.locator(`[data-rename="${profile}"]`).press('Enter');
+    await cfg.locator('.al-cfg-rename-input').fill(name);
+    await cfg.locator(`[data-rename-confirm="${profile}"]`).press('Enter');
+    await expect(error).toHaveText(reason);
+    if (refusal === 'before') {
+      const drawn = await title.elementHandle();
+      reload();
+      await released;
+      await expect
+        .poll(() => drawn.evaluate((el: Element) => el.isConnected))
+        .toBe(false);
+      await expect(error).toHaveText(reason);
+    }
+    await expect(error).toBeVisible();
+  });
+}
+
+test('DEF-AUTHUI-181-RENAME-REASON - the reason of a refused rename goes to the profile when an accepted answer closes CONFIG after it', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-two');
+  const release = await holdAnswer(context, frame, 'saml', 200, {
+    profile: 'saml-two',
+    role: 'AWSAdministratorAccess',
+    expires: '2099-01-01T00:00:00+00:00'
+  });
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await frame.locator('#nav-config').click();
+  const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+  await cfg.locator('.al-cfg-head').click();
+  await cfg.locator('[data-rename="saml-two"]').press('Enter');
+  await cfg.locator('.al-cfg-rename-input').fill('saml-one');
+  await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+  const reason =
+    "Profile not renamed: profile 'saml-one' already exists in ~/.aws/config or the bridge state";
+  await expect(frame.locator('#cfg-error')).toHaveText(reason);
+  await release();
+  await expect(frame.locator('.al-acct-title')).toHaveText('saml-two');
+  await expect(frame.locator('#error')).toHaveText(reason);
+  await expect(frame.locator('#error')).toBeVisible();
+});
+
+test('DEF-AUTHUI-181-RENAME-REASON - the reason of a refused Add configuration goes to the open view with the typed name when an accepted answer closes CONFIG', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-two');
+  const release = await holdAnswer(context, frame, 'saml', 200, {
+    profile: 'saml-two',
+    role: 'AWSAdministratorAccess',
+    expires: '2099-01-01T00:00:00+00:00'
+  });
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await frame.locator('#nav-config').click();
+  await frame.locator('#cfg-add-toggle').click();
+  await frame.locator('#cfg-add-profile').fill('bad name!');
+  await frame.locator('#cfg-add-submit').click();
+  const reason =
+    'Configuration not added: profile must be 1-64 characters of letters, digits, _ . - and start with a letter or digit';
+  await expect(frame.locator('#cfg-add-error')).toHaveText(reason);
+  await release();
+  await expect(frame.locator('.al-acct-title')).toHaveText('saml-two');
+  await expect(frame.locator('#cfg-add')).toHaveCount(0);
+  await expect(frame.locator('#error')).toHaveText(`bad name!: ${reason}`);
+  await expect(frame.locator('#error')).toBeVisible();
+});
+
+test('DEF-AUTHUI-181-RENAME-REASON - the reason of a refused rename shows in CONFIG when CONFIG was opened again before the answer', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-two');
+  await frame.locator('#nav-config').click();
+  const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+  await cfg.locator('.al-cfg-head').click();
+  await cfg.locator('[data-rename="saml-two"]').press('Enter');
+  await cfg.locator('.al-cfg-rename-input').fill('saml-one');
+  const release = await holdAnswer(context, frame, 'rename', 400, {
+    error: 'refused'
+  });
+  await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+  await frame.locator('.al-acct[data-profile="saml-two"]').click();
+  await frame.locator('#nav-config').click();
+  await release();
+  await expect(frame.locator('#cfg-error')).toHaveText(
+    'saml-two: Profile not renamed: refused'
+  );
+  await expect(frame.locator('#cfg-error')).toBeVisible();
+});
+
+test('DEF-AUTHUI-181-RENAME-REASON - a reason that names its profile keeps the name once when an accepted answer of another profile closes CONFIG', async ({
+  page,
+  context
+}) => {
+  await openLab(page);
+  seedSamlTwo();
+  const frame = await openAwsProfile(page, 'saml-one');
+  const accept = await holdAnswer(context, frame, 'saml', 200, {
+    profile: 'saml-one',
+    role: 'AWSAdministratorAccess',
+    expires: '2099-01-01T00:00:00+00:00'
+  });
+  const refuse = await holdAnswer(context, frame, 'rename', 400, {
+    error: 'refused'
+  });
+  await frame.locator('#paste-title').click();
+  await frame.locator('#paste').fill(SAML_B64);
+  await frame.locator('#send').click();
+  await frame.locator('#nav-config').click();
+  const cfg = frame.locator('.al-cfg-row[data-cfg-row="saml-two"]');
+  await cfg.locator('.al-cfg-head').click();
+  await cfg.locator('[data-rename="saml-two"]').press('Enter');
+  await cfg.locator('.al-cfg-rename-input').fill('renamed-one');
+  await cfg.locator('[data-rename-confirm="saml-two"]').press('Enter');
+  await frame.locator('.al-acct[data-profile="saml-two"]').click();
+  await frame.locator('#nav-config').click();
+  await refuse();
+  const reason = 'saml-two: Profile not renamed: refused';
+  await expect(frame.locator('#cfg-error')).toHaveText(reason);
+  await accept();
+  await expect(frame.locator('.al-acct-title')).toHaveText('saml-one');
+  await expect(frame.locator('#error')).toHaveText(reason);
+  await expect(frame.locator('#error')).toBeVisible();
+});
+
+for (const [status, answer, cue] of [
+  [200, { kind: 'portal-token', token: 'SYNTHETIC-PORTAL-TOKEN' }, 'copied'],
+  [400, { error: 'refused' }, 'Copy failed']
+] as const) {
+  test(`DEF-AUTHUI-178-COPY-CUE - the cue "${cue}" is not drawn for a cached-secret icon that left the page`, async ({
+    page,
+    context
+  }) => {
+    await mockCachedToken(context);
+    await openLab(page);
+    await stopClock(context); // a drawn cue stays
+    const row = (name: string) => `.al-acct[data-profile="${name}"]`;
+    for (const next of [row('portal-bare'), '#nav-config']) {
+      const frame = await openAwsProfile(page, 'portal-cached');
+      await frame.locator('body').evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async () => undefined }
+        });
+      });
+      const release = await holdAnswer(
+        context,
+        frame,
+        'token?profile=portal-cached',
+        status,
+        answer
+      );
+      await frame.locator('#token-status .al-tok-cached').click();
+      await frame.locator(next).click();
+      await expect(frame.locator('#token-status .al-tok-cached')).toBeHidden();
+      await release();
+      await expect
+        .soft(frame.locator('.al-copy-cue'), `after a click on ${next}`)
+        .toHaveCount(0);
+      // An icon that is on the page shows the cue.
+      await frame.locator(`${row('portal-cached')} .al-tok-cached`).click();
+      await expect(frame.locator('.al-copy-cue')).toHaveText(cue);
+      await context.clock.fastForward(1500);
+      await expect(frame.locator('.al-copy-cue')).toHaveCount(0);
+    }
+  });
+}
+
+test('DEF-AUTHUI-178-COPY-CUE - a failed copy shows its reason and no cue when the 30-second refresh replaced the icon', async ({
+  page,
+  context
+}) => {
+  await mockCachedToken(context);
+  await openLab(page);
+  await stopClock(context); // before the page loads: its refresh runs on this clock
+  const frame = await openAwsProfile(page, 'portal-cached');
+  const release = await holdAnswer(
+    context,
+    frame,
+    'token?profile=portal-cached',
+    400,
+    { error: 'refused' }
+  );
+  const icon = frame.locator('#token-status .al-tok-cached');
+  const clicked = await icon.elementHandle();
+  await icon.click();
+  await context.clock.fastForward(30000);
+  await expect
+    .poll(() => clicked.evaluate((el: Element) => el.isConnected))
+    .toBe(false);
+  await release();
+  await expect.soft(frame.locator('.al-copy-cue')).toHaveCount(0);
+  await expect(frame.locator('#error')).toHaveText('Copy failed: refused');
+});
+
+test('ACC-AUTHUI-561-SIGNIN-WAITING - AWS azlogin and static vault profiles show no waiting status after Sign in', async ({
+  page,
+  context
+}) => {
+  await mockSignInPages(context);
+  await openLab(page);
+  const setup_link = 'https://idp.example.test/external';
+  seedSamlTwo({
+    'saml-two': {
+      ...SEED_STATE['saml-one'],
+      method: 'saml-azlogin',
+      setup_link
+    },
+    'static-one': { ...SEED_STATE['static-one'], setup_link }
+  });
+  for (const profile of ['saml-two', 'static-one']) {
+    const frame = await openAwsProfile(page, profile);
+    const badge = frame.locator('#badge');
+    const before = (await badge.textContent()) ?? '';
+    const popup = await clickOpensPage(context, frame.locator('#go'));
+    await popup.waitForURL(setup_link);
+    await expect(badge).toHaveText(before);
+    await expect(badge).not.toHaveAttribute('data-status', 'busy');
+    await expect(
+      frame.locator(`.al-acct[data-profile="${profile}"]`)
+    ).not.toContainText('Signing in');
+    await popup.close();
+  }
 });

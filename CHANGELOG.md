@@ -2,6 +2,31 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.33] - 2026-12-30
+
+### Added
+
+- The AWS Authentication Bridge, Generic SAML bridge and Generic OAuth bridge show a waiting status after the sign-in page opens and return to the earlier status after 60 seconds without an answer; a later answer still counts
+- The vault panel lock icon takes two presses (DEF-PANEL-165): the first turns it red and shows "Press again to lock the vault", and a second press within 5 seconds locks the vault
+- A relay command sends a client-chosen token with relay-start, so a relay-start that times out or returns no token stops its session or cancels a start that has not run yet
+
+### Changed
+
+- Renaming a bridge profile with a locked vault is refused with a reason and changes nothing; with an unlocked vault the stored sign-in entries of the profile move to the new name or come back
+- An AWS rename and an Azure SAML sign-in replace the profile's cached kernel-key credentials, so aws uses no credentials of another or a former session
+- The caller name of an auth-server vault call is kept per request, and a vault call that waits for the unlock delays no vault call of another request
+- A background renewal that shares an unlock notification with another request waits its full 5 minutes, asking again after the shorter notification ends while the page still shows the renewal
+
+### Fixed
+
+- Sign-in answers stay with the AWS profile that opened the sign-in, follow it through a rename and are refused after its removal; a late result is drawn only on its own profile and a refused rename shows its reason in the open view (DEF-AUTHUI-168, 175, 176, 177, 179, 181)
+- A renewal that waits for the vault unlock holds no profile lock, so other requests of the profile do not wait behind it (DEF-AUTHUI-182)
+- A replaced or refused AWS SAML sign-in no longer keeps its waiting status, and the waiting status is readable in the light theme (DEF-AUTHUI-173, 174, 169)
+- Ctrl-C during auth-relay start, a relay-start timeout or the final stop ends the command with exit 130 and leaves no active sign-in session (DEF-AUTH-187, 189)
+- A visible tab removes an ended vault notification when its wait ends instead of up to 15 seconds later (DEF-NOTIFY-188)
+- Held Enter no longer confirms Remove without a second press (DEF-PANEL-167)
+- The copy cue is drawn only with its icon; load-dependent tests use processor time or longer waits (DEF-AUTHUI-178, DEF-PANEL-166, 170, 171, 172, DEF-VAULT-180)
+
 ## [1.2.32] - 2026-12-29
 
 ### Changed
