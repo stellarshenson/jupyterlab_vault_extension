@@ -2671,6 +2671,13 @@ The vault sidebar panel in JupyterLab
   - log: 2026-12-29T11:50:37Z @kj added
   - log: 2026-12-29T16:57:44Z @kj edited test-tags added "UNIT, E2E"
   - log: 2026-12-29T16:57:45Z @kj closed
+- [x] `ACC-PANEL-563-SETTINGS-ICON` **Selected settings icon keeps the toolbar colour** - HIGH; The vault panel header's open settings cog and filter toggle show the pressed ground square --jp-layout-color3 with their glyph in the toolbar icon colour --jp-inverse-layout-color3, the same as the other header icons, never --jp-brand-color1; the pressed rule changes the ground only; the focus ring stays.
+  - evidence: Galata ACC-PANEL-563-SETTINGS-ICON: 157 passed, 0 failed (auth.spec.ts 66, cli.spec.ts 12, jupyterlab_vault_extension.spec.ts 17, vault.spec.ts 62); whole pytest 1732 passed, 0 failed; Jest 756 of 756; lint exit 0; design system /home/lab/.agents/skills/jupyterlab-extension/design-language.md:59; gate-full.json green
+  - test: Galata vault.spec.ts ACC-PANEL-563-SETTINGS-ICON: the open cog and the filter show the ground square and their glyph equals the Refresh icon colour, not the brand colour
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-30T21:09:10Z @kj added
+  - log: 2026-12-30T21:36:41Z @kj closed: verified by gate run
+  - log: 2026-12-30T23:23:49Z @kj edited evidence "Galata vault.spec.ts ACC-PANEL-563-SETTINGS-ICON passed in 128 passed, 0 failed (vault.spec.ts 62 of 62, auth.spec.ts 66 of 66); Jest 756 of 756; lint exit 0; design system /home/lab/.agents/skills/jupyterlab-extension/design-language.md:59; gate.json green" -> "Galata ACC-PANEL-563-SETTINGS-ICON: 157 passed, 0 failed (auth.spec.ts 66, cli.spec.ts 12, jupyterlab_vault_extension.spec.ts 17, vault.spec.ts 62); whole pytest 1732 passed, 0 failed; Jest 756 of 756; lint exit 0; design system /home/lab/.agents/skills/jupyterlab-extension/design-language.md:59; gate-full.json green"
 
 ## Vault settings `CONFIG`
 

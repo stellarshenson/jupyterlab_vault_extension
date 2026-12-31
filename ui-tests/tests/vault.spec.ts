@@ -780,6 +780,90 @@ test('header icons stay in place and disable themselves when a view does not use
   await expect(icon('Vault settings and security')).toBeEnabled();
 });
 
+test('ACC-PANEL-563-SETTINGS-ICON - the pressed cog and filter keep the ground square and the toolbar icon colour', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  const iconFill = (button: any) =>
+    button
+      .locator('svg [fill]')
+      .first()
+      .evaluate((node: Element) => getComputedStyle(node).fill);
+  const ground = (button: any) =>
+    button.evaluate((node: Element) => getComputedStyle(node).backgroundColor);
+  const color = (button: any) =>
+    button.evaluate((node: Element) => getComputedStyle(node).color);
+  const token = (
+    target: any,
+    name: string,
+    property: 'color' | 'background-color'
+  ) =>
+    target.evaluate(
+      (root: HTMLElement, args: [string, string]) => {
+        const probe = document.createElement('span');
+        probe.style.setProperty(args[1], `var(${args[0]})`);
+        root.appendChild(probe);
+        const value = getComputedStyle(probe).getPropertyValue(args[1]);
+        probe.remove();
+        return value;
+      },
+      [name, property]
+    );
+  const header = panel(page).locator('.jp-PasskeyVaultPanel-header');
+  const toolbar = await iconFill(
+    panel(page).getByRole('button', { name: 'Refresh' })
+  );
+  expect(toolbar).not.toBe('none');
+  expect(toolbar).toBe(
+    await token(header, '--jp-inverse-layout-color3', 'color')
+  );
+  const brandColor = await token(header, '--jp-brand-color1', 'color');
+  expect(toolbar).not.toBe(brandColor);
+  const uiFontColor = await token(header, '--jp-ui-font-color2', 'color');
+  const pressedGround = await token(
+    header,
+    '--jp-layout-color3',
+    'background-color'
+  );
+  expect(pressedGround).not.toBe('rgba(0, 0, 0, 0)');
+
+  const cog = panel(page).getByRole('button', {
+    name: 'Vault settings and security'
+  });
+  await cog.click();
+  await expect(cog).toHaveAttribute('aria-pressed', 'true');
+  await expect(cog).toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await iconFill(cog)).toBe(toolbar);
+  expect(await ground(cog)).toBe(pressedGround);
+  expect(await color(cog)).toBe(uiFontColor);
+  expect(await color(cog)).not.toBe(brandColor);
+  await cog.click();
+  await expect(cog).toHaveAttribute('aria-pressed', 'false');
+  await expect(cog).not.toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await ground(cog)).not.toBe(pressedGround);
+  expect(await iconFill(cog)).toBe(toolbar);
+
+  const filter = panel(page).getByRole('button', { name: 'Filter entries' });
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'true');
+  await expect(filter).toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await iconFill(filter)).toBe(toolbar);
+  expect(await ground(filter)).toBe(pressedGround);
+  expect(await color(filter)).toBe(uiFontColor);
+  expect(await color(filter)).not.toBe(brandColor);
+  await filter.click();
+  await expect(filter).toHaveAttribute('aria-pressed', 'false');
+  await expect(filter).not.toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await ground(filter)).not.toBe(pressedGround);
+  expect(await iconFill(filter)).toBe(toolbar);
+  await expect(panel(page).getByLabel('Filter by name')).toHaveCount(0);
+});
+
 test('one category opens at a time, and the wheel folds to the next at its last entry', async ({
   page
 }) => {

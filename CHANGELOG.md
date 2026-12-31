@@ -2,6 +2,17 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.34] - 2026-12-31
+
+### Added
+
+- The vault panel header's open settings cog and filter toggle keep the pressed ground square `--jp-layout-color3` with their glyph in the toolbar icon colour `--jp-inverse-layout-color3`, the same as the other header icons, never `--jp-brand-color1` (ACC-PANEL-563-SETTINGS-ICON)
+- The six vault panel header icon buttons draw a 1px brand `:focus-visible` outline in both Galaxa Steel themes
+
+### Fixed
+
+- The pressed settings icon rule changes only the ground; the glyph is painted by the theme `.jp-icon3[fill]` and the keyboard focus ring stays visible
+
 ## [1.2.33] - 2026-12-30
 
 ### Added

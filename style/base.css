@@ -157,9 +157,13 @@
   color: var(--jp-ui-font-color1);
 }
 
+button.jp-PasskeyVaultPanel-iconButton:focus-visible {
+  outline: 1px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
 .jp-PasskeyVaultPanel-iconButton.jp-mod-active {
   background: var(--jp-layout-color3);
-  color: var(--jp-brand-color1);
 }
 
 .jp-PasskeyVaultPanel-iconButton svg {
