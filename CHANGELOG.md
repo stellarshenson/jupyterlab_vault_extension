@@ -2,6 +2,21 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.35] - 2026-12-31
+
+### Added
+
+- Galata test ACC-PANEL-565-SETTINGS-STATES asserts the settings cog's inactive and active states: no ground square at rest, the pressed `--jp-layout-color3` ground and `--jp-inverse-layout-color3` glyph while its view is open, never `--jp-brand-color1`, and the focus ring
+
+### Changed
+
+- The vault panel header Lock icon locks the vault at once on one press, with no second press, red icon or "Press again to lock the vault" prompt (ACC-PANEL-564-LOCK-ONCE, overrides ACC-PANEL-562-LOCK-CONFIRM, ACC-UNLOCK-104 and ACC-PANEL-133); the body Remove Confirm keeps its two-step confirmation
+- README, `docs/usage.md` and `docs/design-vault.md` describe the one-press lock
+
+### Fixed
+
+- The notification text test's `src/vault/panel.ts` line table matches the shifted lines after the lock change
+
 ## [1.2.34] - 2026-12-31
 
 ### Added

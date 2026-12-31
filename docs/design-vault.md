@@ -312,7 +312,7 @@ This subsection covers how long a key stays and what removes it earlier.
 - **Duration** - the `unlock_minutes` key, 1 to 1,440 minutes, default 5
 - **Storage** - the server reads `unlock_minutes`, `password_min_length`, `reveal_seconds` and `rotate_days` from `$XDG_STATE_HOME/jupyterlab-passkey/vault-config.json` on each read; an absent or invalid key uses its default (section 11)
 - **When it applies** - at the next unlock; the CLI and the Python class use `unlock_minutes`, and a panel unlock uses its `unlockSeconds` setting bounded by the server's maximum; a key already held keeps its expiry
-- **Lock** - `vault lock`, `Vault.lock()` or two presses of the panel's Lock button, the second 500 ms to 5 s after the first, removes the key from the holder
+- **Lock** - `vault lock`, `Vault.lock()` or one press on the panel's Lock button removes the key from the holder
 - **Server restart** - a restart locks the vault with every holder: the first key-needing call answers 423 and clears the copy the holder kept, and the next unlock opens it. With keyctl or gpg-agent that copy can survive to its own expiry, but the vault never uses it
 
 ## 5. Passkeys and hostnames

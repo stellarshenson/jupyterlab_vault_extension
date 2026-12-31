@@ -246,17 +246,15 @@ async function addMethod(page: any, kind: Kind) {
   await dialog.locator(`button[data-method="${kind}"]`).click();
 }
 
-/** The header's lock icon, at rest or armed: both names end in "lock the vault". */
+/** The header's lock icon: its title and accessible name are "Lock the vault". */
 function lockIcon(page: any) {
   return panel(page).getByRole('button', { name: /lock the vault$/i });
 }
 
-/** Lock from the panel: two presses, the second at least half a second later. */
+/** Lock from the panel: one press on the lock icon, waiting for the Locked state. */
 async function lockVault(page: any): Promise<void> {
   await lockIcon(page).click();
-  await expect(lockIcon(page)).toHaveClass(/jp-mod-confirm/);
-  await page.waitForTimeout(600);
-  await lockIcon(page).click();
+  await expect(state(page)).toHaveText('Locked');
 }
 
 /** Remove an unlock method: two clicks, the second at least half a second later. */
@@ -864,6 +862,99 @@ test('ACC-PANEL-563-SETTINGS-ICON - the pressed cog and filter keep the ground s
   await expect(panel(page).getByLabel('Filter by name')).toHaveCount(0);
 });
 
+test('ACC-PANEL-565-SETTINGS-STATES - the settings cog has the design system inactive and active states', async ({
+  page
+}) => {
+  await openVault(page);
+  await createVault(page);
+  const iconFill = (button: any) =>
+    button
+      .locator('svg [fill]')
+      .first()
+      .evaluate((node: Element) => getComputedStyle(node).fill);
+  const ground = (button: any) =>
+    button.evaluate((node: Element) => getComputedStyle(node).backgroundColor);
+  const token = (
+    target: any,
+    name: string,
+    property: 'color' | 'background-color'
+  ) =>
+    target.evaluate(
+      (root: HTMLElement, args: [string, string]) => {
+        const probe = document.createElement('span');
+        probe.style.setProperty(args[1], `var(${args[0]})`);
+        root.appendChild(probe);
+        const value = getComputedStyle(probe).getPropertyValue(args[1]);
+        probe.remove();
+        return value;
+      },
+      [name, property]
+    );
+  const header = panel(page).locator('.jp-PasskeyVaultPanel-header');
+  const cog = panel(page).getByRole('button', {
+    name: 'Vault settings and security'
+  });
+  const glyph = await token(header, '--jp-inverse-layout-color3', 'color');
+  const brand = await token(header, '--jp-brand-color1', 'color');
+  const pressedGround = await token(
+    header,
+    '--jp-layout-color3',
+    'background-color'
+  );
+  expect(glyph).not.toBe(brand);
+  expect(pressedGround).not.toBe('rgba(0, 0, 0, 0)');
+
+  // Closed at rest: no ground square, the toolbar icon colour.
+  await page.mouse.move(0, 0);
+  await expect(cog).toHaveAttribute('aria-pressed', 'false');
+  await expect(cog).not.toHaveClass(/jp-mod-active/);
+  expect(await ground(cog)).toBe('rgba(0, 0, 0, 0)');
+  expect(await ground(cog)).not.toBe(pressedGround);
+  expect(await iconFill(cog)).toBe(glyph);
+  expect(await iconFill(cog)).not.toBe(brand);
+
+  // Open: the pressed ground square, the glyph unchanged.
+  await cog.click();
+  await expect(cog).toHaveAttribute('aria-pressed', 'true');
+  await expect(cog).toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await ground(cog)).toBe(pressedGround);
+  expect(await iconFill(cog)).toBe(glyph);
+  expect(await iconFill(cog)).not.toBe(brand);
+
+  // Keyboard focus: the 1px brand outline stays.
+  await panel(page).getByRole('button', { name: 'Refresh' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(cog).toBeFocused();
+  const ring = await cog.evaluate((node: Element) => {
+    const probe = document.body.appendChild(document.createElement('span'));
+    probe.style.color = 'var(--jp-brand-color1)';
+    const brandColor = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(node);
+    return {
+      style: style.outlineStyle,
+      width: style.outlineWidth,
+      color: style.outlineColor,
+      brand: brandColor
+    };
+  });
+  expect([ring.style, ring.width, ring.color]).toEqual([
+    'solid',
+    '1px',
+    ring.brand
+  ]);
+
+  // Closed again: both states gone, the glyph unchanged.
+  await cog.click();
+  await expect(cog).toHaveAttribute('aria-pressed', 'false');
+  await expect(cog).not.toHaveClass(/jp-mod-active/);
+  await page.mouse.move(0, 0);
+  expect(await ground(cog)).toBe('rgba(0, 0, 0, 0)');
+  expect(await ground(cog)).not.toBe(pressedGround);
+  expect(await iconFill(cog)).toBe(glyph);
+});
+
 test('one category opens at a time, and the wheel folds to the next at its last entry', async ({
   page
 }) => {
@@ -1083,7 +1174,7 @@ test('lock, then unlock with the passkey', async ({ page }) => {
   await expect(state(page)).toContainText('Unlocked');
 });
 
-test('ACC-PANEL-562-LOCK-CONFIRM - the lock icon turns red at the first press, returns after 5 s, and locks at a second press', async ({
+test('ACC-PANEL-564-LOCK-ONCE - the lock icon locks the vault on one press with no confirmation', async ({
   page
 }) => {
   await openVault(page);
@@ -1097,11 +1188,17 @@ test('ACC-PANEL-562-LOCK-CONFIRM - the lock icon turns red at the first press, r
     category: 'web',
     password: 'vault-e2e-secret-5Lk'
   });
+  await expect(
+    panel(page).locator('.jp-PasskeyVaultPanel-sectionHeader')
+  ).toHaveCount(2);
   const lock = lockIcon(page);
-  const line = state(page).filter({ hasText: 'Press again to lock the vault' });
+  const prompt = panel(page).getByText('Press again to lock the vault');
   const requests: string[] = [];
   page.on('request', (request: any) => {
-    if (/\/vault\/lock(\?|$)/.test(request.url())) {
+    if (
+      request.method() === 'POST' &&
+      /\/vault\/lock(\?|$)/.test(request.url())
+    ) {
       requests.push(request.url());
     }
   });
@@ -1121,6 +1218,7 @@ test('ACC-PANEL-562-LOCK-CONFIRM - the lock icon turns red at the first press, r
       return color;
     }, token);
   const red = await themeColour('--jp-error-color1');
+  const toolbar = await themeColour('--jp-inverse-layout-color3');
   /** The place and size of every header button. */
   const header = () =>
     panel(page)
@@ -1131,65 +1229,46 @@ test('ACC-PANEL-562-LOCK-CONFIRM - the lock icon turns red at the first press, r
           return [x, y, width, height];
         })
       );
-  /** The tops of the status row and of every category band. */
-  const tops = () =>
+  /** The top of the status row. */
+  const statusTop = () =>
     panel(page)
-      .locator(
-        '.jp-PasskeyVaultPanel-status, .jp-PasskeyVaultPanel-sectionHeader'
-      )
-      .evaluateAll((nodes: Element[]) =>
-        nodes.map(node => node.getBoundingClientRect().top)
-      );
+      .locator('.jp-PasskeyVaultPanel-status')
+      .evaluate((node: Element) => node.getBoundingClientRect().top);
   const resting = await fill();
   const places = await header();
-  const rows = await tops();
-  expect(rows).toHaveLength(3);
-  expect(resting).not.toBe(red);
-
-  // A double click is one press: the icon arms and nothing locks.
-  await lock.dblclick();
-  await expect(lock).toHaveAttribute('title', 'Press again to lock the vault');
-  await expect(lock).toHaveAccessibleName('Press again to lock the vault');
-  await expect(line).toBeVisible();
-  expect(await fill()).toBe(red);
-  expect(await header()).toEqual(places);
+  const top = await statusTop();
   expect(places[2].slice(2)).toEqual([24, 24]);
-  expect(await tops()).toEqual(rows);
-  // The pointer is on the icon: no hover square stands under the red.
-  await expect(lock).toHaveCSS(
-    'background-color',
-    await themeColour('--jp-layout-color1')
-  );
-  await expect(lock).toBeFocused();
+  expect(resting).toBe(toolbar);
+  expect(resting).not.toBe(red);
+  await expect(lock).toHaveAttribute('title', 'Lock the vault');
 
-  // With no second press the icon, its title and the line return to rest.
-  await expect(lock).toHaveAttribute('title', 'Lock the vault', {
-    timeout: 7000
-  });
-  await expect(line).toHaveCount(0);
-  expect(await fill()).toBe(resting);
+  // One pointer press locks at once: no second press, red icon or prompt.
+  await lock.click();
+  await expect(state(page)).toHaveText('Locked');
+  expect(requests).toHaveLength(1);
+  await expect(lock).not.toHaveClass(/jp-mod-confirm/);
+  await expect(lock).toHaveAttribute('title', 'Lock the vault');
+  await expect(lock).toHaveAccessibleName('Lock the vault');
+  await expect(prompt).toHaveCount(0);
+  await expect(panel(page)).not.toContainText('Press again to lock the vault');
+  expect(await fill()).toBe(toolbar);
+  expect(await fill()).not.toBe(red);
   expect(await header()).toEqual(places);
-  expect(await tops()).toEqual(rows);
+  expect(await statusTop()).toBe(top);
 
-  // Enter held for longer than the half second is one press too.
-  await page.keyboard.down('Enter');
-  await expect(line).toBeVisible();
-  await page.waitForTimeout(600);
-  await page.keyboard.down('Enter');
-  await page.keyboard.down('Enter');
-  await page.keyboard.up('Enter');
-  await expect(line).toBeVisible();
-  // The green dot: the vault is still unlocked.
-  await expect(panel(page).locator('.jp-PasskeyVaultPanel-diode')).toHaveClass(
-    /jp-mod-active/
-  );
-  expect(requests).toEqual([]);
-
-  // The second press locks.
+  // The keyboard path: one Enter on the focused lock icon sends one request.
+  await panel(page)
+    .getByRole('button', { name: 'Unlock with passkey' })
+    .click();
+  await expect(state(page)).toContainText('Unlocked');
+  await expect(lock).toBeEnabled();
+  await lock.focus();
+  await expect(lock).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(state(page)).toHaveText('Locked');
-  await expect(line).toHaveCount(0);
-  expect(requests).toHaveLength(1);
+  expect(requests).toHaveLength(2);
+  await expect(lock).not.toHaveClass(/jp-mod-confirm/);
+  await expect(prompt).toHaveCount(0);
 });
 
 test('unlock with the recovery passphrase', async ({ page }) => {

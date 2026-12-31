@@ -439,7 +439,7 @@ SITES: tuple[Site, ...] = (
     # raiseSuccessToast raises every success toast in its own tab; its callers supply
     # the text.
     Site(
-        key=f"{PANEL_TS}:347",
+        key=f"{PANEL_TS}:344",
         kind="page",
         helper="",
         rows=(
@@ -463,19 +463,19 @@ SITES: tuple[Site, ...] = (
                 label_from=None,
                 caller=Source(PLUGIN_TS, 450, "raiseSuccessToast("),
             ),
-            _panel_row("Vault created", "created", "Vault", 869, 839, "this._act("),
-            _panel_row("Password and passkey added", "added", "passkey", 979, 961,
+            _panel_row("Vault created", "created", "Vault", 866, 836, "this._act("),
+            _panel_row("Password and passkey added", "added", "passkey", 976, 958,
                        "this._act("),
-            _panel_row("Passkey added", "added", "Passkey", 980, 961, "this._act("),
+            _panel_row("Passkey added", "added", "Passkey", 977, 958, "this._act("),
             _panel_row("Password and authenticator app added", "added",
-                       "authenticator app", 1007, 993, "this._act("),
-            _panel_row("Recovery passphrase changed", "changed", "passphrase", 1037, 1013,
+                       "authenticator app", 1004, 990, "this._act("),
+            _panel_row("Recovery passphrase changed", "changed", "passphrase", 1034, 1010,
                        "this._act("),
-            _panel_row("Data key rotated", "rotated", "key", 1064, 1048, "this._act("),
-            _panel_row("Passkey removed", "removed", "Passkey", 2530, 2527, "remove("),
+            _panel_row("Data key rotated", "rotated", "key", 1061, 1045, "this._act("),
+            _panel_row("Passkey removed", "removed", "Passkey", 2495, 2492, "remove("),
             _panel_row("Password and authenticator app removed", "removed",
-                       "authenticator app", 2552, 2549, "remove("),
-            _panel_row("Password and passkey removed", "removed", "passkey", 2573, 2570,
+                       "authenticator app", 2517, 2514, "remove("),
+            _panel_row("Password and passkey removed", "removed", "passkey", 2538, 2535,
                        "remove("),
             Row(
                 text="Copied example-entry",
@@ -483,10 +483,10 @@ SITES: tuple[Site, ...] = (
                 entry_name=False, verb="copied", obj="example-entry",
                 origin="template literal passed as done toward _act, which passes it "
                        "to raiseSuccessToast",
-                message=Source(PANEL_TS, 1182, "`Copied ${entry.name}`"),
+                message=Source(PANEL_TS, 1179, "`Copied ${entry.name}`"),
                 label_from=None,
                 samples=(("entry.name", "example-entry"),),
-                caller=Source(PANEL_TS, 1169, "this._act("),
+                caller=Source(PANEL_TS, 1166, "this._act("),
             ),
         ),
     ),
@@ -966,7 +966,7 @@ def test_page_notifications_match_their_type_auto_close_and_action():
 
 
 def test_the_success_toast_carries_no_label_and_closes_in_three_seconds():
-    site = next(site for site in SITES if site.key == f"{PANEL_TS}:347")
+    site = next(site for site in SITES if site.key == f"{PANEL_TS}:344")
     row = site.rows[0]
     assert (row.type, row.auto_close, row.label, row.action) == (
         "success", 3000, "", False)

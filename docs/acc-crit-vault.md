@@ -871,6 +871,7 @@ Opening the vault with a passkey or the recovery passphrase, and closing it
   - log: 2026-09-26T15:31:58Z @kj added
   - log: 2026-09-28T00:23:21Z @kj closed
 - [x] `ACC-UNLOCK-104` **Lock** - HIGH; `vault lock` and the panel Lock button, on its second press, clear the vault's key from its holder at once; the Lock button is drawn in the colour of the header's other buttons
+  - overridden-by: ACC-PANEL-564-LOCK-ONCE
   - evidence: pytest 1652/1652: test_lock_and_unlock_with_passkey_and_recovery, test_lock_then_every_call_that_needs_the_held_key_answers_423, test_lock_after_a_restart_clears_the_key_of_the_file_it_points_at; jest 748/748: 'locks on a second press 500 ms later'; Galata vault.spec.ts 61/61: 'lock, then unlock with the passkey' (two presses, fill); 2026-12-29 v1.2.32
   - test: unlock, lock, assert entries answer locked; a restarted server's lock clears the key of the file it points at; Galata: press the Lock icon twice, assert Locked, and the Lock icon has the Refresh icon's fill
   - test-tags: UNIT, E2E
@@ -1552,6 +1553,7 @@ The vault sidebar panel in JupyterLab
   - log: 2026-09-26T15:32:10Z @kj added
   - log: 2026-09-28T00:23:23Z @kj closed
 - [x] `ACC-PANEL-133` **Status line** - HIGH; header: status diode; state (locked, or unlocked with time left) and holder, replaced by "Press again to lock the vault" while Lock awaits its second press, max 5 s; when auto falls back to the extension's own code, one banner line, Key holder tooltip and vault status show current notice
+  - overridden-by: ACC-PANEL-564-LOCK-ONCE
   - evidence: jest 748/748: 'shows state, time left and the holder in the status line', 'the lock icon asks for a second press' (armed row text, 5 s end), 'says when the extension's own code holds the key', 'replaces the banner notice'; Galata 61/61: ACC-PANEL-562-LOCK-CONFIRM shows the row text; 2026-12-29 v1.2.32
   - test: unit-render the header for each state, assert text and banner
   - test-tags: UNIT
@@ -2667,6 +2669,7 @@ The vault sidebar panel in JupyterLab
   - test-tags: UNIT, E2E
   - related: DEF-PANEL-165-LOCK-BUTTON
   - related: ACC-UNLOCK-104
+  - overridden-by: ACC-PANEL-564-LOCK-ONCE
   - test: Unlock, press the lock icon once and assert no lock request, the red icon and the message; wait 5 seconds and assert both went; press twice 500 ms apart and assert the vault locked
   - log: 2026-12-29T11:50:37Z @kj added
   - log: 2026-12-29T16:57:44Z @kj edited test-tags added "UNIT, E2E"
@@ -2678,6 +2681,23 @@ The vault sidebar panel in JupyterLab
   - log: 2026-12-30T21:09:10Z @kj added
   - log: 2026-12-30T21:36:41Z @kj closed: verified by gate run
   - log: 2026-12-30T23:23:49Z @kj edited evidence "Galata vault.spec.ts ACC-PANEL-563-SETTINGS-ICON passed in 128 passed, 0 failed (vault.spec.ts 62 of 62, auth.spec.ts 66 of 66); Jest 756 of 756; lint exit 0; design system /home/lab/.agents/skills/jupyterlab-extension/design-language.md:59; gate.json green" -> "Galata ACC-PANEL-563-SETTINGS-ICON: 157 passed, 0 failed (auth.spec.ts 66, cli.spec.ts 12, jupyterlab_vault_extension.spec.ts 17, vault.spec.ts 62); whole pytest 1732 passed, 0 failed; Jest 756 of 756; lint exit 0; design system /home/lab/.agents/skills/jupyterlab-extension/design-language.md:59; gate-full.json green"
+- [x] `ACC-PANEL-564-LOCK-ONCE` **Lock icon locks on one press** - HIGH; one press on the vault panel header Lock icon locks the vault at once; locking asks no confirmation - no second press, red icon or press-again prompt
+  - evidence: Jest vault.spec.ts describe "the lock icon locks on one press (ACC-PANEL-564-LOCK-ONCE)": "sends one lock request at once on one press, with no timer waiting", "shows no armed state while the lock runs", "ignores a second press while the lock request is in flight", "waits for another action and locks when it ends", "treats a held Enter on the lock icon as one press", "keeps the focus on the lock icon while the lock runs", "leaves a Remove button arming to Confirm undisturbed by the lock press", all passed; Galata ACC-PANEL-564-LOCK-ONCE passed; pytest 1732 passed; Galata auth 66, cli 12, jupyterlab_vault_extension 17, vault 63; Jest 755 of 755 in 14 suites; lint exit 0, 0 warnings, 0 errors; gate-full.json green
+  - test-tags: UNIT, E2E
+  - overrides: ACC-PANEL-562-LOCK-CONFIRM
+  - overrides: ACC-UNLOCK-104
+  - overrides: ACC-PANEL-133
+  - test: Galata: unlock, press the Lock icon once, assert the vault is Locked and no second press or prompt is asked
+  - log: 2026-12-31T15:06:45Z @kj added
+  - log: 2026-12-31T16:43:59Z @kj edited test-tags added "UNIT, E2E"
+  - log: 2026-12-31T16:44:03Z @kj closed; reason: evidence names each Jest test, the Galata test and the gate counts
+- [x] `ACC-PANEL-565-SETTINGS-STATES` **Settings icon inactive and active states** - HIGH; the vault panel header settings cog has the design system's inactive and active states: at rest with the view closed, no ground square; while its view is open, the pressed ground square --jp-layout-color3; in both the glyph is --jp-inverse-layout-color3, never --jp-brand-color1; the focus ring stays
+  - evidence: Jest vault.spec.ts "the cog view" test "marks the settings cog pressed and aria-pressed only while its view is open (ACC-PANEL-565)" passed; Galata ACC-PANEL-565-SETTINGS-STATES passed checking ground --jp-layout-color3, glyph --jp-inverse-layout-color3, never --jp-brand-color1, and the 1px brand focus ring; pytest 1732 passed; Galata auth 66, cli 12, jupyterlab_vault_extension 17, vault 63; Jest 755 of 755 in 14 suites; lint exit 0, 0 warnings, 0 errors; gate-full.json green
+  - test-tags: UNIT, E2E
+  - test: Galata: closed cog at rest has no ground square; click it and assert the pressed ground --jp-layout-color3 and glyph --jp-inverse-layout-color3; click again and assert both gone
+  - log: 2026-12-31T15:06:46Z @kj added
+  - log: 2026-12-31T16:43:59Z @kj edited test-tags added "UNIT, E2E"
+  - log: 2026-12-31T16:44:05Z @kj closed; reason: evidence names the Jest test, the Galata test, the tokens and the gate counts
 
 ## Vault settings `CONFIG`
 

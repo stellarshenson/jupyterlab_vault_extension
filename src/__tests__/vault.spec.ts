@@ -190,7 +190,6 @@ import {
 import { setTranslator } from '../trans';
 import {
   ARM_DELAY_MS,
-  ARM_LAPSE_MS,
   entryTooltip,
   formatMinutes,
   formatRemaining,
@@ -487,21 +486,16 @@ function button(panel: VaultPanel, label: string): HTMLButtonElement {
   return found;
 }
 
-/** The header's lock icon: its title changes while it is armed, its place does not. */
+/** The header's lock icon: its title stays "Lock the vault" and its place does not. */
 function lockIcon(panel: VaultPanel): HTMLButtonElement {
   return panel.node.querySelectorAll<HTMLButtonElement>(
     '.jp-PasskeyVaultPanel-header button'
   )[2];
 }
 
-/** Lock from the header: two presses, the second ARM_DELAY_MS after the first. */
+/** Lock from the header: one press on the lock icon. */
 function lockVault(panel: VaultPanel): void {
-  const armedAt = Date.now();
-  const now = jest.spyOn(Date, 'now').mockReturnValue(armedAt);
   lockIcon(panel).click();
-  now.mockReturnValue(armedAt + ARM_DELAY_MS);
-  lockIcon(panel).click();
-  now.mockRestore();
 }
 
 /** Press "Add unlock method" in the cog view and choose a method in its dialog. */
@@ -3547,7 +3541,7 @@ describe('VaultPanel', () => {
     expect(text(panel)).toContain('Locked');
   });
 
-  describe('the lock icon asks for a second press (ACC-PANEL-562)', () => {
+  describe('the lock icon locks on one press (ACC-PANEL-564-LOCK-ONCE)', () => {
     beforeEach(() => {
       jest.useFakeTimers();
     });
@@ -3556,90 +3550,67 @@ describe('VaultPanel', () => {
       jest.useRealTimers();
     });
 
-    /** The icon and the status row are both armed, or both at rest. */
-    function expectArmed(panel: VaultPanel, armed: boolean): void {
+    /** The lock at rest: its title, its class, the status row and no line below the list. */
+    function expectAtRest(panel: VaultPanel): void {
       const lock = lockIcon(panel);
-      const title = armed ? 'Press again to lock the vault' : 'Lock the vault';
-      expect(lock.title).toBe(title);
-      expect(lock.getAttribute('aria-label')).toBe(title);
-      expect(lock.classList.contains('jp-mod-confirm')).toBe(armed);
+      expect(lock.title).toBe('Lock the vault');
+      expect(lock.getAttribute('aria-label')).toBe('Lock the vault');
+      expect(lock.classList.contains('jp-mod-confirm')).toBe(false);
       const row = panel.node.querySelector('.jp-PasskeyVaultPanel-status')!;
-      if (armed) {
-        expect(row.textContent).toBe(title);
-      } else {
-        expect(row.textContent).toMatch(/^(Unlocked, .* left|Locked)/);
-      }
-      // Nothing is drawn below the list, where a line would move the bands.
+      expect(row.textContent).toMatch(/^(Unlocked, .* left|Locked)/);
+      expect(row.textContent).not.toContain('Press again to lock the vault');
       expect(lines(panel)).toEqual([]);
     }
 
-    it('arms on the first press, sends no request and keeps the focus', async () => {
+    it('sends one lock request at once on one press, with no timer waiting', async () => {
       const api = fakeApi();
       const panel = await panelWith(api);
-      const lock = lockIcon(panel);
-      expectArmed(panel, false);
-      lock.focus();
-      lock.click();
-      expectArmed(panel, true);
-      // A poll's redraw keeps the arm, the icon and its focus.
-      await panel.refresh();
-      expectArmed(panel, true);
-      expect(lockIcon(panel)).toBe(lock);
-      expect(document.activeElement).toBe(lock);
-      expect(api.lock).not.toHaveBeenCalled();
-      panel.dispose();
-    });
-
-    it('locks on a second press 500 ms later', async () => {
-      const api = fakeApi();
-      const panel = await panelWith(api);
-      lockIcon(panel).click();
-      await jest.advanceTimersByTimeAsync(ARM_DELAY_MS);
-      expect(api.lock).not.toHaveBeenCalled();
+      expectAtRest(panel);
+      const before = jest.getTimerCount();
       lockIcon(panel).click();
       expect(api.lock).toHaveBeenCalledTimes(1);
-      expectArmed(panel, false);
+      expect(jest.getTimerCount()).toBe(before);
       await jest.advanceTimersByTimeAsync(0);
+      expect(api.lock).toHaveBeenCalledTimes(1);
+      await panel.refresh();
+      expectAtRest(panel);
       panel.dispose();
     });
 
-    it('ignores a press before 500 ms and the repeats of a held Enter', async () => {
-      const api = fakeApi();
+    it('shows no armed state while the lock runs', async () => {
+      let release: () => void = () => undefined;
+      const api = fakeApi({
+        lock: jest.fn(() => new Promise<void>(r => (release = () => r())))
+      });
+      const panel = await panelWith(api);
+      expectAtRest(panel);
+      lockIcon(panel).click();
+      const row = panel.node.querySelector('.jp-PasskeyVaultPanel-status')!;
+      expect(row.textContent).toMatch(/^Unlocked, .* left/);
+      expectAtRest(panel);
+      release();
+      await jest.advanceTimersByTimeAsync(0);
+      expectAtRest(panel);
+      panel.dispose();
+    });
+
+    it('ignores a second press while the lock request is in flight', async () => {
+      let release: () => void = () => undefined;
+      const api = fakeApi({
+        lock: jest.fn(() => new Promise<void>(r => (release = () => r())))
+      });
       const panel = await panelWith(api);
       lockIcon(panel).click();
-      await jest.advanceTimersByTimeAsync(ARM_DELAY_MS - 1);
       lockIcon(panel).click();
-      expect(api.lock).not.toHaveBeenCalled();
-      expectArmed(panel, true);
-      // The browser clicks a button at each keydown of Enter that is not prevented.
-      const enter = (repeat: boolean) =>
-        lockIcon(panel).dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'Enter',
-            repeat,
-            cancelable: true
-          })
-        );
-      expect(enter(false)).toBe(true);
-      expect(enter(true)).toBe(false);
+      expect(api.lock).toHaveBeenCalledTimes(1);
+      release();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(api.lock).toHaveBeenCalledTimes(1);
+      expectAtRest(panel);
       panel.dispose();
     });
 
-    it('returns to rest 5 s after the first press, and the next press arms again', async () => {
-      const api = fakeApi();
-      const panel = await panelWith(api);
-      lockIcon(panel).click();
-      await jest.advanceTimersByTimeAsync(ARM_LAPSE_MS - 1);
-      expectArmed(panel, true);
-      await jest.advanceTimersByTimeAsync(1);
-      expectArmed(panel, false);
-      lockIcon(panel).click();
-      expectArmed(panel, true);
-      expect(api.lock).not.toHaveBeenCalled();
-      panel.dispose();
-    });
-
-    it('arms while an action runs, and the second press locks when that action ends', async () => {
+    it('waits for another action and locks when it ends', async () => {
       let release: (v: undefined) => void = () => undefined;
       mockEditEntry.mockReturnValueOnce(
         new Promise<undefined>(r => (release = r))
@@ -3652,58 +3623,60 @@ describe('VaultPanel', () => {
       await jest.advanceTimersByTimeAsync(0);
       expect(panel.node.getAttribute('aria-busy')).toBe('true');
       lockIcon(panel).click();
-      expectArmed(panel, true);
-      await jest.advanceTimersByTimeAsync(ARM_DELAY_MS);
-      lockIcon(panel).click();
-      expectArmed(panel, false);
       expect(api.lock).not.toHaveBeenCalled();
       release(undefined);
       await jest.advanceTimersByTimeAsync(0);
       expect(api.lock).toHaveBeenCalledTimes(1);
+      expectAtRest(panel);
       panel.dispose();
     });
 
-    it('is disarmed by the cog, another action, a hide and a lock by another route', async () => {
+    it('treats a held Enter on the lock icon as one press', async () => {
       const api = fakeApi();
       const panel = await panelWith(api);
-      const press = (title: string) =>
-        (
-          panel.node.querySelector(`button[title="${title}"]`) as HTMLElement
-        ).click();
+      // The browser clicks a button at each keydown of Enter that is not prevented.
+      const enter = (repeat: boolean) =>
+        lockIcon(panel).dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            repeat,
+            cancelable: true
+          })
+        );
+      expect(enter(false)).toBe(true);
+      expect(enter(true)).toBe(false);
       lockIcon(panel).click();
-      press('Vault settings and security');
-      expectArmed(panel, false);
-      press('Vault settings and security');
-      mockEditEntry.mockResolvedValueOnce(undefined);
-      lockIcon(panel).click();
-      press('Add an entry');
+      expect(api.lock).toHaveBeenCalledTimes(1);
+      expect(enter(true)).toBe(false);
+      expect(api.lock).toHaveBeenCalledTimes(1);
       await jest.advanceTimersByTimeAsync(0);
-      expect(mockEditEntry).toHaveBeenCalled();
-      expectArmed(panel, false);
-      lockIcon(panel).click();
-      MessageLoop.sendMessage(panel, Widget.Msg.BeforeHide);
-      expectArmed(panel, false);
-      lockIcon(panel).click();
-      expectArmed(panel, true);
-      api.status.mockResolvedValue(status({ unlocked: false }));
+      panel.dispose();
+    });
+
+    it('keeps the focus on the lock icon while the lock runs', async () => {
+      let release: () => void = () => undefined;
+      const api = fakeApi({
+        lock: jest.fn(() => new Promise<void>(r => (release = () => r())))
+      });
+      const panel = await panelWith(api);
+      const lock = lockIcon(panel);
+      lock.focus();
+      lock.click();
+      expect(document.activeElement).toBe(lock);
+      // A poll's redraw keeps the icon and its focus.
       await panel.refresh();
-      expectArmed(panel, false);
-      expect(api.lock).not.toHaveBeenCalled();
+      expect(lockIcon(panel)).toBe(lock);
+      expect(document.activeElement).toBe(lock);
+      release();
+      await jest.advanceTimersByTimeAsync(0);
       panel.dispose();
     });
 
-    it('leaves no lapse running when an armed panel is disposed', async () => {
-      const panel = await panelWith(fakeApi());
-      const before = jest.getTimerCount();
-      lockIcon(panel).click();
-      expect(jest.getTimerCount()).toBe(before + 1);
-      panel.dispose();
-      expect(jest.getTimerCount()).toBe(0);
-      expectArmed(panel, false);
-    });
-
-    it('is the only armed control, beside a Remove button', async () => {
-      const api = fakeApi();
+    it('leaves a Remove button arming to Confirm undisturbed by the lock press', async () => {
+      let release: () => void = () => undefined;
+      const api = fakeApi({
+        lock: jest.fn(() => new Promise<void>(r => (release = () => r())))
+      });
       const panel = await panelWith(api);
       (
         panel.node.querySelector(
@@ -3711,27 +3684,23 @@ describe('VaultPanel', () => {
         ) as HTMLElement
       ).click();
       button(panel, 'Remove').click();
-      expect(button(panel, 'Confirm')).toBeTruthy();
+      const confirm = button(panel, 'Confirm');
       lockIcon(panel).click();
-      expect(button(panel, 'Remove')).toBeTruthy();
-      expectArmed(panel, true);
+      // The lock press uses no two-step control: the armed Remove button stays.
+      expect(button(panel, 'Confirm')).toBe(confirm);
+      expect(api.removePasskey).not.toHaveBeenCalled();
+      release();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(api.removePasskey).not.toHaveBeenCalled();
+      // The Remove button still arms to Confirm and confirms in two steps.
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
       button(panel, 'Remove').click();
       expect(button(panel, 'Confirm')).toBeTruthy();
-      expectArmed(panel, false);
-      panel.dispose();
-    });
-
-    it('leaves another message alone while it is armed and when it lapses', async () => {
-      const api = fakeApi();
-      const panel = await panelWith(api);
-      api.entries.mockRejectedValue(new VaultError(500, 'disk'));
-      await panel.refresh();
-      const before = lines(panel);
-      expect(before).toHaveLength(1);
-      lockIcon(panel).click();
-      expect(lines(panel)).toEqual(before);
-      await jest.advanceTimersByTimeAsync(ARM_LAPSE_MS);
-      expect(lines(panel)).toEqual(before);
+      now.mockReturnValue(1000 + ARM_DELAY_MS);
+      button(panel, 'Confirm').click();
+      now.mockRestore();
+      await jest.advanceTimersByTimeAsync(0);
+      expect(api.removePasskey).toHaveBeenCalledWith('AAEC');
       panel.dispose();
     });
   });
@@ -7278,6 +7247,22 @@ describe('VaultPanel', () => {
       expect(text(panel)).not.toContain('Add unlock method');
       expect(text(panel)).toContain('github/api');
       MessageLoop.sendMessage(panel, Widget.Msg.BeforeHide);
+    });
+
+    it('marks the settings cog pressed and aria-pressed only while its view is open (ACC-PANEL-565)', async () => {
+      const panel = await panelWith(fakeApi());
+      const cog = panel.node.querySelector(
+        'button[title="Vault settings and security"]'
+      ) as HTMLButtonElement;
+      expect(cog.getAttribute('aria-pressed')).toBe('false');
+      expect(cog.classList.contains('jp-mod-active')).toBe(false);
+      cog.click();
+      expect(cog.getAttribute('aria-pressed')).toBe('true');
+      expect(cog.classList.contains('jp-mod-active')).toBe(true);
+      cog.click();
+      expect(cog.getAttribute('aria-pressed')).toBe('false');
+      expect(cog.classList.contains('jp-mod-active')).toBe(false);
+      panel.dispose();
     });
 
     it('keeps every header button in place in the cog view, disabling + and Filter', async () => {

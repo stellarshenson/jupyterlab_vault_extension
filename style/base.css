@@ -176,16 +176,6 @@ button.jp-PasskeyVaultPanel-iconButton:focus-visible {
   fill: var(--jp-inverse-layout-color3);
 }
 
-/* Armed: the next press locks the vault. The hover background would leave the red icon under 3:1. */
-.jp-PasskeyVaultPanel-iconButton.jp-mod-confirm,
-.jp-PasskeyVaultPanel-iconButton.jp-mod-confirm:hover:not(:disabled) {
-  background: var(--jp-layout-color1);
-}
-
-.jp-PasskeyVaultPanel-iconButton.jp-mod-confirm .jp-icon4[fill] {
-  fill: var(--jp-error-color1);
-}
-
 /* The Authentication tab: its bridge page fills the main area. */
 .jp-PasskeyAuthPanel {
   width: 100%;
