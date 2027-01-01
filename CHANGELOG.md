@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.36] - 2027-01-01
+
+### Added
+
+- Six Python route tests in `jupyterlab_vault_extension/tests/test_auth_idle.py` cover the authentication bridge turning off after ten minutes without an authenticated auth route request and waking on the next call: normal answer with a restarted renewal loop, unauthenticated call refused without waking, concurrent calls starting one loop, activity counted only on auth routes, bridge memory kept on sleep and renewal on the next tick (ACC-AUTH-566-WAKE-CALL to ACC-AUTH-571-WAKE-RENEW)
+
 ## [1.2.35] - 2026-12-31
 
 ### Added

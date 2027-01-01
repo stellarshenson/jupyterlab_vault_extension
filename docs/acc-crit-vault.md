@@ -4000,6 +4000,58 @@ The Authentication part of the extension: three bridges in one auth module insid
   - mechanism: 2026-12-28T00:17:51Z @kj auth/azlogin.py is imported when the server loads the extension and terminal children inherit the server environment, so the module mutates no environment variable
   - log: 2026-12-28T00:17:51Z @kj added
   - log: 2026-12-28T01:03:17Z @kj closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-566-WAKE-CALL` **A call wakes the bridge turned off by idle** - HIGH; The authentication bridge webapp wakes on a call: an authenticated auth route request that arrives after the bridge turned off by idle starts the renewal loop again and is answered normally, with no reload or retry.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_wake_call_answers_normally_and_restarts_renewal_loop passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: set last activity ten minutes back and sweep, fetch an auth route, assert its 200 answer and the renewal loop running
+  - mechanism: 2027-01-01T11:14:37Z @kj The auth routes stay on the Jupyter server at fixed paths; the waking request starts the 60 s renewal loop through _note_activity and then continues to its normal answer
+  - log: 2027-01-01T11:14:37Z @kj added
+  - log: 2027-01-01T12:51:05Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:13Z @kj closed: closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-567-WAKE-AUTH` **A call without a session does not wake the bridge** - MEDIUM; A request to an auth route without a Jupyter session is refused or redirected before activity is recorded: it does not reset the idle clock and a bridge turned off by idle stays off with no renewal loop.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_unauthenticated_call_does_not_wake_sleeping_bridge passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: sweep the bridge off by idle, fetch an auth route without the session cookie, assert the refusal or redirect and the bridge still off
+  - mechanism: 2027-01-01T11:14:38Z @kj The authenticated decorator finishes an unauthenticated request before the handler runs; _note_activity is called only inside the authenticated get and post handlers
+  - log: 2027-01-01T11:14:38Z @kj added
+  - log: 2027-01-01T12:51:06Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:14Z @kj closed: closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-568-WAKE-ONE` **Calls together start one renewal loop** - MEDIUM; Auth route requests that arrive together while the bridge is turned off by idle start one renewal loop and every call is answered; two renewal loops never run.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_calls_together_after_idle_start_one_renewal_loop passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: sweep the bridge off by idle, issue concurrent auth route requests, assert all answer and one renewal callback runs
+  - mechanism: 2027-01-01T11:14:38Z @kj _note_activity clears the off flag under the idle lock and calls start_renewal_loop; start_renewal_loop creates the PeriodicCallback only when none is running
+  - log: 2027-01-01T11:14:38Z @kj added
+  - log: 2027-01-01T12:51:06Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:14Z @kj closed: closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-569-WAKE-ACTIVITY` **Only auth route calls count as activity** - MEDIUM; Every authenticated auth route request, including the page, its 30 s profiles poll and CLI auth calls, resets the idle clock; requests to routes outside the auth prefix neither reset it nor wake a bridge turned off by idle.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_only_authenticated_auth_routes_reset_idle_and_wake passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: sweep the bridge off by idle, call a vault panel route and assert it stays off; call the auth page and assert it wakes
+  - mechanism: 2027-01-01T11:14:39Z @kj _note_activity runs only at the top of AuthHandler.get and post under the auth route prefix; no other handler touches the idle clock
+  - log: 2027-01-01T11:14:39Z @kj added
+  - log: 2027-01-01T12:51:06Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:14Z @kj closed: closed: verified in final gate and adversarial review SHIP
+- [x] `ACC-AUTH-570-WAKE-STATE` **Turning off keeps bridge state** - MEDIUM; Turning the bridge off by idle stops the renewal loop and clears active relay sign-ins but keeps cached secrets and a pending portal device login in memory, leaves profiles and bridge state readable, and the next request reads the same state.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_idle_off_clears_relay_sessions_and_keeps_bridge_memory passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: with cached secrets, state and a pending portal login, sweep the bridge off by idle, wake it by an auth request, assert the reads are unchanged
+  - mechanism: 2027-01-01T12:54:08Z @kj The idle sweep calls relay.stop_all and stop_renewal_loop only; cached secrets and a pending portal login stay in the Jupyter process, profiles stay readable from ~/.aws/config and bridge state from its file
+  - log: 2027-01-01T11:14:39Z @kj added
+  - log: 2027-01-01T12:51:07Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:09Z @kj amended text "Turning the bridge off by idle stops the renewal loop and clears active relay sign-ins but keeps profiles, cached secrets, state and a pending portal device login in memory; the next request reads the same state." -> "Turning the bridge off by idle stops the renewal loop and clears active relay sign-ins but keeps cached secrets, state and a pending portal device login in memory and leaves profiles readable from ~/.aws/config; the next request reads the same state."
+  - log: 2027-01-01T12:51:10Z @kj mechanism updated "2027-01-01T11:14:39Z @kj The idle sweep calls relay.stop_all and stop_renewal_loop only; the profile, cache, state and pending-login memory of the Jupyter process stays" -> "The idle sweep calls relay.stop_all and stop_renewal_loop only; cached secrets, state and pending portal login stay in the Jupyter process, profiles stay readable from ~/.aws/config"
+  - log: 2027-01-01T12:51:15Z @kj closed: closed: verified in final gate and adversarial review SHIP
+  - log: 2027-01-01T12:54:05Z @kj amended text "Turning the bridge off by idle stops the renewal loop and clears active relay sign-ins but keeps cached secrets, state and a pending portal device login in memory and leaves profiles readable from ~/.aws/config; the next request reads the same state." -> "Turning the bridge off by idle stops the renewal loop and clears active relay sign-ins but keeps cached secrets and a pending portal device login in memory, leaves profiles and bridge state readable, and the next request reads the same state."
+  - log: 2027-01-01T12:54:08Z @kj mechanism updated "2027-01-01T12:51:10Z @kj The idle sweep calls relay.stop_all and stop_renewal_loop only; cached secrets, state and pending portal login stay in the Jupyter process, profiles stay readable from ~/.aws/config" -> "The idle sweep calls relay.stop_all and stop_renewal_loop only; cached secrets and a pending portal login stay in the Jupyter process, profiles stay readable from ~/.aws/config and bridge state from its file"
+- [x] `ACC-AUTH-571-WAKE-RENEW` **A woken bridge renews on the next tick** - MEDIUM; After an auth request wakes the bridge turned off by idle, the next renewal tick runs the renewal and keeps the bridge on instead of turning it off again.
+  - evidence: jupyterlab_vault_extension/tests/test_auth_idle.py::test_woken_bridge_renews_on_next_tick_and_stays_on passes; no handlers.py change; gate-full.json green: pytest 1738 passed, Galata 158 passed across four files, Jest 755 of 755 in 14 suites, lint exit 0, 0 warnings, 0 errors
+  - test-tags: UNIT
+  - test: Python route test: sweep the bridge off by idle, wake it by an auth route request, run the next tick with run_renew_tick stubbed, assert it ran and the loop stays on
+  - mechanism: 2027-01-01T11:14:39Z @kj The waking request starts a new 60 s PeriodicCallback; its next tick finds activity within ten minutes and calls run_renew_tick instead of idle_sweep
+  - log: 2027-01-01T11:14:39Z @kj added
+  - log: 2027-01-01T12:51:07Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T12:51:15Z @kj closed: closed: verified in final gate and adversarial review SHIP
 
 ## Authentication UI `AUTHUI`
 
