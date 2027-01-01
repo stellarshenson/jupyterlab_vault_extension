@@ -30,12 +30,13 @@ PRF = base64.urlsafe_b64encode(bytes(range(32))).rstrip(b"=").decode()
 SECRET = "s3cret-MUST-NOT-LEAK"
 PROCESSES = 8
 # The helper as git runs it, with the fixed click wait shortened from outside, so a test
-# of nobody answering does not last 120 s.
+# of nobody answering does not last 120 s. A shared wait has shorter rounds than 1 s.
 CHILD = """
 import sys, time
 from jupyterlab_vault_extension import cli
-from jupyterlab_vault_extension.vault import gitcred
+from jupyterlab_vault_extension.vault import client, gitcred
 cli.CLICK_TIMEOUT = float(sys.argv[1])
+client.WAIT_POLL = 0.2
 start = time.monotonic()
 code = gitcred.main(["get"])
 print(f"took {time.monotonic() - start}", file=sys.stderr)
@@ -50,6 +51,8 @@ sys.exit(cli.main())
 GET = """
 import sys
 from jupyterlab_vault_extension import cli
+from jupyterlab_vault_extension.vault import client
+client.WAIT_POLL = 0.2
 sys.argv = ["jupyterlab-vault", "vault", "get", "github/api"]
 sys.exit(cli.main())
 """
@@ -1104,7 +1107,7 @@ def test_a_cancelled_unlock_ends_all_eight_waits_at_once(vault, lab):
 
 
 def test_nobody_pressing_gives_one_wait_then_failures_at_once(vault, lab):
-    wait = 6
+    wait = 3
     start = time.monotonic()
     first = _finish(_spawn(lab, wait))
     took = time.monotonic() - start
@@ -1117,7 +1120,7 @@ def test_nobody_pressing_gives_one_wait_then_failures_at_once(vault, lab):
     assert wait <= took < wait + 15
     assert len(_Lab.notifications) == 1
 
-    later = _finish(_spawn(lab, wait))
+    later = _finish(_spawn(lab, 30))
     assert len(_Lab.notifications) == 1
     for (out, err), code in later:
         assert (code, out) == (1, "")
@@ -1126,13 +1129,13 @@ def test_nobody_pressing_gives_one_wait_then_failures_at_once(vault, lab):
         assert "the refusal holds for 10 minutes" in err
         assert "waiting for the notification" not in err
         # Measured in the process: starting 8 interpreters is not part of the wait.
-        assert float(err.rsplit("took ", 1)[1]) < wait
+        assert float(err.rsplit("took ", 1)[1]) < 6
 
     # A data command with --timeout 600 is refused at once, and its line says why.
     start = time.monotonic()
     ((out, err), code), = _finish(_spawn(lab, 600, 1, GET_WITH_TIMEOUT))
     assert (code, out) == (1, "")
-    assert "nobody answered within 6s" in err
+    assert f"nobody answered within {wait}s" in err
     assert "`jupyterlab-vault vault unlock` to raise a new notification" in err
     assert "the refusal holds for 10 minutes" in err
     assert "this command's --timeout was not used" in err
@@ -1218,10 +1221,8 @@ def test_a_wait_on_a_stopped_raiser_ends_at_its_window_and_puts_that_on_record(v
 
 
 # `vault get` held between writing its claim and raising its notification.
-CLAIMED = GET.replace("from jupyterlab_vault_extension import cli\n", """\
-from jupyterlab_vault_extension import cli
+CLAIMED = GET.replace("client.WAIT_POLL = 0.2\n", """\
 import time
-from jupyterlab_vault_extension.vault import client
 put = client._put_wait
 def _put_wait(*args):
     put(*args)
@@ -1404,7 +1405,7 @@ def test_a_cancelled_set_up_ends_all_eight_waits_at_once(no_vault):
 
 
 def test_nobody_pressing_the_set_up_gives_one_wait_then_failures_at_once(no_vault):
-    wait = 6
+    wait = 3
     start = time.monotonic()
     first = _finish(_spawn(no_vault, wait, code=SETTING_UP))
     took = time.monotonic() - start
@@ -1415,10 +1416,10 @@ def test_nobody_pressing_the_set_up_gives_one_wait_then_failures_at_once(no_vaul
     assert wait <= took < wait + 15
     assert len(_Lab.notifications) == 1
 
-    later = _finish(_spawn(no_vault, wait, code=SETTING_UP))
+    later = _finish(_spawn(no_vault, 30, code=SETTING_UP))
     assert len(_Lab.notifications) == 1
     for (out, err), code in later:
         assert (code, out) == (1, "")
         assert "`jupyterlab-vault vault init`" in err
         assert "waiting for the set-up notification" not in err
-        assert float(err.rsplit("took ", 1)[1]) < wait
+        assert float(err.rsplit("took ", 1)[1]) < 6

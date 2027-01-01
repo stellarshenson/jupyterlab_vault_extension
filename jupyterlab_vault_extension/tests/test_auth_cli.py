@@ -677,6 +677,8 @@ def test_cli_server_stopped_and_route_404_exit_one_line_and_write_nothing(monkey
 
     dead_port = server.server_address[1]
     monkeypatch.setattr(jv_cli, "_found", (f"http://127.0.0.1:{dead_port}", "T"))
+    # The CLI looks for a server again after each call that got no answer.
+    monkeypatch.setattr(jv_cli, "_server_list", lambda: {})
     code, out, err = _run_main(monkeypatch, ["auth", "profiles"])
     assert code == 1 and out == "" and len(err.strip().splitlines()) == 1
     assert "auth route profiles" in err
@@ -688,7 +690,6 @@ def test_cli_server_stopped_and_route_404_exit_one_line_and_write_nothing(monkey
         assert f"auth route {route}" in err, (argv, err)
 
     jv_cli._forget_server()
-    monkeypatch.setattr(jv_cli, "_server_list", lambda: {})
     for name in ("JUPYTER_SERVER_URL", "JUPYTER_SERVER_ROOT", "JUPYTERHUB_SERVICE_PREFIX",
                  "JUPYTER_PORT"):
         monkeypatch.delenv(name, raising=False)

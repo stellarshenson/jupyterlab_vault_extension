@@ -17,7 +17,15 @@ function waitForStart(
 }
 
 const test = galataTest.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page, baseURL }, use) => {
+    // Empty the server's notification queue before the test's page opens. The ingest
+    // handler appends every notification to a process-global store and only a GET drains
+    // it. A notification left queued by an earlier test is replayed into this test's
+    // fresh page at activation, where it renders as a stale toast: it looks exactly like
+    // the one the test is waiting for, and it swallows a click aimed at what is below it.
+    await fetch(
+      `${baseURL}/jupyterlab-notifications-extension/notifications`
+    ).catch(() => undefined);
     // The first wait, for the plugins: Galata has no fixture for it.
     (page as any).waitForAppStarted = () =>
       waitForStart(page, () =>

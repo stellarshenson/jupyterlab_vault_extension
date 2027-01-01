@@ -133,7 +133,10 @@ def test_clear_empties_the_holder(holder):
 
 def test_the_key_is_gone_after_its_ttl(holder):
     holder.put(VID, KEY, 1)
-    time.sleep(2.5)
+    # gpg-agent counts whole seconds, so its key can last almost 2 s.
+    end = time.monotonic() + 2.5
+    while (holder.get(VID), holder.remaining(VID)) != (None, None) and time.monotonic() < end:
+        time.sleep(0.05)
     assert holder.get(VID) is None
     assert holder.remaining(VID) is None
 
@@ -336,7 +339,8 @@ def _expired_ring_made_again():
     expired = _possession_ring()
     try:
         assert relay._keyctl(["timeout", expired, "1"]).returncode == 0
-        time.sleep(2.5)
+        while _possession_ring() == expired:
+            time.sleep(0.05)
         relay._keyctl_possess()
         assert _possession_ring() not in ("", expired)
         assert _readable_with_no_repair()

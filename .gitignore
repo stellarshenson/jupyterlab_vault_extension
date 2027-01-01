@@ -129,20 +129,9 @@ dmypy.json
 
 .nodeenv/
 
-# passkey ui-tests: relay dir written by the test server, read back by Playwright
-ui-tests/.tmp-passkey-relay/
-
-# passkey ui-tests: private Jupyter runtime dir, so the CLI under test discovers only
-# the server the suite started and never a developer's own lab
-ui-tests/.tmp-runtime/
-
-# passkey ui-tests: a deliberately EMPTY runtime dir, which is what makes discovery
-# miss and arms the env fallback the trigger-failure test points at a dead port
-ui-tests/.tmp-runtime-empty/
-
-# passkey ui-tests: the vault file and state dir of the test server's throwaway vault
-ui-tests/.tmp-passkey-vault/
-ui-tests/.tmp-passkey-state/
+# passkey ui-tests: one scratch folder per test server - relay dir, private Jupyter
+# runtime dir, vault file and state dir - and the copied lab extensions
+ui-tests/.tmp-workers/
 
 # jest junit reporter artifact
 junit.xml

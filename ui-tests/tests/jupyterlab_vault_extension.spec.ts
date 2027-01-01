@@ -8,7 +8,10 @@ import * as path from 'path';
  * writes - proving the full command -> WebAuthn ceremony -> POST -> server-write
  * chain end to end, not just that a request was sent.
  */
-const RELAY_DIR = path.resolve(__dirname, '..', '.tmp-passkey-relay');
+const RELAY_DIR = path.resolve(
+  process.env.JUPYTER_TEST_SCRATCH as string,
+  '.tmp-passkey-relay'
+);
 
 /** A 32-byte PRF salt as url-safe base64 (43 chars). */
 const PRF_SALT = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -419,10 +422,8 @@ test('copy puts a staged secret on the clipboard and consumes the relay', async 
   await page.goto();
 
   const nonce = 'testcopysecret0123456789';
-  const secretFile = path.join(RELAY_DIR, `${nonce}.secret`);
   const SECRET = 's3cr3t-token-value';
-  // Stand in for `jupyterlab-vault copy`, which stages exactly this.
-  fs.writeFileSync(secretFile, SECRET, { mode: 0o600 });
+  const secretFile = stageSecret(nonce, SECRET);
 
   await page.evaluate(
     (n: string) =>
@@ -546,6 +547,22 @@ test('copy survives a transient focus blip - the background retry lands it', asy
   expect(fs.existsSync(secretFile)).toBe(false);
 });
 
+/** Run passkey:copy with every write refused; the page's clock jumps over the retries. */
+async function copyThroughRetries(page: any, nonce: string): Promise<void> {
+  const done = page.evaluate(
+    (n: string) =>
+      (window as any).jupyterapp.commands.execute('passkey:copy', {
+        nonce: n,
+        label: 'Galata secret'
+      }),
+    nonce
+  );
+  // The first refusal starts the retries.
+  await page.waitForFunction(() => (window as any).__refusals > 0);
+  await page.clock.runFor(16000);
+  await done;
+}
+
 test('copy refused past its retry window offers a click that finishes it', async ({
   page
 }) => {
@@ -555,6 +572,7 @@ test('copy refused past its retry window offers a click that finishes it', async
   await page.page
     .context()
     .grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.install();
   await page.goto();
 
   const nonce = 'testcopyrecover012345678';
@@ -567,14 +585,7 @@ test('copy refused past its retry window offers a click that finishes it', async
   await refuseWritesUntilAllowed(page, Number.POSITIVE_INFINITY);
 
   // Resolves - after ~15s of refused retries - by OFFERING, not by losing.
-  await page.evaluate(
-    (n: string) =>
-      (window as any).jupyterapp.commands.execute('passkey:copy', {
-        nonce: n,
-        label: 'Galata secret'
-      }),
-    nonce
-  );
+  await copyThroughRetries(page, nonce);
 
   // The offer names the secret and never carries it.
   const toast = page.locator('.jp-toast-message', {
@@ -608,6 +619,7 @@ test('copy re-offers the click when even the recovery write is refused', async (
   await page.page
     .context()
     .grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.install();
   await page.goto();
 
   const nonce = 'testcopyreoffer012345678';
@@ -616,14 +628,7 @@ test('copy re-offers the click when even the recovery write is refused', async (
 
   await refuseWritesUntilAllowed(page, Number.POSITIVE_INFINITY);
 
-  await page.evaluate(
-    (n: string) =>
-      (window as any).jupyterapp.commands.execute('passkey:copy', {
-        nonce: n,
-        label: 'Galata secret'
-      }),
-    nonce
-  );
+  await copyThroughRetries(page, nonce);
 
   // First offer up. Pin it so we can wait it fully out of the DOM before
   // touching the re-offer: a refused recovery click dismisses its own toast and

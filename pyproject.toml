@@ -75,6 +75,7 @@ test = [
     "pytest-asyncio>=1.4,<2",
     "pytest-cov>=7.1,<8",
     "pytest-jupyter[server]>=0.11,<1",
+    "pytest-xdist>=3.9,<4",
     # The Galata test server: ui-tests/jupyter_server_test_config.py imports jupyterlab.galata
     "jupyterlab>=4.6,<5"
 ]
@@ -140,3 +141,5 @@ ignore = ["W002"]
 # collects the scratch copies of test files that workflow runs leave under tmp/ and
 # fails on their duplicate module names.
 testpaths = ["jupyterlab_vault_extension/tests"]
+# One process takes minutes, more than 16 save nothing; `pytest -n 0` runs one process.
+addopts = "-n logical --maxprocesses=16 --dist worksteal"

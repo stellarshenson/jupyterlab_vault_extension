@@ -276,6 +276,24 @@ async def test_token_route_requires_the_bridge_header(jp_fetch):
     assert "profile=" not in log_text
 
 
+async def test_only_the_page_answer_lets_its_inline_script_and_style_run(
+        jp_fetch, jp_serverapp, monkeypatch):
+    async def policy(action):
+        return (await call(jp_fetch, action)).headers["Content-Security-Policy"]
+
+    blocks_all = "default-src 'none'"
+    page = await policy("page")
+    assert blocks_all not in page and "frame-ancestors 'self'" in page
+    for action in ("profiles", "favicon"):
+        assert blocks_all in await policy(action), action
+
+    configured = "frame-ancestors 'self' https://hub.example.com"
+    monkeypatch.setitem(jp_serverapp.web_app.settings, "headers",
+                        {"Content-Security-Policy": configured})
+    assert await policy("page") == configured
+    assert blocks_all in await policy("profiles")
+
+
 async def test_auth_routes_run_blocking_work_in_a_worker_thread(jp_fetch, monkeypatch):
     from jupyterlab_vault_extension.auth import bridge
 
@@ -1159,7 +1177,8 @@ def renewal_wait(auth_vault, monkeypatch):
     def trigger(command, args, label, message, seconds=None):
         wait.raised.append((round(clock.now), cli._caller(), round(seconds)))
         wait.nonces.append(args["nonce"])
-        if not renewals:
+        # Not `if not renewals`: the thread of a renewal can come here before renew() appends it.
+        if cli._caller() == "aws · other":
             renew()
 
     monkeypatch.setattr(cli, "_trigger", trigger)

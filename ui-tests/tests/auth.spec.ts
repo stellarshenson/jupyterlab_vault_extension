@@ -23,8 +23,7 @@ const AUTH_PAGE = '/jupyterlab-vault-extension/auth/page';
 
 /** Keep in lockstep with jupyter_server_test_config.py. */
 const AUTH_HOME = path.resolve(
-  __dirname,
-  '..',
+  process.env.JUPYTER_TEST_SCRATCH as string,
   '.tmp-passkey-state',
   'auth-home'
 );
@@ -32,7 +31,10 @@ const AUTH_DATA = path.join(AUTH_HOME, '.cache', 'aws-authentication');
 const AUTH_CONFIG = path.join(AUTH_HOME, '.aws', 'config');
 const AUTH_STATE = path.join(AUTH_DATA, 'aws-login-bridge-state.json');
 const AUTH_CACHE = path.join(AUTH_DATA, 'cache.json');
-const VAULT_DIR = path.resolve(__dirname, '..', '.tmp-passkey-vault');
+const VAULT_DIR = path.resolve(
+  process.env.JUPYTER_TEST_SCRATCH as string,
+  '.tmp-passkey-vault'
+);
 
 const SEED_CONFIG = `[profile portal-cached]
 region = eu-north-1

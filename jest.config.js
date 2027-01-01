@@ -23,6 +23,7 @@ module.exports = {
     '!src/**/.ipynb_checkpoints/*'
   ],
   coverageReporters: ['lcov', 'text'],
+  modulePathIgnorePatterns: ['<rootDir>/tmp/'],
   testPathIgnorePatterns: [
     ...baseConfig.testPathIgnorePatterns,
     '<rootDir>/tmp/'

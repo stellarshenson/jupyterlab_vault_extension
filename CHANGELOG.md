@@ -2,6 +2,25 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.2.37] - 2027-01-01
+
+### Added
+
+- `docs/test-speed.md` records where the test run spent its time, the comparison of the routes and the time of each updated test before and after (ACC-SPEED-572-PROFILE to ACC-SPEED-574-INEFFICIENT)
+- A Python route test checks that only the Authentication page answer lets its inline script and style run, and that data answers keep `default-src 'none'`
+
+### Changed
+
+- pytest runs on up to 16 processes with `pytest-xdist`; `pytest -n 0` runs it in one process (ACC-SPEED-576-PARALLEL)
+- The Galata suite runs on up to 12 workers, each with its own Jupyter server, port and scratch folder, started by `ui-tests/start-servers.js`; `JUPYTER_TEST_WORKERS` sets the number (ACC-SPEED-577-GALATA)
+- Tests use a low Argon2id cost, except four that check the production cost, and jump the page clock instead of waiting for a poll
+- The Galata servers serve only the lab extensions that the suite needs, from a private copy, and read no Jupyter configuration of the developer
+
+### Fixed
+
+- The Authentication page works on a Jupyter server with default settings; the policy of data answers had blocked its script and style (DEF-AUTHUI-193-PAGE-POLICY)
+- Tests no longer fail from a race in the renewal test, a notification left by an earlier test, a lab extension installed during the run, or a broken `package.json` in `tmp/` (DEF-CICD-190-RENEWAL-RACE, DEF-CICD-191-LEFTOVER-TOAST, DEF-CICD-192-SHARED-LABEXT, DEF-CICD-195-TMP-PACKAGE)
+
 ## [1.2.36] - 2027-01-01
 
 ### Added

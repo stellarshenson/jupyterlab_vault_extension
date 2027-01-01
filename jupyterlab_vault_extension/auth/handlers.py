@@ -307,6 +307,9 @@ class AuthHandler(APIHandler):
     def _reply_raw(self, status, body, content_type):
         self.set_status(status)
         self.set_header("Cache-Control", "no-store")
+        if content_type.startswith("text/html"):
+            # The policy of APIHandler blocks the inline script and style of the page.
+            self.set_header("Content-Security-Policy", super(APIHandler, self).content_security_policy)
         self.finish(body, set_content_type=content_type)
 
     @tornado.web.authenticated

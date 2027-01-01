@@ -90,6 +90,8 @@ To execute them, run:
 pytest -vv -r ap --cov jupyterlab_vault_extension
 ```
 
+The tests run in up to 16 parallel processes. `pytest -n 0` runs them in one process, for example to use a debugger.
+
 #### Frontend tests
 
 This extension is using [Jest](https://jestjs.io/) for JavaScript code testing.

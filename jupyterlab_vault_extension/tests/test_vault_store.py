@@ -282,6 +282,7 @@ def test_each_slot_keeps_its_own_kdf_parameters(path, monkeypatch):
     assert store.unwrap_recovery(store.load(path), PASS) == dek
 
 
+@pytest.mark.production_kdf
 def test_an_argon2id_slot_round_trips(path):
     dek = store.create(path, PASS)
     slot = store.load(path)["slots"][0]
@@ -374,6 +375,7 @@ def test_a_scrypt_cost_beyond_what_1_1_55_wrote_is_refused(path):
         store.unwrap_recovery(store.load(path), PASS)
 
 
+@pytest.mark.production_kdf
 def test_upgrade_slot_rewrites_the_used_recovery_slot_once(path):
     root, doc = _from_fixture(path)
     old = doc["slots"][0]

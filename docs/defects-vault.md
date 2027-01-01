@@ -1547,6 +1547,46 @@ Failures of the GitHub Actions workflows
   - log: 2026-11-29T21:10:37Z @kj added
   - log: 2026-11-29T21:36:48Z @kj fixed locally in wf_221eb069-953: the test also sets XDG_CONFIG_HOME; HEAD fails and the fix passes under the runner condition; test_vault_git.py 190 passed; awaits a push
   - log: 2026-12-02T00:03:16Z @kj closed
+- [x] `DEF-CICD-190-RENEWAL-RACE` **Renewal test fails sometimes with IndexError** - MEDIUM; test_a_renewal_whose_own_notification_nobody_answers_raises_one sometimes fails with "IndexError: list index out of range", 52 of 400 repeats; cause: a race in the test helper `renewal_wait`; `jupyterlab_vault_extension/tests/test_auth_routes.py:1175`
+  - evidence: Before the correction 52 of 400 repeats failed; after it 0 of 1400 and 0 of 2400 repeats of the renewal tests failed; with a 0.5 s sleep after thread.start() the old version fails and the new one passes; gate pytest 1739 passed
+  - repro: run the test 400 times with -n 64; or sleep 0.5 s in in_thread after thread.start(): it fails each time
+  - test-tags: UNIT
+  - root-cause: 2027-01-01T15:17:27Z @kj the renewal thread can call `trigger` before `renewals` holds it, so `trigger` starts a second renewal; `_ask_unlock` refuses that one correctly, it ends at once, and `renewal_wait` reads `named[0]` before `read_page` filled it; the product raises one notification
+  - log: 2027-01-01T15:17:27Z @kj added
+  - log: 2027-01-01T22:43:52Z @kj closed: fixed: trigger in renewal_wait starts a renewal only for the approval and no longer reads a list that another thread fills; not committed
+- [x] `DEF-CICD-191-LEFTOVER-TOAST` **Galata copy test sees the notification of an earlier test** - MEDIUM; "copy re-offers the click when even the recovery write is refused" fails when an earlier test left a notification queued on the same server: 2 "Copy to clipboard" buttons, 1 expected; 1 of 2 runs with 12 workers; `ui-tests/tests/jupyterlab_vault_extension.spec.ts:637`
+  - evidence: On one server after the abandoned token test: without the queue clearing 2 buttons, with it both tests pass; then 3 complete runs in a row and the gate with 12 workers, 158 passed each
+  - repro: on one server run cli.spec.ts "copy --block shreds the secret it gave up on", then this test
+  - test-tags: E2E
+  - root-cause: 2027-01-01T15:17:28Z @kj the server keeps each notification queued until a page fetches it; "copy --block shreds the secret it gave up on" leaves "Copy abandoned token" there, and the next page shows it; `cli.spec.ts` empties the queue before each test, `jupyterlab_vault_extension.spec.ts` does not
+  - log: 2027-01-01T15:17:28Z @kj added
+  - log: 2027-01-01T15:17:37Z @kj exp-galata-native-12-run2.log shows the 2 buttons and this test starting 0.3 s after the "abandoned token" test ended; the toast text comes from routes.json, the saved page is gone; the repro was not run alone
+  - log: 2027-01-01T22:43:53Z @kj closed: fixed: the page fixture in ui-tests/tests/galata.ts empties the notification queue of the server before each page opens; root cause was a notification that stays queued until a page fetches it; not committed
+- [x] `DEF-CICD-192-SHARED-LABEXT` **A lab extension installed during a run fails a Galata test** - MEDIUM; a Galata test fails with "Cannot read properties of undefined (reading 'map')" when another session installs or removes a lab extension in the shared environment during the run; `ui-tests/jupyter_server_test_config.py`
+  - evidence: Broken extension added during a run: old version 2 of 2 tests failed with the message of this defect, new version 2 of 2 passed; 3 complete runs in a row and the gate, 158 passed each
+  - repro: during a Galata run reinstall another lab extension with pip in the shared environment
+  - test-tags: E2E
+  - root-cause: 2027-01-01T18:19:10Z @kj the test servers serve every lab extension of the shared environment; GET /lab/api/settings answered 404 "Schema not found" for the microchat extension that was being installed, and Galata read the missing settings list
+  - log: 2027-01-01T18:19:10Z @kj added
+  - log: 2027-01-01T18:36:38Z @kj fixed in ui-tests/start-servers.js: the servers serve a copy of this extension and the notifications extension only; a half-installed extension added during a run failed the old version with this message, the new one passed; Galata 158 passed, 12 workers; not committed
+  - log: 2027-01-01T22:43:54Z @kj closed: fixed: the test servers serve private copies of this extension and the notifications extension, no longer every lab extension of the shared environment; not committed
+- [x] `DEF-CICD-194-DEVELOPER-CONFIG` **Galata servers read the Jupyter configuration of the developer** - MEDIUM; local Galata servers test another server than CI: they read ~/.jupyter and the etc/jupyter folders, with a Content-Security-Policy and about 50 server extensions there; this hid DEF-AUTHUI-193-PAGE-POLICY; `ui-tests/start-servers.js`
+  - evidence: Copied configuration folder with markers: a test server ran no marker and opened no file there, jlpm start ran them; 36 servers loaded only the 6 named extensions; 3 complete runs in a row and the gate, 158 passed each
+  - related: DEF-AUTHUI-193-PAGE-POLICY
+  - repro: set a Content-Security-Policy header in ~/.jupyter/jupyter_lab_config.py, run Galata, read the header of auth/page
+  - test-tags: E2E
+  - root-cause: 2027-01-01T20:50:08Z @kj start-servers.js gave the servers a private runtime folder and private lab extensions, but no setting for the configuration path, so jupyter_core searched the folders of the user and of the environment
+  - log: 2027-01-01T20:50:08Z @kj added
+  - log: 2027-01-01T20:58:54Z @kj fixed: start-servers.js sets JUPYTER_NO_CONFIG and jupyter_server_test_config.py names the server extensions; before the page correction auth.spec.ts then failed with "default-src 'none'" violations in the server log; after it 158 passed, 12 workers; not committed
+  - log: 2027-01-01T22:43:54Z @kj closed: fixed: start-servers.js sets JUPYTER_NO_CONFIG, so the servers read no configuration of the developer; the test configuration names the server extensions; not committed
+- [x] `DEF-CICD-195-TMP-PACKAGE` **A package.json in tmp/ stops make test** - MEDIUM; make test stops in Jest before any test with "Cannot parse .../package.json as JSON: Unexpected end of JSON input" when a package.json below tmp/, which git ignores, is empty or broken; a valid copy gives "Haste module naming collision"; `jest.config.js`
+  - evidence: With four empty package.json files in tmp/: before, jlpm test stopped before any test; after, 14 suites, 755 of 755 passed, no naming collision; gate make test exit 0 with the same files in place
+  - repro: put an empty package.json into a folder below tmp/, run jlpm test
+  - test-tags: UNIT
+  - root-cause: 2027-01-01T22:32:01Z @kj Jest puts every package.json below the repository into its module map; `jest.config.js` keeps tmp/ out of the test paths only (`testPathIgnorePatterns`), not out of the module map (`modulePathIgnorePatterns`)
+  - log: 2027-01-01T22:32:01Z @kj added
+  - log: 2027-01-01T22:33:03Z @kj fixed: `modulePathIgnorePatterns` in jest.config.js keeps the tmp/ folder of the repository root out of the module map; with four empty package.json files in tmp/ jlpm test stopped before, then 14 suites, 755 of 755 in 16.6 s, no naming collision; not committed
+  - log: 2027-01-01T22:43:55Z @kj closed: fixed: modulePathIgnorePatterns in jest.config.js keeps tmp/ of the repository root out of the module map of Jest; not committed
 
 ## Authentication UI `AUTHUI`
 
@@ -1704,6 +1744,15 @@ Authentication tab, its bridge views and controls
   - root-cause: 2026-12-30T11:53:29Z @kj _unlock_vault() calls Vault.unlock() once; the client shares a raised notification and ends every wait on it when its window ends, also a wait with a longer limit
   - log: 2026-12-30T11:53:29Z @kj added
   - log: 2026-12-30T15:35:28Z @kj closed: fixed: renewal asks again after an unanswered shared notification while its row shows renewal
+- [x] `DEF-AUTHUI-193-PAGE-POLICY` **Authentication page does nothing on a default Jupyter server** - MAJOR; on a server with default settings the browser blocks the script and style of the page: no chooser, no bridge; the `jupyterlab-vault` CLI still works; cause: the page answer carries "default-src 'none'"; `jupyterlab_vault_extension/auth/handlers.py` _reply_raw
+  - evidence: Galata auth.spec.ts: 63 failed before, 66 passed after; 3 complete runs 158 passed with 0 policy violations; the new pytest test fails without the correction; Chromium ran every view of the page on a default server; gate pytest 1739 passed, Galata 158
+  - repro: start jupyter lab with JUPYTER_NO_CONFIG=1 and this extension enabled, open the Authentication tab
+  - test-tags: UNIT, E2E
+  - root-cause: 2027-01-01T20:50:07Z @kj AuthHandler is an APIHandler, and jupyter_server appends "default-src 'none'" to the Content-Security-Policy of every APIHandler, also to a configured one; a configured policy with its own default-src hides the fault, because the browser uses the first default-src and ignores the second
+  - log: 2027-01-01T20:49:54Z @kj added
+  - log: 2027-01-01T20:50:07Z @kj root-cause updated "2027-01-01T20:49:54Z @kj AuthHandler is an APIHandler, and jupyter_server adds "default-src 'none'" to the Content-Security-Policy of every APIHandler; a policy in tornado_settings headers does not help: the clause is added to it too" -> "AuthHandler is an APIHandler, and jupyter_server appends "default-src 'none'" to the Content-Security-Policy of every APIHandler, also to a configured one; a configured policy with its own default-src hides the fault, because the browser uses the first default-src and ignores the second"
+  - log: 2027-01-01T20:58:54Z @kj fixed in _reply_raw: the page carries the policy of JupyterHandler, data answers and the favicon keep the one of APIHandler; the new test in test_auth_routes.py failed before, passes now; Galata auth.spec.ts 63 failed before; whole suite 158 passed after; not committed
+  - log: 2027-01-01T22:43:56Z @kj closed: fixed: _reply_raw gives the page the policy of JupyterHandler, without the default-src 'none' that APIHandler appends; data answers keep it; not committed
 
 ## Authentication part `AUTH`
 

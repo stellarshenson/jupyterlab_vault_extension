@@ -20,12 +20,14 @@ import * as path from 'path';
  */
 
 /** Must match jupyter_server_test_config.py - the server writes relays here. */
-const RELAY_DIR = path.resolve(__dirname, '..', '.tmp-passkey-relay');
+const RELAY_DIR = path.resolve(
+  process.env.JUPYTER_TEST_SCRATCH as string,
+  '.tmp-passkey-relay'
+);
 
 /** Must match playwright.config.js - the one knob that moves the server and its URL. */
 const PORT = process.env.JUPYTER_TEST_PORT || '8888';
 const BASE_URL = `http://localhost:${PORT}`;
-const NOTIFICATIONS_URL = `${BASE_URL}/jupyterlab-notifications-extension/notifications`;
 
 /**
  * The RP ID must be the page's own hostname or WebAuthn rejects the ceremony. Read off
@@ -51,19 +53,6 @@ interface IResult {
 
 test.use({ autoGoto: false });
 test.setTimeout(90000);
-
-/**
- * Empty the server's notification queue.
- *
- * The ingest handler appends every notification to a process-global store and only a
- * GET drains it. A notification left queued by an earlier test is replayed into the
- * next test's fresh page at activation, where it renders as a stale toast that looks
- * exactly like the one this test is waiting for. Draining first is what makes the
- * toast this test sees provably its own.
- */
-test.beforeEach(async () => {
-  await fetch(NOTIFICATIONS_URL).catch(() => undefined);
-});
 
 async function addAuthenticator(page: any, hasPrf: boolean): Promise<void> {
   const raw = page.page;
@@ -230,7 +219,7 @@ async function clickToast(page: any, cli: Promise<IResult>): Promise<void> {
   // `first()`, not `last()`: JupyterLab builds its ToastContainer with newestOnTop, and
   // react-toastify reverses the render order to honour it - so the newest toast is the
   // FIRST in the DOM. `last()` reaches for the oldest, which is precisely the stale one
-  // the beforeEach drain exists to rule out.
+  // the queue drain in galata.ts exists to rule out.
   await buttons.first().click();
   await expect.poll(() => buttons.count(), { timeout: 15000 }).toBe(0);
 }
@@ -659,7 +648,10 @@ test('copy stages nothing when the trigger cannot reach a server', async () => {
   // JUPYTER_PORT=1 matches no record and cli.py stops at discovery. With an empty list
   // cli.py posts to JUPYTER_PORT, so the trigger dies on connection refused - the
   // 'cannot reach' failure this test asserts.
-  const emptyRuntime = path.resolve(__dirname, '..', '.tmp-runtime-empty');
+  const emptyRuntime = path.resolve(
+    process.env.JUPYTER_TEST_SCRATCH as string,
+    '.tmp-runtime-empty'
+  );
   fs.mkdirSync(emptyRuntime, { recursive: true });
 
   const env: NodeJS.ProcessEnv = {

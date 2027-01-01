@@ -16,6 +16,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "keyctl: run this test against the keyctl backend, not shm"
     )
+    config.addinivalue_line(
+        "markers", "production_kdf: run this test at the production Argon2id cost"
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -54,12 +57,21 @@ def _temporary_home(tmp_path, monkeypatch):
     monkeypatch.setenv("AWS_CONFIG_FILE", str(home / ".aws" / "config"))
 
 
+@pytest.fixture(autouse=True)
+def _cheap_argon2(request, monkeypatch):
+    """The lowest Argon2id cost for the slots this process writes: the suite derives over
+    2000 keys. Only the tests marked `@pytest.mark.production_kdf` check the cost."""
+    from jupyterlab_vault_extension.vault import store
+
+    if not request.node.get_closest_marker("production_kdf"):
+        monkeypatch.setattr(store, "ARGON2", {"m": 8, "t": 1, "p": 1})
+
+
 @pytest.fixture
 def vault_env(tmp_path, monkeypatch):
     """A throwaway vault: its own file, state and relay dirs, the process memory holder
     (never the host's real keyring or agent), a fresh server-side service, and a cheap
-    Scrypt for the helpers that fabricate old slots. Passphrase slots pay the production
-    Argon2id cost."""
+    Scrypt for the helpers that fabricate old slots."""
     from jupyterlab_vault_extension.vault import handlers, holders, store
 
     monkeypatch.setenv("JUPYTERLAB_PASSKEY_VAULT", str(tmp_path / "vault" / "vault.json"))

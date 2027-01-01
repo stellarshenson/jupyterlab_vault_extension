@@ -12,7 +12,10 @@ import * as path from 'path';
  * authenticator and a vault is only openable by the passkeys registered with it.
  */
 
-const VAULT_DIR = path.resolve(__dirname, '..', '.tmp-passkey-vault');
+const VAULT_DIR = path.resolve(
+  process.env.JUPYTER_TEST_SCRATCH as string,
+  '.tmp-passkey-vault'
+);
 const PANEL_ID = 'jp-passkey-vault';
 /** The plugin whose settings the panel reads; its id is the labextension's name. */
 const VAULT_PLUGIN_ID = '@stellarshenson/jupyterlab-vault-extension:vault';
@@ -21,7 +24,6 @@ const RECOVERY = 'correct horse battery staple';
 /** Must match playwright.config.js - the one knob that moves the server and its URL. */
 const PORT = process.env.JUPYTER_TEST_PORT || '8888';
 const BASE_URL = `http://localhost:${PORT}`;
-const NOTIFICATIONS_URL = `${BASE_URL}/jupyterlab-notifications-extension/notifications`;
 
 /**
  * One temporary home for the CLI spawns below: the first-call migration reads and
@@ -31,19 +33,6 @@ const NOTIFICATIONS_URL = `${BASE_URL}/jupyterlab-notifications-extension/notifi
 const CLI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'jlab-vault-cli-'));
 
 test.use({ autoGoto: false });
-
-/**
- * Empty the server's notification queue before the test's page opens.
- *
- * The ingest handler appends every notification to a process-global store and only a
- * GET drains it. A notification left queued by an earlier test is replayed into this
- * test's fresh page at activation as a stale toast, and a toast floats over the bottom
- * of the right sidebar, where a category band sits - it swallows the band's click.
- * cli.spec.ts drains the same queue for the same reason.
- */
-test.beforeEach(async () => {
-  await fetch(NOTIFICATIONS_URL).catch(() => undefined);
-});
 
 /** A virtual authenticator; with `hasPrf` false, a passkey that has no PRF. */
 async function addAuthenticator(page: any, hasPrf = true): Promise<void> {
@@ -1704,6 +1693,8 @@ test('a passkey is added with a passkey as the proof, or the recovery passphrase
 test('one held key on Remove removes no unlock method, and a second press does', async ({
   page
 }) => {
+  // The page's clock jumps over the hold, the half second and the 5 s to rest.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await openCog(page);
@@ -1723,15 +1714,15 @@ test('one held key on Remove removes no unlock method, and a second press does',
   for (const key of ['Enter', 'Space']) {
     await row.getByRole('button', { name: 'Remove' }).focus();
     // A down of a key that is already down is sent as a repeat, as a keyboard does.
-    const end = Date.now() + 2000;
-    while (Date.now() < end) {
+    for (let held = 0; held < 1000; held += 100) {
       await page.keyboard.down(key);
-      await page.waitForTimeout(30);
+      await page.clock.runFor(100);
     }
     await page.keyboard.up(key);
     expect(requests).toEqual([]);
     await expect(confirm).toBeFocused();
     // With no second press the button returns to rest.
+    await page.clock.fastForward(5000);
     await expect(confirm).toHaveCount(0, { timeout: 7000 });
     await expect(rows).toHaveCount(2);
   }
@@ -1740,7 +1731,7 @@ test('one held key on Remove removes no unlock method, and a second press does',
   await row.getByRole('button', { name: 'Remove' }).focus();
   await page.keyboard.press('Enter');
   await expect(confirm).toBeFocused();
-  await page.waitForTimeout(600);
+  await page.clock.fastForward(600);
   await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(1);
   expect(requests).toHaveLength(1);
@@ -2227,8 +2218,7 @@ function vaultProcess(args: string[], input?: string): Promise<IVaultResult> {
     GIT_CONFIG_NOSYSTEM: '1',
     // The relay the server writes: the test config sets it inside the server only.
     JUPYTERLAB_PASSKEY_RELAY_DIR: path.resolve(
-      __dirname,
-      '..',
+      process.env.JUPYTER_TEST_SCRATCH as string,
       '.tmp-passkey-relay'
     ),
     JUPYTERLAB_PASSKEY_RELAY_BACKEND: 'shm',
@@ -2258,6 +2248,8 @@ function vaultProcess(args: string[], input?: string): Promise<IVaultResult> {
 test('a revealed or externally read entry shows its use without a manual refresh', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
 
@@ -2291,6 +2283,16 @@ test('a revealed or externally read entry shows its use without a manual refresh
     row('reveal/one').locator('.jp-PasskeyVaultPanel-rowName')
   ).toHaveCSS('opacity', '1');
 
+  // The page's date stops 60 s after the last second of the adds. The add alone then
+  // reads 1m ago, and only a use from `next` on reads now. The age must keep up with the
+  // date while the panel sits open, not stay at the value it was drawn with.
+  const next = (Math.floor(Date.now() / 1000) + 1) * 1000;
+  await page.clock.setFixedTime(next + 59000);
+  await page.clock.fastForward(15000);
+  await expect(age('reveal/one')).toHaveText('1m ago', { timeout: 17000 });
+  await expect(age('agent/two')).toHaveText('1m ago');
+  await expect.poll(() => Date.now()).toBeGreaterThanOrEqual(next);
+
   // Create vault sent a proof just now, so the reveal window is open and the eye asks
   // nothing. Nothing below presses Refresh: the row must follow on its own.
   await row('reveal/one').click();
@@ -2299,32 +2301,18 @@ test('a revealed or externally read entry shows its use without a manual refresh
   await expect(dialog.getByLabel('Password', { exact: true })).toHaveValue(
     SECRET
   );
-  const revealed = Date.now();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(age('reveal/one')).toHaveText('now', { timeout: 2000 });
   await expect(row('reveal/one')).toHaveClass(/jp-mod-recentlyActive/);
   await expect(row('reveal/one')).not.toHaveClass(/jp-mod-stale/);
-  const revealMs = Date.now() - revealed;
 
   const got = await vaultCli('get', 'agent/two');
   expect(got.code, got.stderr).toBe(0);
   expect(got.stdout.trim()).toBe(SECRET);
-  const read = Date.now();
+  await expect(age('agent/two')).toHaveText('1m ago');
+  await page.clock.fastForward(15000);
   await expect(age('agent/two')).toHaveText('now', { timeout: 20000 });
-  const readMs = Date.now() - read;
-
-  console.log(
-    `reveal to row: ${revealMs} ms; CLI get to row: ${readMs} ms (poll 15000 ms)`
-  );
-
-  // The age must keep up with the clock while the panel sits open, not stay at the
-  // value it was drawn with. Two minutes on, the same row reads 2m ago.
-  await page.evaluate(() => {
-    const now = Date.now;
-    Date.now = () => now() + 120000;
-  });
-  await expect(age('agent/two')).toHaveText('2m ago', { timeout: 17000 });
 });
 
 test('the CLI renames a category to one with a slash, and the panel band follows', async ({
@@ -2676,6 +2664,8 @@ test('ACC-PANEL-453-CONN-TEXT to ACC-PANEL-461-CONN-REFUSED - the strip under th
 test('a poll that redraws the list keeps its scroll and the visible row', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   // Sixty rows in one category make the open viewport scroll; a second category
@@ -2719,12 +2709,15 @@ test('a poll that redraws the list keeps its scroll and the visible row', async 
       ]
     })
   ).toBe(200);
+  await page.clock.fastForward(15000);
   await expect(
     panel(page).getByRole('button', { name: 'work (2)' })
   ).toHaveCount(1, { timeout: 20000 });
-  // The redrawn list holds the scroll position and the row the reader was on.
-  expect(await scrollTop()).toBe(240);
-  expect(await firstVisible()).toBe(visible);
+  // The redrawn list holds the scroll position and the row the reader was on. Polled:
+  // the jump fires the panel's poll and the plugin's together, and a read can meet a
+  // list that the second redraw has just replaced.
+  await expect.poll(scrollTop).toBe(240);
+  await expect.poll(firstVisible).toBe(visible);
 });
 
 test('one unlock asks for the passkey once, on a double click and at the eye after it', async ({
@@ -2824,6 +2817,8 @@ test('an unlock notification carries its caller into the unlock request', async 
 test('an unlock notification leaves the tab once the vault is opened another way, and a press then asks nothing', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await lockVault(page);
@@ -2846,6 +2841,7 @@ test('an unlock notification leaves the tab once the vault is opened another way
   expect(done.code, done.stderr).toBe(0);
 
   // Within one poll of 15 s it leaves the toast and the notification list.
+  await page.clock.fastForward(15000);
   await expect(toast).toHaveCount(0, { timeout: 20000 });
   await page.evaluate(() =>
     (window as any).jupyterapp.commands.execute(
@@ -2868,6 +2864,8 @@ test('an unlock notification leaves the tab once the vault is opened another way
 test('a press on an unlock notification before the tab reads the vault opened another way reads it first and asks nothing', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await lockVault(page);
@@ -2883,9 +2881,12 @@ test('a press on an unlock notification before the tab reads the vault opened an
   });
   await expect(toast).toHaveCount(1, { timeout: 45000 });
   // The poll reads the vault locked; the tab's next read is 15 s after it.
-  await page.waitForResponse((r: any) => STATUS.test(r.url()), {
-    timeout: 30000
-  });
+  await Promise.all([
+    page.waitForResponse((r: any) => STATUS.test(r.url()), {
+      timeout: 30000
+    }),
+    page.clock.fastForward(15000)
+  ]);
   let reads = 0;
   page.on('request', (r: any) => {
     if (STATUS.test(r.url())) {
@@ -2960,6 +2961,8 @@ test('an unlock notification answered through the dialog leaves the centre at on
 test('the Vault unlocked toast leaves no centre row, by its close button or its 3 s autoClose', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await lockVault(page);
@@ -3001,6 +3004,7 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
   // poll reads the locked -> unlocked edge and raises the toast.
   const closesAfter = nextToast(false);
   expect(await post(page, 'unlock', { recovery: RECOVERY })).toBe(200);
+  await page.clock.fastForward(15000);
   // Raised transient with a 3 s autoClose: no press, and it leaves the page.
   expect(await closesAfter).toBe('3000ms');
   await expect(toast).toHaveCount(0, { timeout: 60000 });
@@ -3010,6 +3014,7 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
   await expect(state(page)).toHaveText('Locked');
   const pressed = nextToast(true);
   expect(await post(page, 'unlock', { recovery: RECOVERY })).toBe(200);
+  await page.clock.fastForward(15000);
   await pressed;
   await expect(toast).toHaveCount(0, { timeout: 60000 });
 
@@ -3026,6 +3031,8 @@ test('the Vault unlocked toast leaves no centre row, by its close button or its 
 });
 
 test('the unlock toast appears with the panel hidden', async ({ page }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await lockVault(page);
@@ -3043,6 +3050,7 @@ test('the unlock toast appears with the panel hidden', async ({ page }) => {
   );
   expect(unlock.code, unlock.stderr).toBe(0);
   // One REFRESH_MS of 15 s, plus the read and the toast's render.
+  await page.clock.fastForward(15000);
   await expect(
     page.locator('.Toastify__toast', { hasText: 'Vault unlocked' })
   ).toHaveCount(1, { timeout: 30000 });
@@ -3597,7 +3605,7 @@ test("a web secret's row has no icon, and an expired jar the expired badge", asy
     type: 'cookies',
     cookies: jarLine(
       'old.example.com',
-      Math.floor(Date.now() / 1000) + 5,
+      Math.floor(Date.now() / 1000) + 60,
       'sid'
     )
   });
@@ -3610,13 +3618,12 @@ test("a web secret's row has no icon, and an expired jar the expired badge", asy
   await expect(entryRow(page, 'shop/live').locator(BADGE)).toHaveCount(0);
   await expect(entryRow(page, 'site/login').locator(BADGE)).toHaveCount(0);
   // A list read draws the rows again, and the badge once the cookie has expired.
-  await expect(async () => {
-    await panel(page).getByRole('button', { name: 'Refresh' }).click();
-    await expect(entryRow(page, 'shop/expired').locator(BADGE)).toHaveText(
-      'expired',
-      { timeout: 1000 }
-    );
-  }).toPass({ timeout: 30000 });
+  await page.clock.setFixedTime(Date.now() + 60000);
+  await panel(page).getByRole('button', { name: 'Refresh' }).click();
+  await expect(entryRow(page, 'shop/expired').locator(BADGE)).toHaveText(
+    'expired',
+    { timeout: 20000 }
+  );
   await expect(entryRow(page, 'shop/expired').locator(BADGE)).toHaveCSS(
     'text-transform',
     'uppercase'
@@ -4051,6 +4058,8 @@ test('Edit renames an entry, and a name in use is refused under the field', asyn
 test('vault add --cookies --in-browser asks one paste field: Submit adds the entry, Cancel exits 1', async ({
   page
 }) => {
+  // The page's clock jumps over the wait for the 15 s poll.
+  await page.clock.install();
   await openVault(page);
   await createVault(page);
   await dismissToasts(page);
@@ -4092,6 +4101,7 @@ test('vault add --cookies --in-browser asks one paste field: Submit adds the ent
     headers: []
   });
   expect(result.stdout + result.stderr).not.toContain(COOKIE_MARKER);
+  await page.clock.fastForward(15000);
   await expect(entryRow(page, 'shop/cli')).toHaveCount(1, { timeout: 20000 });
 
   const cancelled = vaultCli(

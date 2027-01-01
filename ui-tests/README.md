@@ -45,34 +45,64 @@ cd ./ui-tests
 jlpm playwright test
 ```
 
-The test server binds port 8888 and Galata sets `port_retries = 0`, so it dies rather
-than move if that port is taken. The suite never adopts a server it did not start, so if
-you already have JupyterLab on 8888 you must move the suite - `JUPYTER_TEST_PORT` is a
-single knob that repoints the server, the URL Playwright waits on, and the endpoints the
-CLI tests call:
+Each Playwright worker has its own Jupyter server, because the notification queue and the
+relay folder belong to the server. [start-servers.js](./start-servers.js) starts all servers
+before the first test. Two variables change the run:
+
+- `JUPYTER_TEST_WORKERS` - the number of workers and servers; the default is a quarter of
+  the CPUs, at least 1 and at most 12. `--workers` can lower the number of workers, but it
+  does not change the number of servers and cannot raise the workers above it
+- `JUPYTER_TEST_PORT` - the port of the first server, 8888 by default; the other servers
+  use the ports after it. Choose a range below 32768, because Linux gives the ports from
+  32768 to 60999 to outgoing connections
+
+The servers serve only three lab extensions: this one, its dependency
+`jupyterlab_notifications_extension` and the helper extension of Galata. `start-servers.js`
+copies the first two from the installed ones before the servers start, so an installation
+during a run does not change them. The run does not start when one of these two is not
+installed.
+
+The servers do not use the Jupyter configuration of your computer, because
+`start-servers.js` sets `JUPYTER_NO_CONFIG` for them.
+[jupyter_server_test_config.py](./jupyter_server_test_config.py) names the server extensions
+that they load and ignores the `overrides.json` and `overrides.d` of your JupyterLab
+installation. A server that you start with `jlpm start` still reads your Jupyter
+configuration.
+
+Galata sets `port_retries = 0`, so a server dies rather than move if its port is taken. The
+suite never adopts a server it did not start, so a taken port stops the run before the first
+test. If you already have JupyterLab on 8888, you must move the suite:
 
 ```sh
 cd ./ui-tests
-JUPYTER_TEST_PORT=8889 jlpm playwright test
+JUPYTER_TEST_PORT=21000 jlpm playwright test
+```
+
+To run one test, one server is enough:
+
+```sh
+cd ./ui-tests
+JUPYTER_TEST_PORT=21000 JUPYTER_TEST_WORKERS=1 jlpm playwright test -g "<title>"
 ```
 
 These tests spawn the real `jupyterlab-vault` binary, which finds its server on its
 own - so the suite has to make sure it can only ever find this one. That takes three
 guards together, and none of them is sufficient alone:
 
-- `JUPYTER_RUNTIME_DIR` is redirected to a private folder, so `jupyter server list` shows
-  only the server the suite started and not a lab you have open
+- `JUPYTER_RUNTIME_DIR` is redirected to a private folder for each worker, so
+  `jupyter server list` shows only the worker's own server and not a lab you have open
 - the variables that name a lab to the CLI (`JUPYTER_SERVER_URL`,
   `JUPYTERHUB_SERVICE_PREFIX`) and its fallback tokens are subtracted from its environment,
-  and `JUPYTER_PORT` is pinned to the suite's own port. Redirecting the runtime dir alone is
+  and `JUPYTER_PORT` is pinned to the worker's own port. Redirecting the runtime dir alone is
   not isolation - an empty server list is exactly what makes the CLI guess, and it then
   posts to `JUPYTER_PORT` (8888 when only `JUPYTERHUB_SERVICE_PREFIX` is set) with your
   `JUPYTERHUB_API_TOKEN`
 - the server is never reused, only started, so the suite cannot drive a lab of yours that
   happens to answer on the port
 
-Scratch state (`.tmp-runtime`, `.tmp-passkey-relay`) is swept before the server starts and
-again after the run; both are gitignored.
+Scratch state is in `.tmp-workers/<first port>/`, one folder for each server and one for the
+copied lab extensions. It is swept before the servers start and again after they stop, and it
+is gitignored. Two runs on different ports can run at the same time in one checkout.
 
 Test results will be shown in the terminal. In case of any test failures, the test report
 will be opened in your browser at the end of the tests execution; see

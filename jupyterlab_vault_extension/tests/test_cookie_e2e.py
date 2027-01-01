@@ -17,9 +17,11 @@ import contextlib
 import http.server
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -28,7 +30,8 @@ from jupyterlab_vault_extension.vault import client, handlers
 
 from .test_aws_e2e import PASS, ROOT, TIMEOUT, _serve, _VaultHTTP
 
-MARKER = "MARKER-cookie-e2e-5b1d"
+# New in each run: a log under /tmp can hold the text of this file.
+MARKER = f"MARKER-cookie-e2e-{secrets.token_hex(4)}"
 ENTRY = "site/local"
 # Where a cookie value could land on this host besides the temporary HOME.
 SHARED = ("/tmp", "/dev/shm")
@@ -76,13 +79,15 @@ def vault_port(vault_env, stub):
         yield port
 
 
-def _files(roots):
-    """Every file path under `roots` that can be listed."""
-    found = set()
-    for root in roots:
-        for top, _, names in os.walk(root, onerror=lambda e: None):
-            found.update(os.path.join(top, name) for name in names)
-    return found
+def _files(roots, since=0):
+    """Every regular file under `roots` that was created or changed after the time `since`."""
+    done = subprocess.run(["find", *map(str, roots), "-type", "f", "-newerct", f"@{since}", "-print0"],
+                          env={**os.environ, "LC_ALL": "C"}, capture_output=True)
+    # find exits 1 for the directories of other users and for a file that goes away meanwhile.
+    assert done.returncode in (0, 1) and all(
+        line.endswith((b"Permission denied", b"No such file or directory"))
+        for line in done.stderr.splitlines()), done.stderr
+    return [os.fsdecode(path) for path in done.stdout.split(b"\0") if path]
 
 
 def _holding(paths, marker):
@@ -135,7 +140,7 @@ def test_a_tool_under_exec_env_sends_the_cookies_and_leaves_no_file(tmp_path, va
         pytest.skip("curl not on PATH - cannot run vault exec --env end to end")
     url, seen = stub
     env = _cli_env(tmp_path, vault_port)
-    before = _files(SHARED)
+    began = time.time() - 1  # the time of a file can be a few ms behind the clock
     done = subprocess.run(
         [sys.executable, "-m", "jupyterlab_vault_extension.cli", "vault", "exec",
          "--env", f"C={ENTRY}", "--", "sh", "-c", f"{TOOL} {url}"],
@@ -143,7 +148,7 @@ def test_a_tool_under_exec_env_sends_the_cookies_and_leaves_no_file(tmp_path, va
     assert done.returncode == 0, done.stderr
     assert _sent(seen) == [COOKIES]
     assert MARKER not in done.stdout + done.stderr
-    assert _holding(_files(SHARED) - before, MARKER) == []
+    assert _holding(_files(SHARED, began), MARKER) == []
     # HOME and the working directory of the command are under tmp_path.
     assert _holding(_files([tmp_path]), MARKER) == []
 
@@ -153,7 +158,7 @@ def test_wget_loads_the_cookies_txt_of_vault_get_through_a_process_substitution(
         pytest.skip("wget or bash not on PATH - cannot load the cookies.txt of vault get")
     url, seen = stub
     env = _cli_env(tmp_path, vault_port)
-    before = _files(SHARED)
+    began = time.time() - 1  # the time of a file can be a few ms behind the clock
     done = subprocess.run(
         ["bash", "-c", f'wget -qO- --load-cookies <("$0" -m jupyterlab_vault_extension.cli vault get {ENTRY}) {url}',
          sys.executable],
@@ -161,7 +166,7 @@ def test_wget_loads_the_cookies_txt_of_vault_get_through_a_process_substitution(
     assert done.returncode == 0, done.stderr
     assert _sent(seen) == [COOKIES]
     assert MARKER not in done.stdout + done.stderr
-    assert _holding(_files(SHARED) - before, MARKER) == []
+    assert _holding(_files(SHARED, began), MARKER) == []
     # HOME and the working directory of the command are under tmp_path.
     assert _holding(_files([tmp_path]), MARKER) == []
 
@@ -195,7 +200,7 @@ def test_curl_reads_the_lines_of_get_format_headers_from_standard_input(tmp_path
         pytest.skip("curl not on PATH - cannot run `vault get --format headers | curl -H @-` end to end")
     url, seen = stub
     env = _cli_env(tmp_path, web)
-    before = _files(SHARED)
+    began = time.time() - 1  # the time of a file can be a few ms behind the clock
     # The line `vault get --help` and docs/cli-reference.md show; $0 is this Python.
     argv = ["sh", "-c", f'"$0" -m jupyterlab_vault_extension.cli vault get {WEB} --format headers '
                         f"| curl -sS -H @- {url}api", sys.executable]
@@ -206,7 +211,7 @@ def test_curl_reads_the_lines_of_get_format_headers_from_standard_input(tmp_path
     assert _kept(CookieStub.requests[0]) == (KEPT, None)
     # No value is in a command line, a file the run left or the pipeline's output.
     assert MARKER not in " ".join(argv)
-    assert _holding(_files(SHARED) - before, MARKER) == []
+    assert _holding(_files(SHARED, began), MARKER) == []
     assert _holding(_files([tmp_path]), MARKER) == []
 
 

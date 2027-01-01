@@ -254,6 +254,7 @@ async def test_an_unusable_argon2_parameter_is_refused_with_its_status(jp_fetch,
     assert code == status and message == error
 
 
+@pytest.mark.production_kdf
 async def test_a_fresh_init_writes_an_argon2id_recovery_slot(jp_fetch, vault_env):
     await init(jp_fetch)
     slot = json.loads(vault_file(vault_env))["slots"][0]
@@ -262,6 +263,7 @@ async def test_a_fresh_init_writes_an_argon2id_recovery_slot(jp_fetch, vault_env
     assert "n" not in slot and "r" not in slot
 
 
+@pytest.mark.production_kdf
 async def test_a_recovery_unlock_upgrades_the_recovery_slot(jp_fetch, vault_env):
     await init(jp_fetch)
     await add(jp_fetch)

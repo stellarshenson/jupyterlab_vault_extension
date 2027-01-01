@@ -4633,3 +4633,54 @@ The aws-authentication skill shipped in the wheel beside the vault skill, pointi
   - log: 2026-12-27T14:54:09Z @kj added
   - log: 2026-12-27T20:53:47Z @kj closed: verified in final gate and adversarial review SHIP
 
+## Test speed `SPEED`
+
+How long the test suite takes and how to make it run faster
+
+- log: 2027-01-01T13:14:04Z @kj category created
+
+- [x] `ACC-SPEED-572-PROFILE` **Where the test run spends time** - MEDIUM; A recorded timing of one full test run gives the wall time of each phase (install and build, Jest, pytest, Galata) and lists the slowest test files or tests with their times.
+  - evidence: docs/test-speed.md, Result and Inefficient sites: 1908.0 s before - install and build 35.0, Jest 20.0, pytest 685.7, Galata 1167.3 - with 25 pytest tests, 12 Galata tests and 2 Jest suites and their times; gate phases 31.2, 46.3 (make test) and 79.2 s
+  - test-tags: MANUAL
+  - test: Run the full test suite with per-test durations and record each phase's wall time and the slowest tests
+  - log: 2027-01-01T13:14:04Z @kj added
+  - log: 2027-01-01T13:17:17Z @kj amended text "A recorded timing of one full test run gives the wall time of each phase (install, build, Jest, pytest, Galata) and lists the slowest test files or tests with their times." -> "A recorded timing of one full test run gives the wall time of each phase (install and build, Jest, pytest, Galata) and lists the slowest test files or tests with their times."
+  - log: 2027-01-01T22:43:30Z @kj edited test-tags added "MANUAL"
+  - log: 2027-01-01T22:43:31Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+- [x] `ACC-SPEED-573-ROUTE` **A faster test route is chosen** - HIGH; A recorded comparison of parallel execution and design changes gives the expected full-run wall time of each route and names the one to implement.
+  - evidence: docs/test-speed.md, Route comparison: no change 1908.0 s, design changes 1538.1 s, parallel execution 304.7 s, both together 299.7 s; it names parallel execution with design changes as the chosen route; the gate phases add up to 156.7 s
+  - test-tags: MANUAL
+  - test: Read the recorded investigation; assert it compares parallel execution with design changes, gives each route's expected wall time and names one route
+  - log: 2027-01-01T13:14:05Z @kj added
+  - log: 2027-01-01T22:43:32Z @kj edited test-tags added "MANUAL"
+  - log: 2027-01-01T22:43:32Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+- [x] `ACC-SPEED-574-INEFFICIENT` **Inefficient tests run faster** - HIGH; Each inefficient test site listed in docs/test-speed.md is updated and runs in less time than its baseline time, or the document states why it stays.
+  - evidence: docs/test-speed.md, Inefficient sites: 25 pytest sites run alone, 25 passed, each updated one below its baseline, for example cookie tests 3.2 to 3.7 s against 28.9 to 33.0 s; Galata sites faster in pairs; the document gives a reason for each site that stays
+  - test-tags: MANUAL
+  - test: Run each listed site alone with --durations; compare its time with the baseline time in docs/test-speed.md
+  - log: 2027-01-01T14:09:04Z @kj added
+  - log: 2027-01-01T22:43:33Z @kj edited test-tags added "MANUAL"
+  - log: 2027-01-01T22:43:33Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+- [x] `ACC-SPEED-575-SAME-CHECKS` **Updated tests keep their checks** - HIGH; Each updated test still fails when the behaviour that it checks is broken, and no test is removed or skipped.
+  - evidence: Checked behaviour broken in copies: 25 pytest, 24 Galata and 3 page policy cases, the tests failed in each; 1738 pytest ids and 158 Galata titles equal HEAD 6e8082d, plus 1 new test. Four Galata tests now accept a poll of 30 s; Jest fails it
+  - test-tags: MANUAL
+  - test: Break the checked behaviour for each updated test in a copy of the tree, assert the test fails; compare collected test ids with HEAD 6e8082d
+  - log: 2027-01-01T14:09:04Z @kj added
+  - log: 2027-01-01T22:43:34Z @kj edited test-tags added "MANUAL"
+  - log: 2027-01-01T22:43:35Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+  - log: 2027-01-01T22:43:51Z @kj edited evidence "Checked behaviour broken in copies: 24 pytest, 24 Galata and 3 page policy cases, the tests failed in each; 1738 pytest ids and 158 Galata titles equal HEAD 6e8082d, plus 1 new test. Four Galata tests now accept a poll of 30 s; Jest fails it" -> "Checked behaviour broken in copies: 25 pytest, 24 Galata and 3 page policy cases, the tests failed in each; 1738 pytest ids and 158 Galata titles equal HEAD 6e8082d, plus 1 new test. Four Galata tests now accept a poll of 30 s; Jest fails it"
+- [x] `ACC-SPEED-576-PARALLEL` **Pytest runs in parallel** - HIGH; make test runs the whole pytest suite on several workers and every test passes.
+  - evidence: Gate: make test exit 0 in 46.3 s, pytest created 16/16 workers, 1739 passed, 0 failed, 0 skipped in 26.97 s; docs/test-speed.md, Implementation
+  - test-tags: UNIT
+  - test: Run make test; assert the pytest output names more than one worker and reports 0 failed, 0 skipped
+  - log: 2027-01-01T14:09:05Z @kj added
+  - log: 2027-01-01T22:43:35Z @kj edited test-tags added "UNIT"
+  - log: 2027-01-01T22:43:36Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+- [x] `ACC-SPEED-577-GALATA` **Galata runs in parallel** - HIGH; The Galata suite runs on several workers, each worker with its own Jupyter server, and every test passes.
+  - evidence: Three runs in a row with 12 workers, each worker with its own server: 158 passed, 0 failed, 0 skipped in 73, 74 and 76 s; gate: 158 passed, 0 failed, 0 skipped, 12 workers, 79.2 s, no retries
+  - test-tags: E2E
+  - test: Run the whole Galata suite three times in a row with more than one worker; each run reports 158 passed, 0 failed, 0 skipped
+  - log: 2027-01-01T15:17:26Z @kj added
+  - log: 2027-01-01T22:43:37Z @kj edited test-tags added "E2E"
+  - log: 2027-01-01T22:43:37Z @kj closed: closed: test line carried out against docs/test-speed.md and the gate logs; not committed
+
